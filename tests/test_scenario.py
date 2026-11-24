@@ -68,6 +68,14 @@ def test_from_json_rejects_non_scenario(text):
         Scenario.from_json(text)
 
 
+def test_from_bytes_copes_with_what_text_editors_write():
+    s = sample()
+    assert Scenario.from_bytes(b"\xef\xbb\xbf" + s.to_json().encode()) == s  # UTF-8 with a byte-order mark
+    for other in (b"\xff\xfe{\x00", s.to_json().encode("utf-16")):
+        with pytest.raises(ScenarioError):
+            Scenario.from_bytes(other)
+
+
 def test_segments():
     assert len(expand([Segment(1, 1, 2, 2, 3)])) == 4
     assert expand([Segment(4, 2, 1, 2, 0)]) == expand([Segment(1, 2, 4, 2, 0)])

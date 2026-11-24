@@ -93,6 +93,15 @@ def test_install_with_unusable_text_changes_nothing(fake_game):
     assert fake_game.read_bytes() == original and not backup_path(fake_game).exists()
 
 
+def test_install_refuses_tiles_the_tileset_lacks(fake_game):
+    original = fake_game.read_bytes()
+    s = edited(fake_game)
+    s.tiles[0] = 30  # the stand-in tileset has tiles 0-29
+    with pytest.raises(InstallError):
+        install(fake_game, s)
+    assert fake_game.read_bytes() == original and not backup_path(fake_game).exists()
+
+
 def test_restore_slot_needs_backup(fake_game):
     with pytest.raises(InstallError):
         restore_slot(fake_game, 117)
@@ -116,3 +125,5 @@ def test_check_warnings():
     assert found[0][1] == {"name": "Peasant", "x": 11, "y": 11}
     s.flags[30 * 64 + 30] = 0x10                      # a bridge is fine
     assert "warn.on_blocked" not in [key for key, _ in check(s, footprints)]
+    s.units.append(Unit(1, 1, 200, 0))                # a type the game does not have
+    assert ("warn.unknown_unit", {"type": 200, "x": 1, "y": 1}) in check(s, footprints)

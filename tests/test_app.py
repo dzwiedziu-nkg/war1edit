@@ -71,12 +71,50 @@ def test_edit_save_load(app, game_dir, tmp_path):
     assert not app.editor.dirty and app.path == path
     app.new_scenario(118, False)
     blank = app.editor.scenario
-    assert blank.slot == 118 and blank.units == [] and len(set(blank.tiles)) == 1 and blank.objectives
+    assert blank.slot == 118 and blank.units == [] and len(set(blank.tiles)) == 1
+    assert (blank.objectives, blank.briefing) == ("", "")  # a blank scenario carries none of the game's own text
     app.load_scenario(path)
     assert app.editor.scenario == saved
     app.set_zoom(4)
     app.update()
     assert config.load(tmp_path / "config.json")["game_dir"] == str(game_dir)
+
+
+def test_gold_typed_for_one_mine_is_not_given_to_the_next(app, game_dir):
+    app.open_game(game_dir)
+    app.new_scenario(117, True)
+    app.set_tool("select")
+    first, second = [u for u in app.editor.scenario.units if u.type == GOLD_MINE][:2]
+    assert (first.gold, second.gold) == (3000, 10000)
+    app.click_map(first.x, first.y)
+    app._gold.set("20000")  # typed into the field, not yet confirmed with Enter
+    app.click_map(second.x, second.y)
+    gold = {(u.x, u.y): u.gold for u in app.editor.scenario.units if u.type == GOLD_MINE}
+    assert gold[first.x, first.y] == 20000 and gold[second.x, second.y] == 10000
+    assert app._gold.get() == "10000"
+
+
+def test_fast_drag_leaves_no_gaps(app, game_dir):
+    app.open_game(game_dir)
+    app.new_scenario(117, False)
+    app.set_tool("roads")
+    app._press(10, 10, 1, False)
+    app._drag(16, 13)  # the mouse jumped six cells between two events
+    app._release(16, 13)
+    cells = expand(app.editor.scenario.roads)
+    assert {x for x, y in cells} == set(range(10, 17)) and (10, 10) in cells and (16, 13) in cells
+    app.undo()
+    assert app.editor.scenario.roads == []  # still one undo step
+
+
+def test_unreadable_scenario_file_is_reported(app, game_dir, tmp_path, monkeypatch):
+    seen = []
+    monkeypatch.setattr(app, "_error", seen.append)
+    app.open_game(game_dir)
+    bad = tmp_path / "bad.w1s"
+    bad.write_bytes(b"\xff\xfe\x00not text")
+    app._guard(lambda: app.load_scenario(bad))()
+    assert len(seen) == 1 and app.editor is None
 
 
 def test_starts_without_a_game(app):

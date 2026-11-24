@@ -9,12 +9,8 @@ from war1edit.install import (InstallError, backup_path, ensure_backup, find_dat
 
 
 @pytest.fixture
-def game(tmp_path, make_archive):
-    d = tmp_path / "game" / "DATA"
-    d.mkdir(parents=True)
-    p = d / "data.war"
-    p.write_bytes(make_archive([b"one", b"two", b"three"], packed={1}))
-    return p
+def game(fake_game):
+    return fake_game.rename(fake_game.with_name("data.war"))  # lower case: the name must not matter
 
 
 def test_find_case_insensitive(game):
@@ -121,6 +117,24 @@ def test_write_failure_leaves_original(game, monkeypatch):
 def test_restore_without_backup(game):
     with pytest.raises(InstallError):
         restore_all(game)
+
+
+def test_restore_refuses_backup_cut_inside_its_last_entry(game):
+    orig = game.read_bytes()
+    ensure_backup(game)
+    backup_path(game).write_bytes(orig[:-5])
+    with pytest.raises(InstallError):
+        restore_all(game)
+    assert game.read_bytes() == orig
+
+
+def test_restore_refuses_backup_that_is_some_other_archive(game, make_archive):
+    orig = game.read_bytes()
+    ensure_backup(game)
+    backup_path(game).write_bytes(make_archive([b"x"] * 10))
+    with pytest.raises(InstallError):
+        restore_all(game)
+    assert game.read_bytes() == orig
 
 
 def test_restore_refuses_damaged_backup(game):

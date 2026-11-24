@@ -80,7 +80,7 @@ class App(tk.Tk):
         self._redraw = self._reshow = None
         self._fill_from: tuple[int, int] | None = None
         self._button = 0
-        self._hover = (0, 0)
+        self._hover = self._last = (0, 0)
         self._build_menu()
         self._build_toolbar()
         self._build_body()
@@ -323,12 +323,12 @@ class App(tk.Tk):
             ground = Counter(level.tiles).most_common(1)[0][0]
             flag = self._tileset(level.tileset)[1].get(ground, 0)
             level = replace(level, tiles=[ground] * (MAP * MAP), flags=[flag] * (MAP * MAP),
-                            units=[], roads=[], walls=[], camera=(0, 0))
+                            units=[], roads=[], walls=[], camera=(0, 0), objectives="", briefing="")
         self._set_scenario(level, None)
 
     def load_scenario(self, path: Path) -> None:
         self._need_game()
-        self._set_scenario(Scenario.from_json(Path(path).read_text(encoding="utf-8")), Path(path))
+        self._set_scenario(Scenario.from_bytes(Path(path).read_bytes()), Path(path))
 
     def save_scenario(self, path: Path) -> None:
         editor = self._need_scenario()
@@ -404,8 +404,11 @@ class App(tk.Tk):
         editor = self.editor
         if editor is None:
             return
+        self._gold_edited()      # gold typed for the selected mine belongs to that mine, not the next one
+        self.canvas.focus_set()  # and Delete now means "delete the unit", not "delete a character"
         editor.begin()
         self._button = button
+        self._last = (x, y)
         inside = 0 <= x < MAP and 0 <= y < MAP
         tool = self.tool.get()
         if tool == "terrain" and button == 3:
@@ -456,7 +459,10 @@ class App(tk.Tk):
             (x0, x1), (y0, y1) = sorted((self._fill_from[0], x)), sorted((self._fill_from[1], y))
             self.canvas.coords(self._fill_item, x0 * size, y0 * size, (x1 + 1) * size, (y1 + 1) * size)
             self.canvas.itemconfigure(self._fill_item, state="normal")
-        self._apply(x, y)
+        (x0, y0), self._last = self._last, (x, y)
+        steps = max(abs(x - x0), abs(y - y0))
+        for i in range(1, steps + 1):  # the mouse reports only some positions: fill in the cells between
+            self._apply(x0 + round((x - x0) * i / steps), y0 + round((y - y0) * i / steps))
         self._changed()
 
     def _release(self, x: int, y: int) -> None:

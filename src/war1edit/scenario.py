@@ -99,6 +99,14 @@ class Scenario:
         return json.dumps({"format": FORMAT, "version": VERSION, **asdict(self)})
 
     @classmethod
+    def from_bytes(cls, data: bytes) -> "Scenario":
+        """A scenario file as read from disk; tolerates the byte-order mark some editors add."""
+        try:
+            return cls.from_json(data.decode("utf-8-sig"))
+        except UnicodeDecodeError:
+            raise ScenarioError("not a scenario file: it is not UTF-8 text") from None
+
+    @classmethod
     def from_json(cls, text: str) -> "Scenario":
         try:
             d = json.loads(text)

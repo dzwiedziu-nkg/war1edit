@@ -24,7 +24,7 @@ uv run war1edit
    **Zaznacz**. Cofanie: Ctrl+Z, ponawianie: Ctrl+Y.
 4. **Scenariusz → Ustawienia…** — złoto i drewno graczy, co gracz może
    szkolić, budować i rzucać, tekst celów, tekst odprawy, kamera.
-5. **Plik → Zapisz** — scenariusz to plik `.w1s` (JSON) z samymi Twoimi danymi.
+5. **Plik → Zapisz** — scenariusz to plik `.w1s` (JSON), bez grafik z gry.
 6. **Gra → Zainstaluj w slocie…** — przy pierwszej instalacji powstaje kopia
    `DATA.WAR.war1edit-orig`, której edytor już nigdy nie nadpisze. Potem
    uruchom grę i wybierz tę misję.
@@ -45,6 +45,10 @@ uv run war1edit
   instalacją ostrzega o takich przypadkach.
 - Przejścia między rodzajami terenu (brzeg lasu, brzeg wody) dobiera się
   ręcznie z palety kafelków.
+- Scenariusz zaczęty **od pustej mapy** zawiera wyłącznie Twoje dane.
+  Scenariusz zaczęty **od oryginalnej mapy** zawiera tę mapę i oryginalne
+  teksty misji — to przeróbka cudzej pracy, więc do rozdawania innym lepiej
+  zaczynać od pustej.
 
 Szczegóły formatu danych: [`docs/format-notes.md`](docs/format-notes.md).
 
@@ -97,7 +101,7 @@ uv run war1edit
    **Select**. Undo: Ctrl+Z, redo: Ctrl+Y.
 4. **Scenario → Settings…** — each player's gold and lumber, what the player
    may train, build and cast, objectives text, briefing text, camera.
-5. **File → Save** — a scenario is a `.w1s` file (JSON) holding only your data.
+5. **File → Save** — a scenario is a `.w1s` file (JSON) with no game graphics in it.
 6. **Game → Install into slot…** — the first install creates
    `DATA.WAR.war1edit-orig`, which the editor never overwrites. Then start the
    game and choose that mission.
@@ -118,6 +122,10 @@ uv run war1edit
   warns about such cases before installing.
 - Transitions between terrain kinds (forest edge, shoreline) are picked by
   hand from the tile palette.
+- A scenario started **from an empty map** holds nothing but your own data.
+  One started **from the original map** contains that map and the mission's
+  original texts — a derivative of someone else's work, so start from an
+  empty map for anything you mean to pass on.
 
 Data format details (in Polish): [`docs/format-notes.md`](docs/format-notes.md).
 

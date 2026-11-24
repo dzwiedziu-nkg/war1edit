@@ -151,6 +151,12 @@ STRINGS: dict[str, tuple[str, str]] = {
                           "kafelków albo inną rasę gracza.",
                           "This scenario cannot be installed in this slot: the slot uses a different "
                           "tileset or a different player race."),
+    "err.bad_tile": ("Scenariusz używa kafelka nr {tile}, a zestaw kafelków tego slotu ma ich tylko {count}. "
+                     "Plik scenariusza jest uszkodzony albo powstał dla innej gry.",
+                     "The scenario uses tile no. {tile}, but this slot's tileset has only {count}. "
+                     "The scenario file is damaged or was made for a different game."),
+    "warn.unknown_unit": ("Jednostka nieznanego typu {type} na polu ({x}, {y}) — gra może jej nie obsłużyć.",
+                          "A unit of unknown type {type} at ({x}, {y}) — the game may not handle it."),
     "warn.out_of_map": ("{name} na polu ({x}, {y}) wystaje poza mapę.",
                         "{name} at ({x}, {y}) sticks out of the map."),
     "warn.overlap": ("{name} na polu ({x}, {y}) nachodzi na inną jednostkę lub budynek.",
