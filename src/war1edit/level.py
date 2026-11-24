@@ -1,0 +1,204 @@
+"""A campaign level as stored in DATA.WAR <-> Scenario. The layout is in docs/format-notes.md."""
+import struct
+from typing import NamedTuple
+
+from .archive import Archive, ArchiveError
+from .i18n import t
+from .scenario import GOLD_MINE, GOLD_STEP, MAP, SLOTS, Scenario, ScenarioError, Segment, Unit
+
+# The game's own text limits are unknown, so the longest original texts are the safe bound.
+OBJECTIVES_MAX = 39
+BRIEFING_MAX = 629
+TILESET_ENTRIES = (189, 192, 195)  # forest, swamp, dungeon
+MARK = b"\xff\xff\xff\xff"
+END = b"\xff\xff"
+CELLS = MAP * MAP
+MINE_MARK = 0xFE
+
+
+class LevelError(Exception):
+    """The level data in the archive is not laid out the way this editor understands."""
+
+
+class Refs(NamedTuple):
+    terrain: int
+    passable: int
+    tileset: int
+    tiles: int
+    palette: int
+
+
+class _Layout(NamedTuple):
+    marker: int    # first FFFFFFFF of the pair that frames the unit-list pointer
+    head_end: int
+    lists: int
+    text: int
+
+
+def slot_race(slot: int) -> int:
+    """0 humans, 1 orcs."""
+    return (slot - SLOTS[0]) % 2
+
+
+def slot_number(slot: int) -> int:
+    return (slot - SLOTS[0]) // 2 + 1
+
+
+def briefing_entry(slot: int) -> int:
+    return (443, 431)[slot_race(slot)] + slot_number(slot)
+
+
+def refs(info: bytes) -> Refs:
+    try:
+        return Refs(*(value - 2 for value in struct.unpack_from("<5H", info, 0xD0)))
+    except struct.error:
+        raise LevelError("level description is too short") from None
+
+
+def tileset_of(info: bytes) -> int:
+    entry = refs(info).tileset
+    if entry not in TILESET_ENTRIES:
+        raise LevelError(f"level uses an unknown tileset (entry {entry})")
+    return TILESET_ENTRIES.index(entry)
+
+
+def _halve(*values: int) -> list[int]:
+    if any(value % 2 for value in values):
+        raise LevelError(f"odd map coordinate in {values}")
+    return [value // 2 for value in values]
+
+
+def _take(info: bytes, pos: int, count: int) -> bytes:
+    chunk = info[pos:pos + count]
+    if len(chunk) != count:
+        raise LevelError("level description is cut short")
+    return chunk
+
+
+def _parse(info: bytes) -> tuple[_Layout, list[Unit], list[Segment], list[Segment]]:
+    try:
+        marker = info.index(MARK, 0xDC)
+        if info[marker + 6:marker + 10] != MARK:
+            raise LevelError("unit list pointer is not framed by markers")
+        (lists,) = struct.unpack_from("<H", info, marker + 4)
+        (text,) = struct.unpack_from("<H", info, 0x94)
+        pos = lists
+        units = []
+        while info[pos:pos + 2] != END:
+            x, y, kind, player = _take(info, pos, 4)
+            pos += 4
+            gold = None
+            if kind == GOLD_MINE:
+                mark, gold = _take(info, pos, 2)
+                if mark != MINE_MARK:
+                    raise LevelError(f"gold mine record has {mark:#x} where {MINE_MARK:#x} is expected")
+                gold *= GOLD_STEP
+                pos += 2
+            units.append(Unit(*_halve(x, y), kind, player, gold))
+        segments: list[list[Segment]] = []
+        for _ in range(2):  # roads, then walls
+            pos += 2
+            found = []
+            while info[pos:pos + 2] != END:
+                *corners, owner = _take(info, pos, 5)
+                found.append(Segment(*_halve(*corners), owner))
+                pos += 5
+            segments.append(found)
+        blocks = sorted([(lists, pos + 2), (text, info.index(b"\0", text) + 1)])
+    except (ValueError, struct.error):  # index() found no marker or terminator, or a pointer lies outside
+        raise LevelError("level description is cut short or laid out differently") from None
+    head_end = marker + 10
+    if (blocks[0][0], blocks[0][1], blocks[1][1]) != (head_end, blocks[1][0], len(info)):
+        raise LevelError("level description has parts this editor does not know")
+    return _Layout(marker, head_end, lists, text), units, segments[0], segments[1]
+
+
+def decode_text(data: bytes) -> str:
+    try:
+        return data.split(b"\0")[0].decode("ascii")
+    except UnicodeDecodeError:
+        raise LevelError("text in the game data is not plain ASCII") from None
+
+
+def encode_text(text: str, limit: int, what: str, newlines: bool = True) -> bytes:
+    """`what` is the i18n key naming the text, for the error message."""
+    for char in text:
+        if not (" " <= char <= "~" or (newlines and char == "\n")):
+            raise ScenarioError(t("err.text_char", what=t(what), char=char if char.isprintable() else repr(char)))
+    if len(text) > limit:
+        raise ScenarioError(t("err.text_long", what=t(what), length=len(text), limit=limit))
+    return text.encode("ascii")
+
+
+def decode_level(slot: int, info: bytes, terrain: bytes, passable: bytes, briefing: bytes) -> Scenario:
+    layout, units, roads, walls = _parse(info)
+    if len(terrain) != 2 * CELLS or len(passable) != 2 * CELLS:
+        raise LevelError("terrain or passability map is not 64x64")
+    camera = _halve(*struct.unpack_from("<2H", info, 0xCC))
+    s = Scenario(
+        slot=slot, tileset=tileset_of(info),
+        tiles=list(struct.unpack(f"<{CELLS}H", terrain)), flags=list(struct.unpack(f"<{CELLS}H", passable)),
+        units=units, roads=roads, walls=walls,
+        gold=list(struct.unpack_from("<5I", info, 0x70)), lumber=list(struct.unpack_from("<5I", info, 0x5C)),
+        allowed=struct.unpack_from("<I", info)[0], camera=(camera[0], camera[1]),
+        objectives=decode_text(info[layout.text:]), briefing=decode_text(briefing))
+    try:
+        s.validate()
+    except ScenarioError as e:
+        raise LevelError(str(e)) from None
+    return s
+
+
+def read_level(arc: Archive, slot: int) -> Scenario:
+    try:
+        info = arc.get(slot)
+        r = refs(info)
+        return decode_level(slot, info, arc.get(r.terrain), arc.get(r.passable), arc.get(briefing_entry(slot)))
+    except (ArchiveError, IndexError) as e:
+        raise LevelError(f"cannot read level {slot}: {e}") from None
+
+
+def _unit(u: Unit) -> bytes:
+    mine = bytes([MINE_MARK, u.gold // GOLD_STEP]) if u.type == GOLD_MINE else b""
+    return bytes([u.x * 2, u.y * 2, u.type, u.player]) + mine
+
+
+def _segment(s: Segment) -> bytes:
+    return bytes([s.x1 * 2, s.y1 * 2, s.x2 * 2, s.y2 * 2, s.kind])
+
+
+def build_info(template: bytes, s: Scenario) -> bytes:
+    """The slot's original description with the scenario's data in place of its own.
+
+    Everything the editor does not understand (AI tables and routes, upgrades, race,
+    references to other entries) is carried over from the template untouched.
+    """
+    s.validate()
+    layout = _parse(template)[0]
+    head = bytearray(template[:layout.head_end])
+    struct.pack_into("<I", head, 0, s.allowed)
+    struct.pack_into("<5I", head, 0x5C, *s.lumber)
+    struct.pack_into("<5I", head, 0x70, *s.gold)
+    struct.pack_into("<2H", head, 0xCC, s.camera[0] * 2, s.camera[1] * 2)
+    text = encode_text(s.objectives, OBJECTIVES_MAX, "text.objectives") + b"\0"
+    lists = b"".join([*map(_unit, s.units), END, *map(_segment, s.roads), END, *map(_segment, s.walls), END])
+    text_first = layout.text < layout.lists  # keep the order the original mission used
+    text_at = layout.head_end + (0 if text_first else len(lists))
+    lists_at = layout.head_end + (len(text) if text_first else 0)
+    if layout.head_end + len(text) + len(lists) > 0xFFFF:
+        raise ScenarioError(t("err.level_too_big"))
+    struct.pack_into("<H", head, 0x94, text_at)
+    struct.pack_into("<H", head, layout.marker + 4, lists_at)
+    return bytes(head) + (text + lists if text_first else lists + text)
+
+
+def build_terrain(s: Scenario) -> bytes:
+    return struct.pack(f"<{CELLS}H", *s.tiles)
+
+
+def build_passable(s: Scenario) -> bytes:
+    return struct.pack(f"<{CELLS}H", *s.flags)
+
+
+def build_briefing(s: Scenario) -> bytes:
+    return encode_text(s.briefing, BRIEFING_MAX, "text.briefing", newlines=False) + b"\0"

@@ -59,3 +59,33 @@ def english_after_each_test():
     yield
     from war1edit.i18n import set_language
     set_language("en")
+
+
+def build_level_info(*, text_first=True, objectives=b"destroy\nall", units=b"", roads=b"", walls=b"",
+                     ai=b"", tileset=0, terrain=63, passable=64) -> bytes:
+    """A level description laid out as docs/format-notes.md says, built without war1edit.level."""
+    head = bytearray(0xDC)
+    struct.pack_into("<I", head, 0, 0x00200983)
+    head[0x36:0x3A] = b"\xff" * 4
+    head[0x3A:0x5A] = bytes(range(1, 33))  # stands in for the unknown per-mission tables
+    head[0x5A:0x5C] = b"\xff\xff"
+    struct.pack_into("<5I", head, 0x5C, 400, 1000, 0, 0, 0)
+    struct.pack_into("<5I", head, 0x70, 1000, 1000, 0, 0, 0)
+    head[0x84:0x90] = bytes([0, 0, 1, 0, 0, 1, 1, 1, 2, 0, 0x42, 0])
+    head[0x96:0xC8] = bytes(range(100, 150))
+    struct.pack_into("<4H", head, 0xC8, 3, 121, 70, 32)  # music?, next level, camera (35, 16)
+    first = 189 + 3 * tileset
+    struct.pack_into("<6H", head, 0xD0, terrain + 2, passable + 2, first + 2, first + 3, first + 4, 3)
+    variable = bytes.fromhex("0a72770a797e00") + ai
+    head_end = 0xDC + len(variable) + 10
+    lists = units + b"\xff\xff" + roads + b"\xff\xff" + walls + b"\xff\xff"
+    text = objectives + b"\0"
+    text_at, lists_at = (head_end, head_end + len(text)) if text_first else (head_end + len(lists), head_end)
+    struct.pack_into("<H", head, 0x94, text_at)
+    marker = b"\xff" * 4 + struct.pack("<H", lists_at) + b"\xff" * 4
+    return bytes(head) + variable + marker + (text + lists if text_first else lists + text)
+
+
+@pytest.fixture
+def fake_level():
+    return build_level_info

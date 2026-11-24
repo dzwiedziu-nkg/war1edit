@@ -16,8 +16,9 @@ def _inside(x: int, y: int) -> bool:
 
 
 class Editor:
-    def __init__(self, scenario: Scenario):
+    def __init__(self, scenario: Scenario, tile_flags: dict[int, int] | None = None):
         self.scenario = scenario
+        self.tile_flags = tile_flags  # tile -> its usual passability; None: painting leaves passability alone
         self.dirty = False
         self._undo: list[Scenario] = []
         self._redo: list[Scenario] = []
@@ -62,13 +63,24 @@ class Editor:
         if not _inside(x, y) or self.scenario.tiles[y * MAP + x] == tile:
             return
         self._step()
-        self.scenario.tiles[y * MAP + x] = tile
+        self._put(y * MAP + x, tile)
+
+    def _put(self, cell: int, tile: int) -> None:
+        self.scenario.tiles[cell] = tile
+        if self.tile_flags is not None:
+            self.scenario.flags[cell] = self.tile_flags.get(tile, 0)
+
+    def set_flag(self, x: int, y: int, flag: int) -> None:
+        if not _inside(x, y) or self.scenario.flags[y * MAP + x] == flag:
+            return
+        self._step()
+        self.scenario.flags[y * MAP + x] = flag
 
     def fill(self, x1: int, y1: int, x2: int, y2: int, tile: int) -> None:
         self._step()
         for y in range(_clip(min(y1, y2)), _clip(max(y1, y2)) + 1):
             for x in range(_clip(min(x1, x2)), _clip(max(x1, x2)) + 1):
-                self.scenario.tiles[y * MAP + x] = tile
+                self._put(y * MAP + x, tile)
 
     def add_unit(self, x: int, y: int, type: int, player: int, gold: int | None = None) -> int:
         self._step()

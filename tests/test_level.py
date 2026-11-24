@@ -1,0 +1,118 @@
+import struct
+
+import pytest
+
+from war1edit.i18n import set_language
+from war1edit.level import (BRIEFING_MAX, OBJECTIVES_MAX, LevelError, briefing_entry, build_briefing,
+                            build_info, build_passable, build_terrain, decode_level, encode_text, refs,
+                            slot_number, slot_race, tileset_of)
+from war1edit.scenario import GOLD_MINE, ScenarioError, Segment, Unit
+
+UNITS = bytes.fromhex("62283204fe0c" "522c2800" "46140101")  # mine 3000 gold, human town hall, grunt
+ROADS = bytes.fromhex("502a582a00")
+AI = bytes.fromhex("460005001e000c00ffff000033000900")
+TERRAIN = struct.pack("<4096H", *range(4096))
+PASSABLE = struct.pack("<4096H", *([0x80] * 4096))
+
+
+def decode(info, briefing=b"Go.\0"):
+    return decode_level(119, info, TERRAIN, PASSABLE, briefing)
+
+
+@pytest.mark.parametrize("text_first", [True, False])
+@pytest.mark.parametrize("ai", [b"", AI])
+def test_build_is_identity(fake_level, text_first, ai):
+    info = fake_level(units=UNITS, roads=ROADS, text_first=text_first, ai=ai)
+    s = decode(info, b"Brief text. \0")
+    assert build_info(info, s) == info
+    assert build_terrain(s) == TERRAIN and build_passable(s) == PASSABLE
+    assert build_briefing(s) == b"Brief text. \0"
+
+
+def test_decoded_values(fake_level):
+    s = decode(fake_level(units=UNITS, roads=ROADS))
+    assert (s.slot, s.tileset, s.allowed) == (119, 0, 0x00200983)
+    assert s.units == [Unit(49, 20, GOLD_MINE, 4, gold=3000), Unit(41, 22, 40, 0), Unit(35, 10, 1, 1)]
+    assert s.roads == [Segment(40, 21, 44, 21, 0)] and s.walls == []
+    assert s.lumber == [400, 1000, 0, 0, 0] and s.gold == [1000, 1000, 0, 0, 0]
+    assert s.camera == (35, 16) and s.objectives == "destroy\nall" and s.briefing == "Go."
+    assert s.tiles[5] == 5 and s.flags[5] == 0x80
+
+
+@pytest.mark.parametrize("text_first", [True, False])
+def test_edit_survives_rebuild(fake_level, text_first):
+    info = fake_level(units=UNITS, roads=ROADS, text_first=text_first, ai=AI)
+    s = decode(info)
+    s.units += [Unit(1, 2, 0, 0), Unit(60, 60, GOLD_MINE, 4, gold=30000)]
+    s.roads.append(Segment(3, 3, 3, 9, 1))
+    s.walls.append(Segment(5, 5, 8, 5, 2))
+    s.objectives += "\nand hold the bridge now"
+    s.briefing = "A much longer briefing than before."
+    s.gold[0], s.lumber[1], s.allowed, s.camera = 1234, 77, 0x7FFFFF, (10, 20)
+    s.tiles[7], s.flags[7] = 300, 0x40
+    rebuilt = build_info(info, s)
+    assert decode_level(119, rebuilt, build_terrain(s), build_passable(s), build_briefing(s)) == s
+    head_end = info.index(b"\xff" * 4, 0xDC) + 10
+    known = {*range(4), *range(0x5C, 0x84), 0x94, 0x95, *range(0xCC, 0xD0), head_end - 6, head_end - 5}
+    assert all(rebuilt[i] == info[i] for i in range(head_end) if i not in known)
+
+
+def test_text_unencodable():
+    with pytest.raises(ScenarioError, match="ż"):
+        encode_text("Zażółć", 100, "text.objectives")
+    set_language("pl")
+    with pytest.raises(ScenarioError, match="Cele misji.*ż"):
+        encode_text("Zażółć", 100, "text.objectives")
+
+
+def test_text_length_and_newlines():
+    assert encode_text("a\nb", 3, "text.objectives") == b"a\nb"
+    assert len(encode_text("x" * OBJECTIVES_MAX, OBJECTIVES_MAX, "text.objectives")) == 39
+    with pytest.raises(ScenarioError, match="40"):
+        encode_text("x" * (OBJECTIVES_MAX + 1), OBJECTIVES_MAX, "text.objectives")
+    with pytest.raises(ScenarioError):
+        encode_text("a\nb", BRIEFING_MAX, "text.briefing", newlines=False)
+    with pytest.raises(ScenarioError):
+        encode_text("a\tb", 100, "text.objectives")
+
+
+def test_build_rejects_bad_scenario(fake_level):
+    info = fake_level(units=UNITS)
+    s = decode(info)
+    s.objectives = "this objective text is far longer than any original"
+    with pytest.raises(ScenarioError):
+        build_info(info, s)
+    s = decode(info)
+    s.units[0].gold = None
+    with pytest.raises(ScenarioError):
+        build_info(info, s)
+
+
+def test_slot_helpers(fake_level):
+    assert [slot_race(117), slot_race(118), slot_number(117), slot_number(139), slot_number(140)] == [0, 1, 1, 12, 12]
+    assert [briefing_entry(s) for s in (117, 118, 139, 140)] == [444, 432, 455, 443]
+    assert refs(fake_level()) == (63, 64, 189, 190, 191)
+    assert tileset_of(fake_level(tileset=2)) == 2
+
+
+@pytest.mark.parametrize("damage", [
+    lambda b: b[:0x60],                       # cut inside the fixed part
+    lambda b: b[:0xDC] + bytes(40),           # no markers
+    lambda b: b + b"junk",                    # bytes nobody accounts for
+    lambda b: b[:-3],                         # cut inside the lists
+    lambda b: b[:0xD4] + b"\x10\x00" + b[0xD6:],  # unknown tileset
+])
+def test_damaged_level_rejected(fake_level, damage):
+    with pytest.raises(LevelError):
+        decode(damage(fake_level(units=UNITS, roads=ROADS)))
+
+
+@pytest.mark.parametrize("units", ["03040000", "62283204000c", "0204000a"])  # odd x, mine marker, player 10
+def test_bad_unit_rejected(fake_level, units):
+    with pytest.raises(LevelError):
+        decode(fake_level(units=bytes.fromhex(units)))
+
+
+def test_wrong_map_size_rejected(fake_level):
+    with pytest.raises(LevelError):
+        decode_level(119, fake_level(), TERRAIN[:-2], PASSABLE, b"\0")

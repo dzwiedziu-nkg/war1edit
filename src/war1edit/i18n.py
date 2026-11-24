@@ -7,6 +7,16 @@ STRINGS: dict[str, tuple[str, str]] = {
     "app.title": ("war1edit — edytor scenariuszy", "war1edit — scenario editor"),
     "lang.pl": ("Polski", "Polish"),
     "lang.en": ("Angielski", "English"),
+    "text.objectives": ("Cele misji", "Mission objectives"),
+    "text.briefing": ("Odprawa", "Briefing"),
+    "err.text_char": ("{what}: w grze nie ma znaku „{char}”. Dostępne są tylko litery łacińskie "
+                      "bez polskich znaków, cyfry i podstawowa interpunkcja.",
+                      "{what}: the game has no character “{char}”. Only plain Latin letters, "
+                      "digits and basic punctuation are available."),
+    "err.text_long": ("{what}: tekst ma {length} znaków, a najdłuższy w oryginalnej grze ma {limit}.",
+                      "{what}: the text has {length} characters; the longest one in the original game has {limit}."),
+    "err.level_too_big": ("Na mapie jest za dużo jednostek, dróg i murów, żeby zmieścić je w opisie poziomu.",
+                          "The map has too many units, roads and walls to fit in a level description."),
     "err.no_data_war": ("W katalogu {dir} nie ma pliku DATA.WAR.",
                         "No DATA.WAR file was found in {dir}."),
     "err.many_data_war": ("W katalogu {dir} jest kilka plików DATA.WAR: {paths}. "

@@ -108,3 +108,29 @@ def test_undo_limit():
     for n in range(2, 152):
         e.paint(0, 0, n)
     assert sum(1 for _ in iter(e.undo, False)) == 100
+
+
+def test_paint_sets_default_passability():
+    e = Editor(Scenario.blank(117, 0, 1), tile_flags={9: 0x80})
+    e.paint(2, 3, 9)
+    assert e.scenario.flags[3 * 64 + 2] == 0x80
+    e.paint(2, 3, 5)  # a tile the table does not know counts as passable
+    assert e.scenario.flags[3 * 64 + 2] == 0
+    e.fill(0, 0, 1, 0, 9)
+    assert e.scenario.flags[:3] == [0x80, 0x80, 0]
+
+
+def test_paint_without_table_keeps_passability():
+    e = ed()
+    e.scenario.flags[0] = 0x40
+    e.paint(0, 0, 7)
+    assert e.scenario.flags[0] == 0x40
+
+
+def test_set_flag_and_undo():
+    e = ed()
+    e.set_flag(1, 1, 0x40)
+    e.set_flag(99, 0, 0x40)  # outside the map
+    assert e.scenario.flags[65] == 0x40 and e.scenario.flags.count(0x40) == 1 and e.dirty
+    e.undo()
+    assert e.scenario.flags[65] == 0 and not e.undo()

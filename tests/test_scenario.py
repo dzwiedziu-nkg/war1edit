@@ -20,6 +20,7 @@ def test_blank():
     s = Scenario.blank(117, 0, 9)
     assert len(s.tiles) == 4096 and set(s.tiles) == {9}
     assert s.gold == [0] * 5 and s.lumber == [0] * 5 and s.units == []
+    assert s.flags == [0] * 4096 and Scenario.blank(117, 0, 9, flag=0x80).flags[4095] == 0x80
 
 
 def test_json_roundtrip():
@@ -47,6 +48,12 @@ def test_json_roundtrip():
     lambda d: d.pop("walls"),
     lambda d: d.update(units="none"),
     lambda d: d["tiles"].__setitem__(0, True),
+    lambda d: d["flags"].pop(),
+    lambda d: d.pop("flags"),
+    lambda d: d["units"][1].update(gold=None),   # a mine needs its gold
+    lambda d: d["units"][0].update(gold=250),    # only mines hold gold
+    lambda d: d["units"][1].update(gold=1001),   # the game stores gold in steps of 250
+    lambda d: d["units"][1].update(gold=64000),
 ])
 def test_from_json_rejects(mutate):
     d = json.loads(sample().to_json())

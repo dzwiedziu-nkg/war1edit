@@ -5,6 +5,7 @@ from dataclasses import asdict, dataclass
 MAP = 64
 PLAYERS = 5
 GOLD_MINE = 50
+GOLD_STEP, GOLD_MAX = 250, 255 * 250  # the game stores a mine's gold as one byte of 250s
 SLOTS = range(117, 141)  # archive entries of the 24 campaign levels
 FORMAT, VERSION = "war1edit-scenario", 1
 
@@ -19,7 +20,7 @@ class Unit:
     y: int
     type: int
     player: int
-    gold: int | None = None  # gold mines only
+    gold: int | None = None  # gold mines only, and they must have it
 
 
 @dataclass(frozen=True)
@@ -49,6 +50,7 @@ class Scenario:
     slot: int
     tileset: int  # 0 forest, 1 swamp, 2 dungeon
     tiles: list[int]
+    flags: list[int]  # passability of every cell; a tile only suggests a default
     units: list[Unit]
     roads: list[Segment]
     walls: list[Segment]
@@ -60,21 +62,26 @@ class Scenario:
     briefing: str
 
     @classmethod
-    def blank(cls, slot: int, tileset: int, tile: int) -> "Scenario":
-        return cls(slot, tileset, [tile] * (MAP * MAP), [], [], [],
+    def blank(cls, slot: int, tileset: int, tile: int, flag: int = 0) -> "Scenario":
+        return cls(slot, tileset, [tile] * (MAP * MAP), [flag] * (MAP * MAP), [], [], [],
                    [0] * PLAYERS, [0] * PLAYERS, 0, (0, 0), "", "")
 
     def validate(self) -> None:
         _int(self.slot, SLOTS[0], SLOTS[-1], "slot")
         _int(self.tileset, 0, 2, "tileset")
         _ints(self.tiles, MAP * MAP, 0xFFFF, "tiles")
+        _ints(self.flags, MAP * MAP, 0xFFFF, "flags")
         for i, u in enumerate(self.units):
             _int(u.x, 0, MAP - 1, f"unit {i} x")
             _int(u.y, 0, MAP - 1, f"unit {i} y")
             _int(u.type, 0, 255, f"unit {i} type")
             _int(u.player, 0, PLAYERS - 1, f"unit {i} player")
-            if u.gold is not None:
-                _int(u.gold, 0, 0xFFFF, f"unit {i} gold")
+            if u.type == GOLD_MINE:
+                _int(u.gold, 0, GOLD_MAX, f"unit {i} (gold mine) gold")
+                if u.gold % GOLD_STEP:
+                    raise ScenarioError(f"unit {i} (gold mine) gold: must be a multiple of {GOLD_STEP}")
+            elif u.gold is not None:
+                raise ScenarioError(f"unit {i}: only gold mines hold gold")
         for name, segments in (("road", self.roads), ("wall", self.walls)):
             for i, s in enumerate(segments):
                 for value in (s.x1, s.y1, s.x2, s.y2):
@@ -97,7 +104,7 @@ class Scenario:
             d = json.loads(text)
             if d.get("format") != FORMAT or d.get("version") != VERSION:
                 raise ScenarioError(f"not a {FORMAT} file of version {VERSION}")
-            s = cls(slot=d["slot"], tileset=d["tileset"], tiles=d["tiles"],
+            s = cls(slot=d["slot"], tileset=d["tileset"], tiles=d["tiles"], flags=d["flags"],
                     units=[Unit(**u) for u in d["units"]],
                     roads=[Segment(**r) for r in d["roads"]],
                     walls=[Segment(**w) for w in d["walls"]],
