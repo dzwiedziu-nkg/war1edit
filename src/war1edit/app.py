@@ -63,7 +63,8 @@ class App(tk.Tk):
         self._config_path = config_path
         self.cfg = config.load(config_path)
         set_language(self.cfg["language"] if self.cfg["language"] in LANGUAGES else _system_language())
-        self.geometry("1280x820")
+        # leave room for a taskbar and the title bar: the first Windows test screen was 1024x768
+        self.geometry(f"{min(1280, self.winfo_screenwidth() - 40)}x{min(820, self.winfo_screenheight() - 120)}")
         self.data_war: Path | None = None
         self.original: Archive | None = None   # the untouched game: templates and graphics come from here
         self.slots: list[SlotInfo] = []
@@ -791,6 +792,13 @@ class App(tk.Tk):
         window.bind("<Escape>", lambda event: window.destroy())
         return window
 
+    def _run_modal(self, window: tk.Toplevel, first: tk.Widget) -> None:
+        """Shows a dialog and waits for it, with the keyboard in `first` so Enter and Escape work at once."""
+        window.wait_visibility()
+        window.grab_set()
+        first.focus_set()
+        self.wait_window(window)
+
     def _buttons(self, window: tk.Toplevel, accept) -> None:
         row = ttk.Frame(window, padding=8)
         row.pack(side="bottom", fill="x")
@@ -819,8 +827,7 @@ class App(tk.Tk):
         box.bind("<Double-Button-1>", accept)
         window.bind("<Return>", accept)
         box.pack(padx=8, fill="both", expand=True)
-        window.grab_set()
-        self.wait_window(window)
+        self._run_modal(window, box)
         return (chosen[0] if chosen else None), ticked.get()
 
     def _number(self, text: str, what: str, lo: int, hi: int) -> int:
@@ -886,8 +893,7 @@ class App(tk.Tk):
         briefing = tk.Text(body, width=78, height=9, wrap="word")
         briefing.insert("1.0", s.briefing)
         briefing.pack(fill="both", expand=True)
-        window.grab_set()
-        self.wait_window(window)
+        self._run_modal(window, objectives)
 
 
 def main() -> None:

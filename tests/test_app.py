@@ -183,3 +183,29 @@ def test_smart_terrain_tool(app, game_dir):
     before = list(s().tiles)
     app.click_map(5, 5)
     assert s().tiles == before
+
+
+def test_dialogs_take_the_keyboard(app, game_dir):
+    """Enter and Escape must work in a dialog without clicking into it first (they did not on Windows)."""
+    app.deiconify()
+    app.open_game(game_dir)
+    seen = {}
+
+    def press_enter():
+        dialog = next(w for w in app.winfo_children() if isinstance(w, tk.Toplevel))
+        target = dialog.focus_lastfor()  # the widget that has the keyboard whenever the dialog is active
+        seen["inside"] = target is not dialog and str(target).startswith(str(dialog))
+        target.event_generate("<Return>")
+        app.after(300, lambda: dialog.winfo_exists() and dialog.destroy())  # never leave the test hanging
+
+    app.after(400, press_enter)
+    chosen, ticked = app._choose_slot("title", "hint", app.slots, "option")
+    assert seen["inside"] and chosen is not None and chosen.slot == 117 and ticked
+
+
+def test_window_fits_a_small_screen(app):
+    app.deiconify()
+    app.update()
+    width, height = app.winfo_width(), app.winfo_height()
+    assert width <= app.winfo_screenwidth() and height <= app.winfo_screenheight() - 60
+    assert (width, height) == (1280, 820) or app.winfo_screenwidth() < 1360 or app.winfo_screenheight() < 900
