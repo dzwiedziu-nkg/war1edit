@@ -3,7 +3,6 @@ import contextlib
 import locale
 import os
 import tkinter as tk
-from collections import Counter
 from dataclasses import replace
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
@@ -334,8 +333,9 @@ class App(tk.Tk):
         self._need_game()
         level = read_level(self.original, slot)
         if not from_original:
-            ground = Counter(level.tiles).most_common(1)[0][0]
-            flag = self._tileset(level.tileset)[1].usual_flag.get(ground, 0)
+            terrain = self._tileset(level.tileset)[1]
+            ground = terrain.land  # the same ground the smart brush gives back when it erases
+            flag = terrain.usual_flag.get(ground, 0)
             level = replace(level, tiles=[ground] * (MAP * MAP), flags=[flag] * (MAP * MAP),
                             units=[], roads=[], walls=[], camera=(0, 0), objectives="", briefing="")
         self._set_scenario(level, None)

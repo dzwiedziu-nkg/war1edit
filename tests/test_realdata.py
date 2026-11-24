@@ -149,3 +149,31 @@ def test_a_painted_landscape_fits_together(game_archive):
                 a, b = c[s.tiles[y * 64 + x]], c[s.tiles[(y + 1) * 64 + x]]
                 assert (a[2], a[3]) == (b[0], b[1]), (tileset, x, y)
         assert all((flag == 0x80) == (terrain.usual_flag[tile] == 0x80) for tile, flag in zip(s.tiles, s.flags))
+
+
+def test_real_woods_never_show_their_inside_at_an_edge(game_archive):
+    """One click or a thin stroke must not leave bare 'inside of the wood' tiles next to open ground."""
+    import random
+    from war1edit.scenario import Scenario
+    for tileset, terrain in enumerate(_terrains(game_archive)[:2]):
+        s, rng = Scenario.blank(117 + tileset, tileset, terrain.land), random.Random(11)
+        terrain.paint(s, 5, 5, "forest")
+        for x in range(10, 20):
+            terrain.paint(s, x, 30, "forest")
+        for _ in range(400):
+            terrain.paint(s, rng.randrange(64), rng.randrange(64), rng.choice(("forest", "forest", "land", "water")))
+        inside = terrain.forest[255]
+        for y in range(1, 63):
+            for x in range(1, 63):
+                if s.tiles[y * 64 + x] == inside:
+                    assert all(s.flags[(y + dy) * 64 + x + dx] == 0x80 for dx, dy in ((0, -1), (-1, 0), (1, 0), (0, 1))), (tileset, x, y)
+
+
+def test_editing_beside_an_original_shore_keeps_its_shallows(game_archive):
+    from war1edit.level import read_level
+    forest = _terrains(game_archive)[0]
+    s = read_level(game_archive, 117)
+    assert s.tiles[28 * 64 + 47] == 143  # a lighter water tile the mapper put by the shore
+    for x, y in ((49, 28), (50, 28), (50, 27)):
+        forest.paint(s, x, y, "land")
+    assert s.tiles[28 * 64 + 47] == 143

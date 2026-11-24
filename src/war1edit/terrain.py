@@ -222,13 +222,40 @@ class Terrain:
             raise ValueError(f"this tileset has no smart brush for {kind!r}")
         if not _inside(x, y):
             return
-        felled = self._set_corners(s, x, y, WATER if kind == "water" else LAND)
         if kind == "forest":
-            s.flags[y * MAP + x] = FOREST_FLAG
-            felled.add((x, y))
+            # The tilesets have no picture for a wood one cell wide, so the brush plants a 2x2 clump.
+            x, y = min(x, MAP - 2), min(y, MAP - 2)
+            clump = [(x, y), (x + 1, y), (x, y + 1), (x + 1, y + 1)]
+            changed = set(clump)
+            for cx, cy in clump:
+                changed |= self._set_corners(s, cx, cy, LAND)
+            for cx, cy in clump:
+                s.flags[cy * MAP + cx] = FOREST_FLAG
+        else:
+            changed = self._set_corners(s, x, y, WATER if kind == "water" else LAND)
+        self._refit_woods(s, changed)
+
+    def _refit_woods(self, s: Scenario, changed: set[tuple[int, int]]) -> None:
+        """After trees were planted or lost at `changed`: clear what is too thin to draw, redraw the rest."""
         if not self.forest:
             return  # no wood rules for this tileset: cells marked as wood are somebody's own business
-        for cx, cy in {(fx + dx, fy + dy) for fx, fy in felled for dx in (-1, 0, 1) for dy in (-1, 0, 1)}:
+
+        def trees(cx, cy):  # beyond the map edge the wood goes on
+            return not _inside(cx, cy) or s.flags[cy * MAP + cx] == FOREST_FLAG
+
+        def in_clump(cx, cy):
+            return any(all(trees(ox + dx, oy + dy) for dx in (0, 1) for dy in (0, 1))
+                       for ox, oy in ((cx - 1, cy - 1), (cx, cy - 1), (cx - 1, cy), (cx, cy)))
+
+        queue = list(changed)
+        while queue:
+            fx, fy = queue.pop()
+            for cx, cy in ((fx + dx, fy + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)):
+                if _inside(cx, cy) and s.flags[cy * MAP + cx] == FOREST_FLAG and not in_clump(cx, cy):
+                    s.tiles[cy * MAP + cx], s.flags[cy * MAP + cx] = self.land, self.usual_flag.get(self.land, 0)
+                    changed.add((cx, cy))
+                    queue.append((cx, cy))
+        for cx, cy in {(fx + dx, fy + dy) for fx, fy in changed for dx in (-1, 0, 1) for dy in (-1, 0, 1)}:
             if _inside(cx, cy) and s.flags[cy * MAP + cx] == FOREST_FLAG:
                 mask = self._forest_mask(s, cx, cy)
                 for tile in (self.forest.get(mask), self.forest_rough.get(mask & 15), self.forest.get(255)):
@@ -287,11 +314,12 @@ class Terrain:
             if s.flags[cy * MAP + cx] == FOREST_FLAG:
                 was_forest.add((cx, cy))
             s.tiles[cy * MAP + cx], s.flags[cy * MAP + cx] = tile, self.usual_flag.get(tile, 0)
-        # open water beside the change may now be nearer to, or farther from, a shore: let it pick its shade again
+        # Open water beside the change may now be nearer to, or farther from, a shore: let it pick its shade
+        # again -- but only where the originals show what belongs there; a guess would paint dark squares.
         for cx, cy in {(nx + dx, ny + dy) for nx, ny in new for dx, dy in ORTHOGONAL} - set(new):
-            if self._shape(s, cx, cy) == ALL_WATER and s.flags[cy * MAP + cx] == WATER_FLAG:
-                tile = self._pick(ALL_WATER, self._neighbours(s, cx, cy))
-                s.tiles[cy * MAP + cx], s.flags[cy * MAP + cx] = tile, self.usual_flag.get(tile, 0)
+            seen = self.context.get((ALL_WATER, self._neighbours(s, cx, cy)))
+            if seen and self._shape(s, cx, cy) == ALL_WATER and s.flags[cy * MAP + cx] == WATER_FLAG:
+                s.tiles[cy * MAP + cx], s.flags[cy * MAP + cx] = _top(seen), self.usual_flag.get(_top(seen), 0)
         return was_forest
 
     def _pick(self, shape: tuple, around: tuple) -> int:

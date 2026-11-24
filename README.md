@@ -11,7 +11,8 @@ kampanii — po zrobieniu kopii zapasowej pliku `DATA.WAR`.
 
 Potrzebny jest [uv](https://docs.astral.sh/uv/). Na Linuksie edytor używa systemowego Pythona (3.12 lub
 nowszego, z pakietem `python3-tk`), bo tylko jego Tk rysuje wygładzone czcionki z polskimi znakami; tam, gdzie
-systemowego Pythona nie ma (np. Windows), `uv` sam ściąga najnowszego.
+systemowego Pythona nie ma (np. Windows), `uv` sam ściąga najnowszego. Jeśli katalog `.venv` powstał wcześniej
+na innym Pythonie (brzydka, niewygładzona czcionka), usuń go i uruchom `uv sync` jeszcze raz.
 
 ```
 uv sync
@@ -92,7 +93,8 @@ one of the 24 campaign slots — after backing up the game's `DATA.WAR`.
 
 You need [uv](https://docs.astral.sh/uv/). On Linux the editor runs on the system Python (3.12 or newer, with
 the `python3-tk` package), because only its Tk draws smooth fonts with full Unicode; where there is no system
-Python (e.g. Windows), `uv` fetches the newest one itself.
+Python (e.g. Windows), `uv` fetches the newest one itself. If a `.venv` folder was created earlier on another
+Python (ugly, jagged fonts), delete it and run `uv sync` again.
 
 ```
 uv sync

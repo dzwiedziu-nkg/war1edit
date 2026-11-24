@@ -46,6 +46,12 @@ def original_level():
     woods = {(x, y) for x in range(4, 9) for y in range(30, 35)}                           # a solid block
     woods |= {(x, y) for x in range(12, 15) for y in range(30, 33)} - {(13, 31)}           # a ring
     woods |= {(18, 30), (18, 31), (19, 31), (20, 31), (20, 32), (21, 32), (22, 30)}        # a ragged line and a lone tree
+    woods |= {(x, y) for x in range(24, 28) for y in range(30, 34)} - {(24, 30), (25, 30), (24, 31), (25, 31)}  # an L
+    woods |= {(x, y) for x in range(14, 20) for y in range(36, 38)} | {(x, y) for x in range(22, 24) for y in range(36, 41)}
+    rng = random.Random(1)  # a ragged wood made of clumps: it shows all 23 shapes such woods can take
+    for _ in range(60):
+        x, y = rng.randrange(2, 26), rng.randrange(48, 61)
+        woods |= {(x, y), (x + 1, y), (x, y + 1), (x + 1, y + 1)}
     woods |= {(x, y) for x in range(4, 12) for y in range(40, 46)} - {(6, 42), (9, 43), (9, 44)}
     for x, y in woods:
         s.tiles[y * MAP + x], s.flags[y * MAP + x] = forest_tile(woods, x, y), 0x80
@@ -131,36 +137,64 @@ def test_any_sequence_of_strokes_leaves_fitting_seams(terrain):
     assert seams_fit(terrain, s)
     for i, tile in enumerate(s.tiles):  # trees only on land, and marked as forest exactly where they are drawn
         assert (s.flags[i] == 0x80) == (tile >= 1000), i
+    assert all(in_clump(s, x, y) for x, y in wood_cells(s)) and woods_drawn_right(s)
+
+
+def in_clump(s, x, y):
+    def trees(cx, cy):
+        return not (0 <= cx < MAP and 0 <= cy < MAP) or s.flags[cy * MAP + cx] == 0x80
+    return any(all(trees(ox + dx, oy + dy) for dx in (0, 1) for dy in (0, 1))
+               for ox, oy in ((x - 1, y - 1), (x, y - 1), (x - 1, y), (x, y)))
+
+
+def wood_cells(s):
+    return {(i % MAP, i // MAP) for i, flag in enumerate(s.flags) if flag == 0x80}
+
+
+def woods_drawn_right(s):
+    cells = wood_cells(s)
+    return all(s.tiles[y * MAP + x] == forest_tile(cells, x, y) for x, y in cells)
+
+
+def test_the_forest_brush_plants_a_clump_never_a_lone_tree(terrain):
+    """The tilesets have no picture for a wood one cell wide, so one click plants 2x2."""
+    s = blank()
+    terrain.paint(s, 20, 20, "forest")
+    assert wood_cells(s) == {(20, 20), (21, 20), (20, 21), (21, 21)} and woods_drawn_right(s)
+    assert s.tiles.count(LAND) == MAP * MAP - 4
+    s = blank()
+    terrain.paint(s, 63, 63, "forest")  # at the map corner the clump is pulled inside
+    assert wood_cells(s) == {(62, 62), (63, 62), (62, 63), (63, 63)}
 
 
 def test_a_wood_gets_edges_and_loses_them_again(terrain):
     s = blank()
-    cells = {(x, y) for x in range(20, 23) for y in range(20, 23)}
-    for x, y in sorted(cells):
+    for x, y in ((20, 20), (22, 20), (20, 22), (22, 22)):
         terrain.paint(s, x, y, "forest")
-    assert block(s, 20, 20) == [[forest_tile(cells, x, y) for x in range(20, 23)] for y in range(20, 23)]
-    assert s.tiles[21 * MAP + 21] == 1000 + 255 and s.flags[21 * MAP + 21] == 0x80
+    assert wood_cells(s) == {(x, y) for x in range(20, 24) for y in range(20, 24)} and woods_drawn_right(s)
+    assert s.tiles[21 * MAP + 21] == 1000 + 255
     terrain.paint(s, 21, 21, "land")
-    cells.discard((21, 21))
-    assert s.tiles[21 * MAP + 21] == LAND and s.flags[21 * MAP + 21] == 0
-    assert s.tiles[20 * MAP + 20] == forest_tile(cells, 20, 20) == 1000 + (S | E)
+    # what is left thinner than a clump goes too: the corner beside the hole
+    assert wood_cells(s) == {(x, y) for x in range(20, 24) for y in range(20, 24)} - {(20, 20), (21, 20), (20, 21), (21, 21)}
+    assert woods_drawn_right(s) and block(s, 20, 20, 2, 2) == [[LAND, LAND], [LAND, LAND]]
+    assert s.flags[20 * MAP + 20] == 0
 
 
 def test_water_pushes_the_trees_back(terrain):
     s = blank()
-    terrain.paint(s, 30, 30, "forest")
+    terrain.paint(s, 27, 30, "forest")
     terrain.paint(s, 29, 30, "forest")
     terrain.paint(s, 31, 30, "water")
     assert s.tiles[30 * MAP + 30] == shore(0, 1, 0, 1) and s.flags[30 * MAP + 30] != 0x80
-    assert s.tiles[30 * MAP + 29] == 1000 and s.flags[30 * MAP + 29] == 0x80  # the other tree is alone now
+    assert wood_cells(s) == {(x, y) for x in (27, 28, 29) for y in (30, 31)} and woods_drawn_right(s)
 
 
 def test_trees_planted_in_water_get_dry_ground(terrain):
     s = blank()
     terrain.paint(s, 40, 40, "water")
     terrain.paint(s, 40, 40, "forest")
-    assert s.tiles[40 * MAP + 40] == 1000 and s.flags[40 * MAP + 40] == 0x80
-    assert s.tiles.count(LAND) == MAP * MAP - 1
+    assert wood_cells(s) == {(40, 40), (41, 40), (40, 41), (41, 41)} and woods_drawn_right(s)
+    assert s.tiles.count(LAND) == MAP * MAP - 4
 
 
 def test_decoration_the_brush_does_not_understand_is_left_alone(terrain):
