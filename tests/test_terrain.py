@@ -204,3 +204,18 @@ def test_a_tileset_without_water_or_woods_offers_only_land():
     plain.paint(s, 0, 0, "land")
     plain.paint(s, 99, 99, "land")  # off the map: ignored
     assert s == blank()
+
+
+def test_water_rules_without_wood_rules_do_not_trip_over_tree_marks():
+    level = original_level()
+    for i, flag in enumerate(level.flags):  # the same world with every tree felled: nothing to learn woods from
+        if flag == 0x80:
+            level.tiles[i], level.flags[i] = LAND, 0
+    lakes_only = Terrain.learn([level] * 3)
+    assert lakes_only.kinds == ("land", "water", "bridge")
+    s = blank()
+    s.flags[10 * MAP + 10] = s.flags[10 * MAP + 11] = 0x80  # cells marked as wood by hand in the Passability tool
+    s.tiles[10 * MAP + 11] = 999                            # ... one of them with a tile the brush cannot read
+    lakes_only.paint(s, 10, 10, "water")
+    assert s.tiles[10 * MAP + 10] == WATER
+    assert (s.tiles[10 * MAP + 11], s.flags[10 * MAP + 11]) == (999, 0x80)

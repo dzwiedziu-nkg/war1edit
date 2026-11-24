@@ -226,10 +226,15 @@ class Terrain:
         if kind == "forest":
             s.flags[y * MAP + x] = FOREST_FLAG
             felled.add((x, y))
+        if not self.forest:
+            return  # no wood rules for this tileset: cells marked as wood are somebody's own business
         for cx, cy in {(fx + dx, fy + dy) for fx, fy in felled for dx in (-1, 0, 1) for dy in (-1, 0, 1)}:
             if _inside(cx, cy) and s.flags[cy * MAP + cx] == FOREST_FLAG:
                 mask = self._forest_mask(s, cx, cy)
-                s.tiles[cy * MAP + cx] = self.forest.get(mask, self.forest_rough.get(mask & 15, self.forest[255]))
+                for tile in (self.forest.get(mask), self.forest_rough.get(mask & 15), self.forest.get(255)):
+                    if tile is not None:
+                        s.tiles[cy * MAP + cx] = tile
+                        break
 
     def _set_corners(self, s: Scenario, x: int, y: int, kind: int) -> set[tuple[int, int]]:
         """Makes the cell all land or all water and refits the tiles around. Returns cells that lost their trees."""
