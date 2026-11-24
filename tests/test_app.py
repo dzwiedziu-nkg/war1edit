@@ -198,6 +198,7 @@ def test_dialogs_take_the_keyboard(app, game_dir):
         dialog = next(w for w in app.winfo_children() if isinstance(w, tk.Toplevel))
         target = dialog.focus_lastfor()  # the widget that has the keyboard whenever the dialog is active
         seen["inside"] = target is not dialog and str(target).startswith(str(dialog))
+        target.focus_force()  # only so that the made-up key press below is delivered when the tests run in the background
         target.event_generate("<Return>")
         app.after(300, lambda: dialog.winfo_exists() and dialog.destroy())  # never leave the test hanging
 
@@ -210,5 +211,5 @@ def test_window_fits_a_small_screen(app):
     app.deiconify()
     app.update()
     width, height = app.winfo_width(), app.winfo_height()
-    assert width <= app.winfo_screenwidth() and height <= app.winfo_screenheight() - 60
-    assert (width, height) == (1280, 820) or app.winfo_screenwidth() < 1360 or app.winfo_screenheight() < 900
+    assert width <= app.winfo_screenwidth() and height <= app.winfo_screenheight() - 160
+    assert (width, height) == (1280, 820) or app.winfo_screenwidth() < 1360 or app.winfo_screenheight() < 980

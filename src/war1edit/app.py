@@ -63,7 +63,8 @@ class App(tk.Tk):
         self.cfg = config.load(config_path)
         set_language(self.cfg["language"] if self.cfg["language"] in LANGUAGES else _system_language())
         # leave room for a taskbar and the title bar: the first Windows test screen was 1024x768
-        self.geometry(f"{min(1280, self.winfo_screenwidth() - 40)}x{min(820, self.winfo_screenheight() - 120)}")
+        width, height = min(1280, self.winfo_screenwidth() - 40), min(820, self.winfo_screenheight() - 160)
+        self.geometry(f"{width}x{height}+20+20")
         self.data_war: Path | None = None
         self.original: Archive | None = None   # the untouched game: templates and graphics come from here
         self.slots: list[SlotInfo] = []

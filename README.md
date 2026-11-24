@@ -70,7 +70,8 @@ katalogu. Testy okna wymagają ekranu.
 ## Paczka dla Windows
 
 PyInstaller buduje paczkę tylko na systemie docelowym, więc to polecenie
-trzeba uruchomić **na Windows** (nie było jeszcze sprawdzane):
+trzeba uruchomić **na Windows** (sprawdzone na Windows 11 z Pythonem 3.15.1;
+tam też przechodzą wszystkie testy):
 
 ```
 uv sync
@@ -152,7 +153,7 @@ Window tests need a display.
 ## Windows package
 
 PyInstaller only builds for the system it runs on, so run this **on Windows**
-(not verified yet):
+(verified on Windows 11 with Python 3.15.1, where the whole test suite passes too):
 
 ```
 uv sync
