@@ -36,3 +36,14 @@ def test_text_limits_come_from_the_originals(game_archive):
     levels = [read_level(game_archive, slot) for slot in range(117, 141)]
     assert max(len(s.objectives) for s in levels) == OBJECTIVES_MAX
     assert max(len(s.briefing) for s in levels) == BRIEFING_MAX
+
+
+def test_graphics_cover_every_original_level(game_archive):
+    from war1edit.gfx import Assets, render_map
+    from war1edit.level import read_level
+    for slot in range(117, 141):
+        s = read_level(game_archive, slot)
+        a = Assets.load(game_archive, game_archive.get(slot))
+        assert max(s.tiles) < len(a.tiles), slot
+        assert {u.type for u in s.units} <= set(a.sprites), slot
+        assert render_map(s, a).size == (1024, 1024)
