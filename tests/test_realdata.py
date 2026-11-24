@@ -47,3 +47,39 @@ def test_graphics_cover_every_original_level(game_archive):
         assert max(s.tiles) < len(a.tiles), slot
         assert {u.type for u in s.units} <= set(a.sprites), slot
         assert render_map(s, a).size == (1024, 1024)
+
+
+def test_install_into_a_copy_of_the_real_game(game_dir, game_blob, tmp_path):
+    from war1edit.archive import Archive
+    from war1edit.install import find_data_war, install, restore_all, slot_infos
+    from war1edit.level import read_level
+    from war1edit.scenario import Unit
+    path = tmp_path / "DATA.WAR"
+    path.write_bytes(game_blob)
+    before = Archive.from_bytes(game_blob)
+    s = read_level(before, 121)
+    s.units.append(Unit(1, 1, 0, 0))
+    s.objectives, s.allowed = "a new goal", 0x3
+    install(path, s)
+    after = Archive.from_bytes(path.read_bytes())
+    assert read_level(after, 121) == s
+    assert sum(after.raw[i] != before.raw[i] for i in range(len(after))) <= 4
+    assert [i.slot for i in slot_infos(path) if i.modified] == [121]
+    restore_all(path)
+    assert path.read_bytes() == game_blob
+    assert find_data_war(game_dir).read_bytes() == game_blob  # the real game was never touched
+
+
+def test_original_levels_raise_almost_no_warnings(game_archive):
+    from war1edit.gfx import Assets
+    from war1edit.install import check
+    from war1edit.level import read_level
+    found = {}
+    for slot in range(117, 141):
+        a = Assets.load(game_archive, game_archive.get(slot))
+        keys = [key for key, _ in check(read_level(game_archive, slot), a.footprints)]
+        if keys:
+            found[slot] = keys
+    # the original maps have a handful of quirks: two overlapping units, four units placed inside walls or trees
+    assert found == {124: ["warn.on_blocked"], 130: ["warn.overlap"], 132: ["warn.on_blocked"],
+                     134: ["warn.overlap"], 138: ["warn.on_blocked", "warn.on_blocked"]}

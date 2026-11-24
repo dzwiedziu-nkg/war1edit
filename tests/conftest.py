@@ -89,3 +89,22 @@ def build_level_info(*, text_first=True, objectives=b"destroy\nall", units=b"", 
 @pytest.fixture
 def fake_level():
     return build_level_info
+
+
+@pytest.fixture
+def fake_game(tmp_path):
+    """A stand-in game folder: 24 tiny levels laid out like the real ones, no real game data."""
+    entries = [b""] * 456
+    for k, slot in enumerate(range(117, 141)):
+        terrain, passable = 45 + 2 * k, 46 + 2 * k
+        entries[slot] = build_level_info(
+            text_first=k % 2 == 0, tileset=0 if k < 4 else 1, terrain=terrain, passable=passable,
+            units=bytes.fromhex("62283204fe0c" "522c2800" "46140101"), roads=bytes.fromhex("502a582a00"))
+        entries[terrain] = struct.pack("<4096H", *([5] * 4095 + [k]))
+        entries[passable] = struct.pack("<4096H", *([0x80] * 4094 + [0, 0]))
+        entries[(443 if k % 2 == 0 else 431) + k // 2 + 1] = f"Briefing {slot}. ".encode() + b"\0"
+    folder = tmp_path / "game" / "DATA"
+    folder.mkdir(parents=True)
+    path = folder / "DATA.WAR"
+    path.write_bytes(build_archive(entries, packed=set(range(45, 456))))
+    return path

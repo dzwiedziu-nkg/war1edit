@@ -5,10 +5,16 @@ and never overwritten.
 """
 import contextlib
 import os
+from collections import Counter
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from .archive import Archive, ArchiveError
+from .gfx import UNIT_NAMES
 from .i18n import t
+from .level import (LevelError, briefing_entry, build_briefing, build_info, build_passable, build_terrain,
+                    read_level, refs, slot_number, slot_race, tileset_of)
+from .scenario import GOLD_MINE, MAP, SLOTS, Scenario
 
 BACKUP_SUFFIX = ".war1edit-orig"
 
@@ -112,3 +118,116 @@ def restore_all(data_war: Path) -> None:
     # shortcut: a backup counts as intact if it parses as an archive; store a checksum beside it if that proves too weak
     blob, _ = _read_archive(_require_backup(data_war), "err.backup_damaged")
     _replace_file(data_war, blob)
+
+
+# --- campaign slots -------------------------------------------------------------------------
+
+BLOCKED_FLAGS = (0x80, 0x40)  # forest or walls, water; in the original maps nothing but gold mines stands there
+
+
+@dataclass
+class SlotInfo:
+    slot: int
+    race: int          # 0 humans, 1 orcs
+    number: int        # mission 1-12
+    tileset: int
+    objectives: str    # the ORIGINAL mission's goal text: a reminder of the slot's built-in win condition
+    modified: bool     # the slot currently holds something else than the original
+
+
+def _archives(data_war: Path) -> tuple[Archive, Archive]:
+    """(original, current): the backup when there is one, otherwise the game file is its own original."""
+    _, current = _read_archive(data_war, "err.not_archive")
+    backup = backup_path(data_war)
+    if not backup.exists():
+        return current, current
+    return _read_archive(backup, "err.backup_damaged")[1], current
+
+
+def _slot_entries(original: Archive, slot: int) -> list[int]:
+    r = refs(original.get(slot))
+    return [slot, r.terrain, r.passable, briefing_entry(slot)]
+
+
+def slot_infos(data_war: Path) -> list[SlotInfo]:
+    """The 24 campaign slots. Also proves that every original level is readable."""
+    original, current = _archives(data_war)
+    try:
+        infos = []
+        for slot in SLOTS:
+            level = read_level(original, slot)
+            modified = any(original.get(i) != current.get(i) for i in _slot_entries(original, slot))
+            infos.append(SlotInfo(slot, slot_race(slot), slot_number(slot), level.tileset, level.objectives, modified))
+        return infos
+    except (LevelError, ArchiveError, IndexError) as e:
+        raise InstallError("err.bad_game_data", path=data_war, reason=e) from None
+
+
+def tile_flags(original: Archive, tileset: int) -> dict[int, int]:
+    """For each tile of a tileset, the passability it most often has in the original levels."""
+    seen: dict[int, Counter] = {}
+    for slot in SLOTS:
+        level = read_level(original, slot)
+        if level.tileset == tileset:
+            for tile, flag in zip(level.tiles, level.flags):
+                seen.setdefault(tile, Counter())[flag] += 1
+    return {tile: flags.most_common(1)[0][0] for tile, flags in seen.items()}
+
+
+def check(s: Scenario, footprints: dict[int, tuple[int, int]]) -> list[tuple[str, dict]]:
+    """Things worth a warning before installing, as (i18n key, details). None of them blocks."""
+    found = []
+    taken: set[tuple[int, int]] = set()
+    for u in s.units:
+        w, h = footprints.get(u.type, (1, 1))
+        cells = {(u.x + dx, u.y + dy) for dx in range(w) for dy in range(h)}
+        inside = {(x, y) for x, y in cells if x < MAP and y < MAP}
+        details = {"name": UNIT_NAMES.get(u.type, f"#{u.type}"), "x": u.x, "y": u.y}
+        if inside != cells:
+            found.append(("warn.out_of_map", details))
+        if inside & taken:
+            found.append(("warn.overlap", details))
+        if u.type != GOLD_MINE and any(s.flags[y * MAP + x] in BLOCKED_FLAGS for x, y in inside):
+            found.append(("warn.on_blocked", details))
+        taken |= inside
+    if not any(u.player == 0 for u in s.units):
+        found.append(("warn.no_player_units", {}))
+    return found
+
+
+def install(data_war: Path, s: Scenario, slot: int | None = None) -> None:
+    """Puts the scenario into a campaign slot (its own by default), making the backup first if needed."""
+    slot = s.slot if slot is None else slot
+    original, current = _archives(data_war)
+    try:
+        if original is current:  # no backup yet: this file is about to become "the original"
+            for each in SLOTS:
+                read_level(current, each)
+        template = original.get(slot)
+        entries = _slot_entries(original, slot)
+        same_kind = tileset_of(template) == s.tileset and slot_race(slot) == slot_race(s.slot)
+    except (LevelError, ArchiveError, IndexError) as e:
+        raise InstallError("err.bad_game_data", path=data_war, reason=e) from None
+    if not same_kind:
+        raise InstallError("err.slot_mismatch")
+    s = replace(s, slot=slot)
+    contents = [build_info(template, s), build_terrain(s), build_passable(s), build_briefing(s)]
+    ensure_backup(data_war)
+    changed = set()
+    for entry, data in zip(entries, contents):
+        if current.get(entry) != data:
+            current.put(entry, data)
+            changed.add(entry)
+    write_archive(data_war, current, changed)
+
+
+def restore_slot(data_war: Path, slot: int) -> None:
+    _require_backup(data_war)
+    original, current = _archives(data_war)
+    try:
+        entries = set(_slot_entries(original, slot))
+    except (LevelError, ArchiveError, IndexError) as e:
+        raise InstallError("err.bad_game_data", path=data_war, reason=e) from None
+    for entry in entries:
+        current.raw[entry] = original.raw[entry]
+    write_archive(data_war, current, entries)

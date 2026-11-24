@@ -17,6 +17,22 @@ STRINGS: dict[str, tuple[str, str]] = {
                       "{what}: the text has {length} characters; the longest one in the original game has {limit}."),
     "err.level_too_big": ("Na mapie jest za dużo jednostek, dróg i murów, żeby zmieścić je w opisie poziomu.",
                           "The map has too many units, roads and walls to fit in a level description."),
+    "err.bad_game_data": ("Nie udało się odczytać poziomów z {path}: {reason}. "
+                          "Czy to pełna wersja Warcraft: Orcs & Humans?",
+                          "Could not read the levels from {path}: {reason}. "
+                          "Is this the full version of Warcraft: Orcs & Humans?"),
+    "err.slot_mismatch": ("Tego scenariusza nie da się zainstalować w tym slocie: slot ma inny zestaw "
+                          "kafelków albo inną rasę gracza.",
+                          "This scenario cannot be installed in this slot: the slot uses a different "
+                          "tileset or a different player race."),
+    "warn.out_of_map": ("{name} na polu ({x}, {y}) wystaje poza mapę.",
+                        "{name} at ({x}, {y}) sticks out of the map."),
+    "warn.overlap": ("{name} na polu ({x}, {y}) nachodzi na inną jednostkę lub budynek.",
+                     "{name} at ({x}, {y}) overlaps another unit or building."),
+    "warn.on_blocked": ("{name} na polu ({x}, {y}) stoi na lesie, ścianie albo wodzie.",
+                        "{name} at ({x}, {y}) stands on forest, wall or water."),
+    "warn.no_player_units": ("Gracz nie ma żadnej jednostki ani budynku — misja skończyłaby się od razu.",
+                             "The player has no unit or building — the mission would end at once."),
     "err.no_data_war": ("W katalogu {dir} nie ma pliku DATA.WAR.",
                         "No DATA.WAR file was found in {dir}."),
     "err.many_data_war": ("W katalogu {dir} jest kilka plików DATA.WAR: {paths}. "
