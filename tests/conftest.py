@@ -29,3 +29,10 @@ def build_archive(entries: list[bytes], packed=frozenset()) -> bytes:
 @pytest.fixture
 def make_archive():
     return build_archive
+
+
+@pytest.fixture(autouse=True)
+def english_after_each_test():
+    yield
+    from war1edit.i18n import set_language
+    set_language("en")

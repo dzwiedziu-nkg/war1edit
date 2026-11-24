@@ -7,12 +7,6 @@ from war1edit import i18n
 from war1edit.i18n import LANGUAGES, STRINGS, default_language, set_language, t
 
 
-@pytest.fixture(autouse=True)
-def reset_language():
-    yield
-    set_language("en")
-
-
 def test_default_language():
     assert [default_language(x) for x in ("pl_PL.UTF-8", "en_US", None, "de_DE", "Polish_Poland.1250")] \
         == ["pl", "en", "en", "en", "pl"]

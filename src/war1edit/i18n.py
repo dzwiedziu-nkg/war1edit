@@ -7,6 +7,27 @@ STRINGS: dict[str, tuple[str, str]] = {
     "app.title": ("war1edit — edytor scenariuszy", "war1edit — scenario editor"),
     "lang.pl": ("Polski", "Polish"),
     "lang.en": ("Angielski", "English"),
+    "err.no_data_war": ("W katalogu {dir} nie ma pliku DATA.WAR.",
+                        "No DATA.WAR file was found in {dir}."),
+    "err.many_data_war": ("W katalogu {dir} jest kilka plików DATA.WAR: {paths}. "
+                          "Wskaż katalog z jedną kopią gry.",
+                          "Several DATA.WAR files were found in {dir}: {paths}. "
+                          "Choose a folder that holds a single copy of the game."),
+    "err.not_archive": ("{path} nie jest poprawnym archiwum gry: {reason}",
+                        "{path} is not a valid game archive: {reason}"),
+    "err.no_backup": ("Brak kopii zapasowej {path}.", "The backup {path} is missing."),
+    "err.backup_damaged": ("Kopia zapasowa {path} jest uszkodzona ({reason}). DATA.WAR nie został zmieniony.",
+                           "The backup {path} is damaged ({reason}). DATA.WAR was not changed."),
+    "err.io": ("Nie udało się odczytać lub zapisać {path}: {reason}. "
+               "Sprawdź, czy gra nie jest uruchomiona i czy masz prawo zapisu.",
+               "Could not read or write {path}: {reason}. "
+               "Check that the game is not running and that you may write there."),
+    "err.verify_failed": ("Zapisany plik {path} nie przeszedł sprawdzenia. Oryginał nie został zmieniony.",
+                          "The file written for {path} failed verification. The original was not changed."),
+    "err.unexpected_change": ("Błąd wewnętrzny: wpis {index} archiwum zmienił się nieoczekiwanie. "
+                              "Nic nie zostało zapisane.",
+                              "Internal error: archive entry {index} changed unexpectedly. "
+                              "Nothing was written."),
 }
 
 _language = "en"

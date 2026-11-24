@@ -1,0 +1,132 @@
+import os
+
+import pytest
+
+from war1edit.archive import Archive
+from war1edit.i18n import set_language
+from war1edit.install import (InstallError, backup_path, ensure_backup, find_data_war,
+                              restore_all, write_archive)
+
+
+@pytest.fixture
+def game(tmp_path, make_archive):
+    d = tmp_path / "game" / "DATA"
+    d.mkdir(parents=True)
+    p = d / "data.war"
+    p.write_bytes(make_archive([b"one", b"two", b"three"], packed={1}))
+    return p
+
+
+def test_find_case_insensitive(game):
+    assert find_data_war(game.parent.parent) == game
+    assert find_data_war(game.parent) == game
+
+
+def test_find_none(tmp_path):
+    with pytest.raises(InstallError):
+        find_data_war(tmp_path)
+    with pytest.raises(InstallError):
+        find_data_war(tmp_path / "no-such-folder")
+
+
+def test_find_ambiguous(game):
+    (game.parent.parent / "DATA.WAR").write_bytes(game.read_bytes())
+    with pytest.raises(InstallError):
+        find_data_war(game.parent.parent)
+
+
+def test_find_ignores_backup_and_temp_files(game):
+    ensure_backup(game)
+    (game.parent / "data.war.tmp").write_bytes(b"leftover")
+    assert find_data_war(game.parent.parent) == game
+
+
+def test_error_message_is_localized(tmp_path):
+    with pytest.raises(InstallError) as e:
+        find_data_war(tmp_path)
+    english = str(e.value)
+    set_language("pl")
+    assert str(tmp_path) in english and str(tmp_path) in str(e.value) and english != str(e.value)
+
+
+def test_backup_once(game, make_archive):
+    orig = game.read_bytes()
+    b = ensure_backup(game)
+    assert b == backup_path(game) and b.name == "data.war.war1edit-orig" and b.read_bytes() == orig
+    game.write_bytes(make_archive([b"changed", b"two", b"three"], packed={1}))
+    ensure_backup(game)
+    assert b.read_bytes() == orig
+
+
+def test_backup_refuses_non_archive(tmp_path):
+    p = tmp_path / "DATA.WAR"
+    p.write_bytes(b"not an archive")
+    with pytest.raises(InstallError):
+        ensure_backup(p)
+    assert not backup_path(p).exists()
+
+
+def test_write_requires_backup(game):
+    orig = game.read_bytes()
+    arc = Archive.from_bytes(orig)
+    arc.put(0, b"X")
+    with pytest.raises(InstallError):
+        write_archive(game, arc, {0})
+    assert game.read_bytes() == orig
+
+
+def test_write_and_restore(game):
+    orig = game.read_bytes()
+    ensure_backup(game)
+    arc = Archive.from_bytes(orig)
+    arc.put(1, b"TWO!")
+    write_archive(game, arc, {1})
+    now = Archive.from_bytes(game.read_bytes())
+    assert now.get(1) == b"TWO!" and now.raw[0] == arc.raw[0] and now.raw[2] == arc.raw[2]
+    assert not list(game.parent.glob("*.tmp"))
+    assert backup_path(game).read_bytes() == orig
+    restore_all(game)
+    assert game.read_bytes() == orig
+
+
+def test_write_rejects_undeclared_change(game):
+    orig = game.read_bytes()
+    ensure_backup(game)
+    arc = Archive.from_bytes(orig)
+    arc.put(0, b"X")
+    arc.put(2, b"Y")
+    with pytest.raises(InstallError):
+        write_archive(game, arc, {0})
+    arc.raw.append(b"")
+    with pytest.raises(InstallError):
+        write_archive(game, arc, {0, 2})
+    assert game.read_bytes() == orig
+
+
+def test_write_failure_leaves_original(game, monkeypatch):
+    orig = game.read_bytes()
+    ensure_backup(game)
+    arc = Archive.from_bytes(orig)
+    arc.put(0, b"X")
+
+    def locked(*args):
+        raise PermissionError("locked")
+
+    monkeypatch.setattr(os, "replace", locked)
+    with pytest.raises(InstallError):
+        write_archive(game, arc, {0})
+    assert game.read_bytes() == orig and not list(game.parent.glob("*.tmp"))
+
+
+def test_restore_without_backup(game):
+    with pytest.raises(InstallError):
+        restore_all(game)
+
+
+def test_restore_refuses_damaged_backup(game):
+    orig = game.read_bytes()
+    ensure_backup(game)
+    backup_path(game).write_bytes(orig[:10])
+    with pytest.raises(InstallError):
+        restore_all(game)
+    assert game.read_bytes() == orig
