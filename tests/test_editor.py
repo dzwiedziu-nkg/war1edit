@@ -134,3 +134,41 @@ def test_set_flag_and_undo():
     assert e.scenario.flags[65] == 0x40 and e.scenario.flags.count(0x40) == 1 and e.dirty
     e.undo()
     assert e.scenario.flags[65] == 0 and not e.undo()
+
+
+@pytest.fixture(scope="module")
+def terrain():
+    from test_terrain import original_level
+    from war1edit.terrain import Terrain
+    return Terrain.learn([original_level()] * 3)
+
+
+def test_smart_strokes_of_one_gesture_undo_together(terrain):
+    e = Editor(Scenario.blank(117, 0, 100), terrain=terrain)
+    e.begin()
+    e.smart(10, 10, "water")
+    e.smart(11, 10, "water")
+    e.smart(99, 99, "water")  # off the map
+    e.end()
+    assert e.scenario.tiles[10 * 64 + 10] == 115 and e.scenario.flags[10 * 64 + 11] == 0x40 and e.dirty
+    assert e.undo() and e.scenario == Scenario.blank(117, 0, 100) and not e.undo()
+
+
+def test_a_bridge_that_cannot_be_built_leaves_no_trace(terrain):
+    e = Editor(Scenario.blank(117, 0, 100), terrain=terrain)
+    assert not e.bridge(10, 20, 12, 20)
+    assert not e.dirty and not e.undo()
+    assert e.bridge(10, 20, 16, 20) and e.scenario.tiles[20 * 64 + 10] == 310
+    assert e.undo() and e.scenario == Scenario.blank(117, 0, 100)
+
+
+def test_plain_painting_takes_passability_from_the_terrain_rules(terrain):
+    e = Editor(Scenario.blank(117, 0, 100), terrain=terrain)
+    e.paint(0, 0, 115)
+    assert e.scenario.flags[0] == 0x40
+
+
+def test_smart_brushes_need_terrain_rules():
+    e = ed()
+    e.smart(1, 1, "water")
+    assert not e.bridge(10, 20, 16, 20) and not e.dirty

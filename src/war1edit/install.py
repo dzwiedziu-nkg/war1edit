@@ -5,7 +5,6 @@ and never overwritten.
 """
 import contextlib
 import os
-from collections import Counter
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -174,15 +173,9 @@ def slot_infos(data_war: Path) -> list[SlotInfo]:
         raise InstallError("err.bad_game_data", path=data_war, reason=e) from None
 
 
-def tile_flags(original: Archive, tileset: int) -> dict[int, int]:
-    """For each tile of a tileset, the passability it most often has in the original levels."""
-    seen: dict[int, Counter] = {}
-    for slot in SLOTS:
-        level = read_level(original, slot)
-        if level.tileset == tileset:
-            for tile, flag in zip(level.tiles, level.flags):
-                seen.setdefault(tile, Counter())[flag] += 1
-    return {tile: flags.most_common(1)[0][0] for tile, flags in seen.items()}
+def original_levels(original: Archive, tileset: int) -> list[Scenario]:
+    """The original campaign levels that use a tileset: what the smart brushes learn from."""
+    return [level for slot in SLOTS if (level := read_level(original, slot)).tileset == tileset]
 
 
 def check(s: Scenario, footprints: dict[int, tuple[int, int]]) -> list[tuple[str, dict]]:

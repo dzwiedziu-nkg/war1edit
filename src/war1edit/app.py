@@ -15,12 +15,13 @@ from .archive import Archive, ArchiveError
 from .editor import Editor
 from .gfx import FLAG_COLORS, TILE, UNIT_NAMES, Assets, GfxError, render_flags, render_map
 from .i18n import LANGUAGES, default_language, set_language, t
-from .install import (InstallError, SlotInfo, backup_path, check, find_data_war, install, restore_all,
-                      restore_slot, slot_infos, tile_flags)
+from .install import (InstallError, SlotInfo, backup_path, check, find_data_war, install, original_levels,
+                      restore_all, restore_slot, slot_infos)
 from .level import BRIEFING_MAX, OBJECTIVES_MAX, LevelError, encode_text, read_level, slot_race
 from .scenario import GOLD_MAX, GOLD_MINE, GOLD_STEP, MAP, PLAYERS, Scenario, ScenarioError
+from .terrain import Terrain
 
-TOOLS = ("terrain", "units", "roads", "walls", "flags", "select")
+TOOLS = ("smart", "terrain", "units", "roads", "walls", "flags", "select")
 FLAGS = (0x00, 0x80, 0x40, 0x10, 0x0C, 0x20)
 # What each bit of the "allowed" mask unlocks, (humans, orcs), by the names the game uses.
 FEATURES = [("Footman", "Grunt"), ("Peasant", "Peon"), ("Catapult", "Catapult"), ("Knight", "Raider"),
@@ -71,10 +72,12 @@ class App(tk.Tk):
         self.path: Path | None = None
         self.selected: int | None = None       # index of the unit picked with the Select tool
         self.tile, self.unit_type, self.flag = 0, 0, 0x80
+        self.kind = "water"                    # what the smart terrain brush paints
+        self._offered: list[str] = []          # the kinds listed in the side panel, in its order
         self.tool = tk.StringVar(self, "terrain")
         self.player = tk.IntVar(self, 0)
         self.zoom = tk.IntVar(self, 2)
-        self._tilesets: dict[int, tuple[Assets, dict[int, int]]] = {}
+        self._tilesets: dict[int, tuple[Assets, Terrain]] = {}
         self._base: Image.Image | None = None
         self._photo = self._tile_photo = self._unit_photo = None
         self._redraw = self._reshow = None
@@ -91,7 +94,12 @@ class App(tk.Tk):
         if self.cfg["game_dir"]:
             with contextlib.suppress(*ERRORS):  # a remembered folder that is gone is not worth a dialog
                 self.open_game(Path(self.cfg["game_dir"]))
-        self.set_tool("terrain")
+        self.set_tool("smart")
+
+    @property
+    def kinds(self) -> tuple[str, ...]:
+        """Smart brushes the open scenario's tileset has."""
+        return self.editor.terrain.kinds if self.editor else ()
 
     # ---- widgets ---------------------------------------------------------------------------
 
@@ -161,6 +169,11 @@ class App(tk.Tk):
         self.hint = ttk.Label(left, wraplength=PALETTE_COLUMNS * PALETTE_CELL + 8, padding=6, justify="left")
         self.hint.pack(side="top", fill="x")
         self._panels: dict[str, ttk.Frame] = {}
+
+        panel = self._panels["smart"] = ttk.Frame(left)
+        self.kind_list = tk.Listbox(panel, exportselection=False, activestyle="none", height=4)
+        self.kind_list.bind("<<ListboxSelect>>", self._kind_chosen)
+        self.kind_list.pack(fill="x", padx=6)
 
         panel = self._panels["terrain"] = ttk.Frame(left)
         self.tile_canvas = tk.Canvas(panel, width=PALETTE_COLUMNS * PALETTE_CELL, highlightthickness=0,
@@ -294,12 +307,12 @@ class App(tk.Tk):
     def _may_discard(self) -> bool:
         return not (self.editor and self.editor.dirty) or self._ask(t("ask.discard"))
 
-    def _tileset(self, tileset: int) -> tuple[Assets, dict[int, int]]:
-        """Graphics and usual passability of a tileset, read once from the original game."""
+    def _tileset(self, tileset: int) -> tuple[Assets, Terrain]:
+        """Graphics and terrain rules of a tileset, read once from the original game."""
         if tileset not in self._tilesets:
             slot = next(info.slot for info in self.slots if info.tileset == tileset)
             self._tilesets[tileset] = (Assets.load(self.original, self.original.get(slot)),
-                                       tile_flags(self.original, tileset))
+                                       Terrain.learn(original_levels(self.original, tileset)))
         return self._tilesets[tileset]
 
     # ---- game and scenario files -----------------------------------------------------------
@@ -321,7 +334,7 @@ class App(tk.Tk):
         level = read_level(self.original, slot)
         if not from_original:
             ground = Counter(level.tiles).most_common(1)[0][0]
-            flag = self._tileset(level.tileset)[1].get(ground, 0)
+            flag = self._tileset(level.tileset)[1].usual_flag.get(ground, 0)
             level = replace(level, tiles=[ground] * (MAP * MAP), flags=[flag] * (MAP * MAP),
                             units=[], roads=[], walls=[], camera=(0, 0), objectives="", briefing="")
         self._set_scenario(level, None)
@@ -339,11 +352,19 @@ class App(tk.Tk):
         self._changed()
 
     def _set_scenario(self, s: Scenario, path: Path | None) -> None:
-        self.assets, usual = self._tileset(s.tileset)
-        self.editor = Editor(s, usual)
+        self.assets, terrain = self._tileset(s.tileset)
+        self.editor = Editor(s, terrain=terrain)
         self.path, self.selected = path, None
         self.tile = s.tiles[0]
         self._build_tile_palette()
+        offered = [kind for kind in ("water", "forest", "land", "bridge") if kind in terrain.kinds]
+        self.kind_list.delete(0, "end")
+        if len(terrain.kinds) > 1:
+            self.kind_list.insert("end", *(t(f"kind.{kind}") for kind in offered))
+            self.kind = self.kind if self.kind in offered else offered[0]
+            self.kind_list.selection_set(offered.index(self.kind))
+        self._offered = offered
+        self.set_tool(self.tool.get())
         self._unit_chosen()
         self.update_idletasks()
         self._set_scrollregion()
@@ -358,7 +379,11 @@ class App(tk.Tk):
         for panel in set(self._panels.values()):
             panel.pack_forget()
         self._panels[name].pack(side="top", fill="both", expand=True)
-        self.hint.configure(text="" if name == "select" else t("hint.cells" if name in ("roads", "walls") else f"hint.{name}"))
+        if name == "smart" and self.editor and len(self.kinds) < 2:
+            hint = t("smart.unavailable")
+        else:
+            hint = "" if name == "select" else t("hint.cells" if name in ("roads", "walls") else f"hint.{name}")
+        self.hint.configure(text=hint)
         if name != "select":
             self.selected = None
         self._changed()
@@ -411,7 +436,9 @@ class App(tk.Tk):
         self._last = (x, y)
         inside = 0 <= x < MAP and 0 <= y < MAP
         tool = self.tool.get()
-        if tool == "terrain" and button == 3:
+        if tool == "smart" and button == 1 and self.kind == "bridge":
+            self._fill_from = (x, y)
+        elif tool == "terrain" and button == 3:
             if inside:
                 self.tile = editor.scenario.tiles[y * MAP + x]
                 self._mark_tile()
@@ -439,7 +466,11 @@ class App(tk.Tk):
     def _apply(self, x: int, y: int) -> None:
         """The part of a tool that repeats while the mouse is dragged."""
         editor, tool, on = self.editor, self.tool.get(), self._button == 1
-        if tool == "terrain" and on and self._fill_from is None:
+        if tool == "smart":
+            kind = self.kind if on else "land"  # the right button always gives land back
+            if kind in self.kinds and kind != "bridge" and len(self.kinds) > 1:
+                editor.smart(x, y, kind)
+        elif tool == "terrain" and on and self._fill_from is None:
             editor.paint(x, y, self.tile)
         elif tool == "roads":
             editor.set_road(x, y, on, self.player.get())
@@ -457,6 +488,12 @@ class App(tk.Tk):
         if self._fill_from is not None:
             size = TILE * self.zoom.get()
             (x0, x1), (y0, y1) = sorted((self._fill_from[0], x)), sorted((self._fill_from[1], y))
+            if self.tool.get() == "smart":  # a bridge: three cells wide around the line being dragged
+                fx, fy = self._fill_from
+                if x1 - x0 >= y1 - y0:
+                    y0, y1 = fy - 1, fy + 1
+                else:
+                    x0, x1 = fx - 1, fx + 1
             self.canvas.coords(self._fill_item, x0 * size, y0 * size, (x1 + 1) * size, (y1 + 1) * size)
             self.canvas.itemconfigure(self._fill_item, state="normal")
         (x0, y0), self._last = self._last, (x, y)
@@ -469,7 +506,10 @@ class App(tk.Tk):
         if self.editor is None:
             return
         if self._fill_from is not None:
-            self.editor.fill(*self._fill_from, x, y, self.tile)
+            if self.tool.get() == "smart":
+                self.editor.bridge(*self._fill_from, x, y)
+            else:
+                self.editor.fill(*self._fill_from, x, y, self.tile)
             self._fill_from = None
             self.canvas.itemconfigure(self._fill_item, state="hidden")
         self.editor.end()
@@ -518,6 +558,10 @@ class App(tk.Tk):
             big = sprite.resize((sprite.width * 2, sprite.height * 2), Image.Resampling.NEAREST)
             self._unit_photo = ImageTk.PhotoImage(big, master=self)
             self.unit_preview.configure(image=self._unit_photo)
+
+    def _kind_chosen(self, event=None) -> None:
+        if self.kind_list.curselection():
+            self.kind = self._offered[self.kind_list.curselection()[0]]
 
     def _flag_chosen(self, event=None) -> None:
         if self.flag_list.curselection():

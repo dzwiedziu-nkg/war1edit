@@ -83,3 +83,69 @@ def test_original_levels_raise_almost_no_warnings(game_archive):
     # the original maps have a handful of quirks: two overlapping units, four units placed inside walls or trees
     assert found == {124: ["warn.on_blocked"], 130: ["warn.overlap"], 132: ["warn.on_blocked"],
                      134: ["warn.overlap"], 138: ["warn.on_blocked", "warn.on_blocked"]}
+
+
+def _terrains(game_archive):
+    from war1edit.install import original_levels
+    from war1edit.terrain import Terrain
+    return [Terrain.learn(original_levels(game_archive, tileset)) for tileset in range(3)]
+
+
+def test_terrain_rules_of_the_real_tilesets(game_archive):
+    forest, swamp, dungeon = _terrains(game_archive)
+    assert forest.kinds == swamp.kinds == ("land", "water", "forest", "bridge")
+    assert dungeon.kinds == ("land",)  # no lakes or woods down there, and its walls follow no simple rule
+    assert (forest.land, forest.water, swamp.land, swamp.water) == (109, 164, 103, 213)
+    assert len(forest.plain) == len(swamp.plain) == 14
+    assert (forest.forest[255], swamp.forest[255]) == (94, 95)
+
+
+def test_the_brush_mostly_chooses_what_the_original_mappers_chose(game_archive):
+    from war1edit.install import original_levels
+    for tileset, terrain in enumerate(_terrains(game_archive)[:2]):
+        same = total = 0
+        for s in original_levels(game_archive, tileset):
+            for y in range(64):
+                for x in range(64):
+                    shape = terrain._shape(s, x, y)
+                    if shape and any(shape) and s.flags[y * 64 + x] != 0x80:
+                        total += 1
+                        same += terrain._pick(shape, terrain._neighbours(s, x, y)) == s.tiles[y * 64 + x]
+        assert same > 0.85 * total > 1000, (tileset, same, total)
+
+
+def test_real_bridges_come_out_like_the_originals(game_archive):
+    from war1edit.scenario import Scenario
+    forest = _terrains(game_archive)[0]
+
+    def laid(x1, y1, x2, y2, w, h):
+        s = Scenario.blank(117, 0, 109)
+        assert forest.bridge(s, x1, y1, x2, y2)
+        return [[s.tiles[(19 + r) * 64 + 10 + c] for c in range(w)] for r in range(h)]
+
+    assert laid(10, 20, 17, 20, 8, 3) == [[256, 257, 258, 258, 259, 259, 260, 261],
+                                          [275, 284, 285, 285, 307, 288, 286, 280],
+                                          [293, 294, 295, 295, 296, 296, 297, 298]]
+    assert laid(10, 20, 15, 20, 6, 3) == [[256, 257, 258, 259, 260, 261], [275, 284, 285, 288, 286, 280],
+                                          [293, 294, 295, 296, 297, 298]]
+    assert laid(11, 19, 11, 25, 3, 7) == [[252, 254, 255], [262, 263, 264], [272, 273, 274], [281, 282, 283],
+                                          [290, 291, 292], [299, 301, 302], [308, 309, 310]]
+
+
+def test_a_painted_landscape_fits_together(game_archive):
+    import random
+    from war1edit.scenario import Scenario
+    for tileset, terrain in enumerate(_terrains(game_archive)[:2]):
+        s, rng = Scenario.blank(117 + tileset, tileset, terrain.land), random.Random(3)
+        for _ in range(600):
+            terrain.paint(s, rng.randrange(64), rng.randrange(64), rng.choice(("water", "water", "land", "forest")))
+        c = terrain.corners
+        for y in range(64):
+            for x in range(63):
+                a, b = c[s.tiles[y * 64 + x]], c[s.tiles[y * 64 + x + 1]]
+                assert (a[1], a[3]) == (b[0], b[2]), (tileset, x, y)
+        for y in range(63):
+            for x in range(64):
+                a, b = c[s.tiles[y * 64 + x]], c[s.tiles[(y + 1) * 64 + x]]
+                assert (a[2], a[3]) == (b[0], b[1]), (tileset, x, y)
+        assert all((flag == 0x80) == (terrain.usual_flag[tile] == 0x80) for tile, flag in zip(s.tiles, s.flags))

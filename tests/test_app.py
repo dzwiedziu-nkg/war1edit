@@ -153,3 +153,33 @@ def test_menu_action_without_a_game_reports_instead_of_raising(app, monkeypatch)
     app._guard(app._cmd_install)()
     app._guard(app._cmd_settings)()
     assert len(seen) == 2 and all(str(message) for message in seen)
+
+
+def test_smart_terrain_tool(app, game_dir):
+    app.open_game(game_dir)
+    app.new_scenario(117, False)
+    s = lambda: app.editor.scenario
+    assert app.kinds == ("land", "water", "forest", "bridge") and app.tool.get() == "smart"
+    app.kind = "water"
+    app.click_map(10, 10)
+    assert s().tiles[10 * 64 + 10] == 164 and s().flags[10 * 64 + 10] == 0x40 and s().tiles[10 * 64 + 9] != 109
+    app.kind = "forest"
+    app.click_map(20, 20)
+    assert s().flags[20 * 64 + 20] == 0x80
+    app.click_map(20, 20, button=3)  # the right button always gives land back
+    assert (s().tiles[20 * 64 + 20], s().flags[20 * 64 + 20]) == (109, 0)
+    app.kind = "bridge"
+    app._press(30, 30, 1, False)
+    app._drag(36, 30)
+    app._release(36, 30)
+    assert [s().tiles[(29 + r) * 64 + 30] for r in range(3)] == [256, 275, 293] and s().flags[30 * 64 + 33] == 0x10
+    app.undo()
+    assert s().tiles[30 * 64 + 30] == 109
+    app.update()
+    app.new_scenario(123, True)  # a dungeon has no lakes, woods or bridges
+    assert app.kinds == ("land",)
+    app.set_tool("smart")
+    app.kind = "water"
+    before = list(s().tiles)
+    app.click_map(5, 5)
+    assert s().tiles == before

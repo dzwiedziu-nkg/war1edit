@@ -3,6 +3,7 @@ import copy
 from dataclasses import replace
 
 from .scenario import MAP, Scenario, Unit, compress, expand
+from .terrain import Terrain
 
 UNDO_LIMIT = 100
 
@@ -16,9 +17,12 @@ def _inside(x: int, y: int) -> bool:
 
 
 class Editor:
-    def __init__(self, scenario: Scenario, tile_flags: dict[int, int] | None = None):
+    def __init__(self, scenario: Scenario, tile_flags: dict[int, int] | None = None,
+                 terrain: Terrain | None = None):
         self.scenario = scenario
-        self.tile_flags = tile_flags  # tile -> its usual passability; None: painting leaves passability alone
+        self.terrain = terrain  # the tileset's learned rules; without them there are no smart brushes
+        # tile -> its usual passability; None: painting leaves passability alone
+        self.tile_flags = terrain.usual_flag if terrain and tile_flags is None else tile_flags
         self.dirty = False
         self._undo: list[Scenario] = []
         self._redo: list[Scenario] = []
@@ -75,6 +79,19 @@ class Editor:
             return
         self._step()
         self.scenario.flags[y * MAP + x] = flag
+
+    def smart(self, x: int, y: int, kind: str) -> None:
+        """Paints land, water or forest and lets shores and wood edges follow."""
+        if self.terrain is None or not _inside(x, y):
+            return
+        self._step()
+        self.terrain.paint(self.scenario, x, y, kind)
+
+    def bridge(self, x1: int, y1: int, x2: int, y2: int) -> bool:
+        if self.terrain is None or not self.terrain.bridge(copy.deepcopy(self.scenario), x1, y1, x2, y2):
+            return False  # tried on a copy first, so a bridge that does not fit costs no undo step
+        self._step()
+        return self.terrain.bridge(self.scenario, x1, y1, x2, y2)
 
     def fill(self, x1: int, y1: int, x2: int, y2: int, tile: int) -> None:
         self._step()

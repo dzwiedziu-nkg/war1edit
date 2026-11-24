@@ -1,8 +1,8 @@
 import pytest
 
 from war1edit.archive import Archive
-from war1edit.install import (InstallError, backup_path, check, install, restore_all, restore_slot,
-                              slot_infos, tile_flags)
+from war1edit.install import (InstallError, backup_path, check, install, original_levels, restore_all,
+                              restore_slot, slot_infos)
 from war1edit.level import read_level
 from war1edit.scenario import GOLD_MINE, Scenario, ScenarioError, Segment, Unit
 
@@ -107,9 +107,12 @@ def test_restore_slot_needs_backup(fake_game):
         restore_slot(fake_game, 117)
 
 
-def test_tile_flags(fake_game):
-    assert tile_flags(disk(fake_game), 0) == {5: 0x80, 0: 0, 1: 0, 2: 0, 3: 0}
-    assert tile_flags(disk(fake_game), 2) == {}
+def test_original_levels_by_tileset(fake_game):
+    from war1edit.terrain import Terrain
+    levels = original_levels(disk(fake_game), 0)
+    assert [level.slot for level in levels] == [117, 118, 119, 120]
+    assert Terrain.learn(levels).usual_flag == {5: 0x80, 0: 0, 1: 0, 2: 0, 3: 0}
+    assert original_levels(disk(fake_game), 2) == []
 
 
 def test_check_warnings():

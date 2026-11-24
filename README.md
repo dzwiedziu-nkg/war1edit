@@ -9,7 +9,9 @@ kampanii — po zrobieniu kopii zapasowej pliku `DATA.WAR`.
 
 ## Uruchomienie
 
-Potrzebny jest [uv](https://docs.astral.sh/uv/) (sam ściągnie Pythona 3.15).
+Potrzebny jest [uv](https://docs.astral.sh/uv/). Na Linuksie edytor używa systemowego Pythona (3.12 lub
+nowszego, z pakietem `python3-tk`), bo tylko jego Tk rysuje wygładzone czcionki z polskimi znakami; tam, gdzie
+systemowego Pythona nie ma (np. Windows), `uv` sam ściąga najnowszego.
 
 ```
 uv sync
@@ -20,8 +22,9 @@ uv run war1edit
    `DATA.WAR` jest w podkatalogu `DATA`).
 2. **Plik → Nowy scenariusz…** — wybierz slot kampanii. Zacznij od oryginalnej
    mapy slotu albo od pustej.
-3. Narzędzia: **Teren**, **Jednostki**, **Drogi**, **Mury**, **Przejezdność**,
-   **Zaznacz**. Cofanie: Ctrl+Z, ponawianie: Ctrl+Y.
+3. Narzędzia: **Teren** (woda, las, ląd i mosty — brzegi, krawędzie lasu i końce
+   mostu dobierają się same), **Kafelki** (pojedyncze kafelki z palety), **Jednostki**,
+   **Drogi**, **Mury**, **Przejezdność**, **Zaznacz**. Cofanie: Ctrl+Z, ponawianie: Ctrl+Y.
 4. **Scenariusz → Ustawienia…** — złoto i drewno graczy, co gracz może
    szkolić, budować i rzucać, tekst celów, tekst odprawy, kamera.
 5. **Plik → Zapisz** — scenariusz to plik `.w1s` (JSON), bez grafik z gry.
@@ -43,8 +46,9 @@ uv run war1edit
 - Lektor odprawy zostaje oryginalny.
 - Budynek postawiony na lesie albo wodzie gra po cichu pomija — edytor przed
   instalacją ostrzega o takich przypadkach.
-- Przejścia między rodzajami terenu (brzeg lasu, brzeg wody) dobiera się
-  ręcznie z palety kafelków.
+- Narzędzie Teren uczy się reguł z oryginalnych map Twojej gry (które kafelki
+  tworzą brzeg, krawędź lasu, most), więc działa w zestawach „las” i „bagno”.
+  W lochach nie ma wody ani lasów — tam zostają pojedyncze kafelki.
 - Scenariusz zaczęty **od pustej mapy** zawiera wyłącznie Twoje dane.
   Scenariusz zaczęty **od oryginalnej mapy** zawiera tę mapę i oryginalne
   teksty misji — to przeróbka cudzej pracy, więc do rozdawania innym lepiej
@@ -86,7 +90,9 @@ one of the 24 campaign slots — after backing up the game's `DATA.WAR`.
 
 ## Running
 
-You need [uv](https://docs.astral.sh/uv/) (it fetches Python 3.15 itself).
+You need [uv](https://docs.astral.sh/uv/). On Linux the editor runs on the system Python (3.12 or newer, with
+the `python3-tk` package), because only its Tk draws smooth fonts with full Unicode; where there is no system
+Python (e.g. Windows), `uv` fetches the newest one itself.
 
 ```
 uv sync
@@ -97,8 +103,9 @@ uv run war1edit
    sits in its `DATA` subfolder).
 2. **File → New scenario…** — choose a campaign slot. Start from the slot's
    original map or from an empty one.
-3. Tools: **Terrain**, **Units**, **Roads**, **Walls**, **Passability**,
-   **Select**. Undo: Ctrl+Z, redo: Ctrl+Y.
+3. Tools: **Terrain** (water, woods, land and bridges — shores, wood edges and bridge
+   ends take care of themselves), **Tiles** (single tiles from the palette), **Units**,
+   **Roads**, **Walls**, **Passability**, **Select**. Undo: Ctrl+Z, redo: Ctrl+Y.
 4. **Scenario → Settings…** — each player's gold and lumber, what the player
    may train, build and cast, objectives text, briefing text, camera.
 5. **File → Save** — a scenario is a `.w1s` file (JSON) with no game graphics in it.
@@ -120,8 +127,9 @@ uv run war1edit
 - The briefing voice-over stays the original one.
 - The game silently drops a building placed on forest or water — the editor
   warns about such cases before installing.
-- Transitions between terrain kinds (forest edge, shoreline) are picked by
-  hand from the tile palette.
+- The Terrain tool learns its rules from the original maps of your game (which
+  tiles make a shore, a wood edge, a bridge), so it works in the forest and swamp
+  tilesets. Dungeons have no water or woods — use single tiles there.
 - A scenario started **from an empty map** holds nothing but your own data.
   One started **from the original map** contains that map and the mission's
   original texts — a derivative of someone else's work, so start from an
