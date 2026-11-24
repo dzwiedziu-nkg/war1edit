@@ -23,8 +23,9 @@ uv run war1edit
    `DATA.WAR` jest w podkatalogu `DATA`).
 2. **Plik → Nowy scenariusz…** — wybierz slot kampanii. Zacznij od oryginalnej
    mapy slotu albo od pustej.
-3. Narzędzia: **Teren** (woda, las, ląd i mosty — brzegi, krawędzie lasu i końce
-   mostu dobierają się same), **Kafelki** (pojedyncze kafelki z palety), **Jednostki**,
+3. Narzędzia: **Teren** (woda, las, ląd, ciemniejsza i jaśniejsza trawa, ścieżki
+   i mosty — brzegi, przejścia trawy, krawędzie lasu, zakręty ścieżek i końce mostu
+   dobierają się same), **Kafelki** (pojedyncze kafelki z palety), **Jednostki**,
    **Drogi**, **Mury**, **Przejezdność**, **Zaznacz**. Cofanie: Ctrl+Z, ponawianie: Ctrl+Y.
 4. **Scenariusz → Ustawienia…** — złoto i drewno graczy, co gracz może
    szkolić, budować i rzucać, tekst celów, tekst odprawy, kamera.
@@ -48,7 +49,10 @@ uv run war1edit
 - Budynek postawiony na lesie albo wodzie gra po cichu pomija — edytor przed
   instalacją ostrzega o takich przypadkach.
 - Narzędzie Teren uczy się reguł z oryginalnych map Twojej gry (które kafelki
-  tworzą brzeg, krawędź lasu, most), więc działa w zestawach „las” i „bagno”.
+  tworzą brzeg, przejście trawy, krawędź lasu, zakręt ścieżki, most), więc działa
+  w zestawach „las” i „bagno”. Najjaśniejsza trawa istnieje w grze tylko wewnątrz
+  jaśniejszej, więc pędzel sam dokłada wokół niej pas jaśniejszej. Kolejny
+  malowany rodzaj terenu wypiera poprzedni (woda trawę, trawa ścieżkę itd.).
   W lochach nie ma wody ani lasów — tam zostają pojedyncze kafelki.
 - Scenariusz zaczęty **od pustej mapy** zawiera wyłącznie Twoje dane.
   Scenariusz zaczęty **od oryginalnej mapy** zawiera tę mapę i oryginalne
@@ -106,8 +110,9 @@ uv run war1edit
    sits in its `DATA` subfolder).
 2. **File → New scenario…** — choose a campaign slot. Start from the slot's
    original map or from an empty one.
-3. Tools: **Terrain** (water, woods, land and bridges — shores, wood edges and bridge
-   ends take care of themselves), **Tiles** (single tiles from the palette), **Units**,
+3. Tools: **Terrain** (water, woods, land, darker and lighter grass, paths and
+   bridges — shores, grass borders, wood edges, path bends and bridge ends take care
+   of themselves), **Tiles** (single tiles from the palette), **Units**,
    **Roads**, **Walls**, **Passability**, **Select**. Undo: Ctrl+Z, redo: Ctrl+Y.
 4. **Scenario → Settings…** — each player's gold and lumber, what the player
    may train, build and cast, objectives text, briefing text, camera.
@@ -131,8 +136,11 @@ uv run war1edit
 - The game silently drops a building placed on forest or water — the editor
   warns about such cases before installing.
 - The Terrain tool learns its rules from the original maps of your game (which
-  tiles make a shore, a wood edge, a bridge), so it works in the forest and swamp
-  tilesets. Dungeons have no water or woods — use single tiles there.
+  tiles make a shore, a grass border, a wood edge, a path bend, a bridge), so it
+  works in the forest and swamp tilesets. The lightest grass exists in the game only
+  inside the lighter one, so the brush lays a band of lighter grass around it.
+  Whatever is painted last pushes the earlier terrain back (water over grass, grass
+  over a path, and so on). Dungeons have no water or woods — use single tiles there.
 - A scenario started **from an empty map** holds nothing but your own data.
   One started **from the original map** contains that map and the mission's
   original texts — a derivative of someone else's work, so start from an

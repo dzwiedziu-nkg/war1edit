@@ -32,10 +32,17 @@ STRINGS: dict[str, tuple[str, str]] = {
     "kind.forest": ("las", "forest"),
     "kind.land": ("ląd", "land"),
     "kind.bridge": ("most (przeciągnij wzdłuż)", "bridge (drag along it)"),
-    "hint.smart": ("Maluj rodzaj terenu: brzegi wody i krawędzie lasu dobierają się same. Prawy przycisk "
-                   "przywraca ląd. Most: przeciągnij od brzegu do brzegu (co najmniej 4 pola).",
-                   "Paint a kind of terrain: shores and wood edges take care of themselves. The right button "
-                   "gives land back. Bridge: drag from bank to bank (at least 4 cells)."),
+    "kind.path": ("ścieżka", "path"),
+    "kind.darker.0": ("ciemniejsza trawa", "darker grass"),
+    "kind.lighter.0": ("jaśniejsza trawa", "lighter grass"),
+    "kind.darker.1": ("ciemniejszy grunt", "darker ground"),
+    "kind.lighter.1": ("jaśniejszy grunt", "lighter ground"),
+    "hint.smart": ("Maluj rodzaj terenu: brzegi wody, przejścia trawy, krawędzie lasu i zakręty ścieżek "
+                   "dobierają się same. Prawy przycisk przywraca ląd. Most: przeciągnij od brzegu do brzegu "
+                   "(co najmniej 4 pola).",
+                   "Paint a kind of terrain: shores, grass borders, wood edges and path bends take care of "
+                   "themselves. The right button gives land back. Bridge: drag from bank to bank "
+                   "(at least 4 cells)."),
     "smart.unavailable": ("Ten zestaw kafelków (loch) nie ma wody, lasów ani mostów. Użyj narzędzia Kafelki.",
                           "This tileset (dungeon) has no water, woods or bridges. Use the Tiles tool."),
     "tool.units": ("Jednostki", "Units"),

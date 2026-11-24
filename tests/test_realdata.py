@@ -93,11 +93,18 @@ def _terrains(game_archive):
 
 def test_terrain_rules_of_the_real_tilesets(game_archive):
     forest, swamp, dungeon = _terrains(game_archive)
-    assert forest.kinds == swamp.kinds == ("land", "water", "forest", "bridge")
+    assert forest.kinds == ("land", "water", "ground:119", "ground:122", "ground:168", "forest", "path", "bridge")
+    assert swamp.kinds == ("land", "water", "ground:209", "ground:257", "forest", "path", "bridge")
     assert dungeon.kinds == ("land",)  # no lakes or woods down there, and its walls follow no simple rule
     assert (forest.land, forest.water, swamp.land, swamp.water) == (109, 164, 103, 213)
-    assert len(forest.plain) == len(swamp.plain) == 14
+    for terrain in (forest, swamp):  # every shore shape but the two diagonal ones, as before the grass shades
+        assert len([shape for shape in terrain.plain if set(shape) <= {0, 1}]) == 14
     assert (forest.forest[255], swamp.forest[255]) == (94, 95)
+    # lighter grass (119) and dark grass (168) lie in plain land; the lightest (122) only inside the lighter
+    assert forest.inside == {1: 0, forest.corners[119][0]: 0, forest.corners[168][0]: 0,
+                             forest.corners[122][0]: forest.corners[119][0]}
+    assert swamp.land_tiles == {102, 103, 107, 108}  # four textures of one ground
+    assert [forest.paths[sides] for sides in (10, 5, 3, 9, 6, 12)] == [197, 203, 209, 206, 207, 208]
 
 
 def test_the_brush_mostly_chooses_what_the_original_mappers_chose(game_archive):
@@ -108,7 +115,7 @@ def test_the_brush_mostly_chooses_what_the_original_mappers_chose(game_archive):
             for y in range(64):
                 for x in range(64):
                     shape = terrain._shape(s, x, y)
-                    if shape and any(shape) and s.flags[y * 64 + x] != 0x80:
+                    if shape and 1 in shape and s.flags[y * 64 + x] != 0x80:  # shores and open water
                         total += 1
                         same += terrain._pick(shape, terrain._neighbours(s, x, y)) == s.tiles[y * 64 + x]
         assert same > 0.85 * total > 1000, (tileset, same, total)
@@ -137,8 +144,10 @@ def test_a_painted_landscape_fits_together(game_archive):
     from war1edit.scenario import Scenario
     for tileset, terrain in enumerate(_terrains(game_archive)[:2]):
         s, rng = Scenario.blank(117 + tileset, tileset, terrain.land), random.Random(3)
-        for _ in range(600):
-            terrain.paint(s, rng.randrange(64), rng.randrange(64), rng.choice(("water", "water", "land", "forest")))
+        kinds = [kind for kind in terrain.kinds if kind != "bridge"]
+        for _ in range(900):
+            terrain.paint(s, rng.randrange(64), rng.randrange(64), rng.choice(kinds))
+        assert {tile for tile in s.tiles if tile in terrain.path_links} and terrain.water in s.tiles
         c = terrain.corners
         for y in range(64):
             for x in range(63):

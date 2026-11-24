@@ -162,7 +162,8 @@ def test_smart_terrain_tool(app, game_dir):
     app.open_game(game_dir)
     app.new_scenario(117, False)
     s = lambda: app.editor.scenario
-    assert app.kinds == ("land", "water", "forest", "bridge") and app.tool.get() == "smart"
+    assert app.kinds == ("land", "water", "ground:119", "ground:122", "ground:168", "forest", "path", "bridge")
+    assert app.tool.get() == "smart"
     app.kind = "water"
     app.click_map(10, 10)
     assert s().tiles[10 * 64 + 10] == 164 and s().flags[10 * 64 + 10] == 0x40 and s().tiles[10 * 64 + 9] != 109
@@ -213,3 +214,29 @@ def test_window_fits_a_small_screen(app):
     width, height = app.winfo_width(), app.winfo_height()
     assert width <= app.winfo_screenwidth() and height <= app.winfo_screenheight() - 160
     assert (width, height) == (1280, 820) or app.winfo_screenwidth() < 1360 or app.winfo_screenheight() < 980
+
+
+def test_grass_shades_and_paths_in_the_terrain_tool(app, game_dir):
+    from war1edit.i18n import set_language
+    set_language("en")
+    app.open_game(game_dir)
+    app.new_scenario(117, False)
+    s = lambda: app.editor.scenario
+    labels = list(app.kind_list.get(0, "end"))
+    assert labels == ["water", "forest", "land", "darker grass", "lighter grass", "lighter grass 2",
+                      "path", "bridge (drag along it)"]
+    assert app._offered[3:6] == ["ground:168", "ground:119", "ground:122"]  # by brightness, darkest first
+    app.kind = "ground:168"
+    app.click_map(10, 10)
+    assert s().tiles[10 * 64 + 10] == 168 and s().tiles[10 * 64 + 9] != 109 and set(s().flags) == {0}
+    app.kind = "path"
+    app._press(20, 40, 1, False)
+    app._drag(24, 44)  # dragged diagonally: the path must still hang together side to side
+    app._release(24, 44)
+    pieces = app.editor.terrain.path_links
+    cells = {(i % 64, i // 64) for i, tile in enumerate(s().tiles) if tile in pieces}
+    assert (20, 40) in cells and (24, 44) in cells and len(cells) == 9
+    beside = [sum((x + dx, y + dy) in cells for dx, dy in ((0, -1), (-1, 0), (1, 0), (0, 1))) for x, y in cells]
+    assert sorted(beside) == [1, 1] + [2] * 7
+    app.undo()
+    assert not any(tile in pieces for tile in s().tiles)  # one gesture, one undo step

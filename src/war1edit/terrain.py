@@ -1,30 +1,41 @@
-"""Smart terrain painting: shores, wood edges and bridges chosen the way the original maps do it.
+"""Smart terrain painting: shores, grass shades, wood edges, paths and bridges chosen the way the original maps do it.
 
 Nothing here is written down per tileset. Everything is learned from the levels of the
 user's own game:
 
-* Water. Every tile has four corners, each either land or water, and neighbouring tiles
-  agree about the corners they share. Which corner of which tile is water is worked out
-  from that agreement alone. Painting water or land changes corners; tiles follow.
+* Grounds (land, water, lighter and darker grass). Every tile has four corners, each of one
+  ground, and neighbouring tiles agree about the corners they share. Which corner of which
+  tile is what is worked out from that agreement. Painting a ground changes corners; tiles follow.
+  Grounds form a tree: water and most grass shades border plain land, but a shade may also
+  exist only inside another shade; the brush lays the grounds in between by itself.
 * Woods. A tree tile depends on which of the eight neighbouring cells hold trees.
+* Paths. A piece of path leaves its cell by two sides; which piece depends on where the path goes on.
 * Bridges. Three cells wide, with two fixed lines at each end and a middle that stretches.
 """
-from collections import Counter
+from collections import Counter, deque
 from dataclasses import dataclass, field
 
 from .scenario import MAP, Scenario
 
-LAND, WATER = 0, 1
+LAND, WATER = 0, 1    # grounds; further ones (grass shades) are numbered from 2
 WATER_FLAG, FOREST_FLAG, BRIDGE_FLAG = 0x40, 0x80, 0x10
 ALL_LAND, ALL_WATER = (LAND,) * 4, (WATER,) * 4
 ORTHOGONAL = ((0, -1), (-1, 0), (1, 0), (0, 1))
 # a vertex is shared by four cells; each sees it as a different corner (0 TL, 1 TR, 2 BL, 3 BR)
 AROUND_VERTEX = ((-1, -1, 3), (0, -1, 2), (-1, 0, 1), (0, 0, 0))
 N, W, S, E, NW, NE, SW, SE = 1, 2, 4, 8, 16, 32, 64, 128
+SIDES = ((0, -1, N), (-1, 0, W), (0, 1, S), (1, 0, E))
 MIN_MEETINGS = 3      # corners seen together this often are the same thing; fewer is a mapper's slip
 FOREST_TRUST = 0.9    # share of the original tree cells the neighbour rule must explain to be offered
 BRIDGE_END = 2        # lines that make up each end of a bridge
 BRIDGE_WIDTH = 3
+GROUND_COMMON = 40    # a ground's everyday tile occurs at least this often ...
+GROUND_OWN_SIDES = 0.3  # ... and has its own kind beside it, on every side, at least this often
+GROUND_MUTUAL = 0.15  # two tiles are textures of one ground if each lies beside the other this often
+BORDER_SHAPES = 7     # of the 8 edge and outer-corner tiles a ground needs towards the ground around it
+PATH_COMMON = 6       # a path piece occurs at least this often ...
+PATH_LINK = 0.3       # ... and on the sides it leaves by, plain land lies beside it more rarely than this
+PATH_PIECES = (W | E, N | S, N | W, N | E, S | W, S | E)
 
 
 def _inside(x: int, y: int) -> bool:
@@ -50,11 +61,16 @@ def _stretch(middle: list, count: int) -> list | None:
 class Terrain:
     land: int                                             # the everyday land tile
     water: int | None = None                              # the everyday water tile
-    corners: dict[int, tuple] = field(default_factory=dict)       # tile -> land/water at TL, TR, BL, BR
+    corners: dict[int, tuple] = field(default_factory=dict)       # tile -> ground at TL, TR, BL, BR
+    grounds: dict[int, int] = field(default_factory=dict)         # ground -> its everyday tile
+    inside: dict[int, int] = field(default_factory=dict)          # ground -> the ground it lies in (water: land)
+    land_tiles: set[int] = field(default_factory=set)             # textures of plain land
     plain: dict[tuple, Counter] = field(default_factory=dict)     # corners -> tiles the originals use
     context: dict[tuple, Counter] = field(default_factory=dict)   # (corners, 4 neighbours' corners) -> tiles
     forest: dict[int, int] = field(default_factory=dict)          # neighbour mask -> tree tile
     forest_rough: dict[int, int] = field(default_factory=dict)    # the same by the 4 orthogonal neighbours only
+    paths: dict[int, int] = field(default_factory=dict)           # sides the path goes on by -> piece
+    path_links: dict[int, int] = field(default_factory=dict)      # path piece -> sides it leaves by
     bridges: dict[bool, list[tuple]] = field(default_factory=dict)  # horizontal? -> lines along the bridge
     usual_flag: dict[int, int] = field(default_factory=dict)      # tile -> the passability it usually has
 
@@ -63,8 +79,11 @@ class Terrain:
         offered = ["land"]
         if self.water is not None:
             offered.append("water")
+        offered += [f"ground:{self.grounds[ground]}" for ground in sorted(self.inside) if ground != WATER]
         if self.forest:
             offered.append("forest")
+        if self.paths:
+            offered.append("path")
         if self.bridges:
             offered.append("bridge")
         return tuple(offered)
@@ -85,16 +104,20 @@ class Terrain:
             return _top(found) if found else None
 
         t = cls(land=commonest(0) if commonest(0) is not None else _top(Counter(levels[0].tiles)), usual_flag=usual)
-        t._learn_corners(levels, commonest(WATER_FLAG))
+        t.land_tiles = {t.land}
+        t._learn_water(levels, commonest(WATER_FLAG))
+        t._learn_shades(levels)
+        t._learn_shapes(levels)
         t._learn_forest(levels)
         if t.forest and t.corners:
             # Trees are a layer of their own, standing on land: in the original maps no corner of a
             # tree cell is ever water. Saying so outright keeps the brush from mistaking woods for decoration.
             t.corners.update({tile: ALL_LAND for tile, flag in usual.items() if flag == FOREST_FLAG})
+        t._learn_paths(levels)
         t._learn_bridges(levels)
         return t
 
-    def _learn_corners(self, levels: list[Scenario], water: int | None) -> None:
+    def _learn_water(self, levels: list[Scenario], water: int | None) -> None:
         if water is None:
             return
         meetings: Counter = Counter()
@@ -122,14 +145,130 @@ class Terrain:
         kind = {find((self.land, 0)): LAND, find((water, 0)): WATER}
         if len(kind) < 2:
             return  # land and water corners cannot be told apart here: no smart water for this tileset
-        for tile in self.usual_flag:
-            found = tuple(kind.get(find((tile, corner))) for corner in range(4))
-            if None not in found:
-                self.corners[tile] = found
+        for tile, flag in self.usual_flag.items():
+            if flag in (0, WATER_FLAG):
+                # whatever is not water is dry ground of some sort; which sort is worked out afterwards
+                self.corners[tile] = tuple(WATER if kind.get(find((tile, corner))) == WATER else LAND
+                                           for corner in range(4))
         if self.corners.get(self.land) != ALL_LAND or self.corners.get(water) != ALL_WATER:
             self.corners.clear()
             return
         self.water = water
+        self.grounds = {LAND: self.land, WATER: water}
+        self.inside = {WATER: LAND}
+
+    def _on_land(self, s: Scenario, x: int, y: int) -> bool:
+        """An open cell whose tile has land at all four corners (as far as land and water go)."""
+        return _inside(x, y) and s.flags[y * MAP + x] == 0 and self.corners.get(s.tiles[y * MAP + x]) == ALL_LAND
+
+    def _learn_shades(self, levels: list[Scenario]) -> None:
+        """Splits land into its grounds: plain land and the lighter or darker patches lying in it."""
+        if not self.corners:
+            return
+        use: Counter = Counter()
+        slots: Counter = Counter()    # (tile, side) -> neighbours seen there
+        beside: Counter = Counter()   # (tile, other tile, side)
+        meet: dict = {}               # corner -> corners it shares a vertex with
+        for s in levels:
+            for y in range(MAP):
+                for x in range(MAP):
+                    if self._on_land(s, x, y):
+                        tile = s.tiles[y * MAP + x]
+                        use[tile] += 1
+                        for side, (dx, dy) in enumerate(ORTHOGONAL):
+                            if self._on_land(s, x + dx, y + dy):
+                                slots[tile, side] += 1
+                                beside[tile, s.tiles[(y + dy) * MAP + x + dx], side] += 1
+            for vy in range(1, MAP):
+                for vx in range(1, MAP):
+                    seen = [(s.tiles[(vy + dy) * MAP + vx + dx], corner) for dx, dy, corner in AROUND_VERTEX
+                            if self._on_land(s, vx + dx, vy + dy)]
+                    for a in seen:
+                        for b in seen:
+                            if a != b:
+                                meet.setdefault(a, Counter())[b] += 1
+
+        def together(a, b):
+            return sum(beside[a, b, side] for side in range(4)) >= GROUND_MUTUAL * sum(slots[a, side] for side in range(4))
+
+        common = [tile for tile in use if use[tile] >= GROUND_COMMON]
+        group = {tile: tile for tile in common}
+
+        def find(tile):
+            while group[tile] != tile:
+                group[tile] = group[group[tile]]
+                tile = group[tile]
+            return tile
+
+        for a in common:
+            for b in common:
+                if a < b and together(a, b) and together(b, a):
+                    group[find(a)] = find(b)
+        textures: dict[int, list[int]] = {}
+        for tile in common:
+            textures.setdefault(find(tile), []).append(tile)
+        found = []
+        for tiles in textures.values():
+            # a ground has its own kind on every side; a border piece has it on one side only
+            own = min(sum(beside[a, b, side] for a in tiles for b in tiles) / max(1, sum(slots[a, side] for a in tiles))
+                      for side in range(4))
+            if own >= GROUND_OWN_SIDES:
+                found.append(sorted(tiles, key=lambda tile: (-use[tile], tile)))
+        self.land_tiles = set(next((tiles for tiles in found if self.land in tiles), [self.land]))
+        shades = sorted((tiles for tiles in found if self.land not in tiles), key=lambda tiles: tiles[0])
+        ground = {(tile, corner): LAND for tile in self.land_tiles for corner in range(4)}
+        for number, tiles in enumerate(shades, start=2):
+            ground.update({(tile, corner): number for tile in tiles for corner in range(4)})
+        for _ in range(4):  # every other corner is what it mostly meets; let that spread from the plain tiles
+            new = {}
+            for node, others in meet.items():
+                if node not in ground:
+                    votes = Counter()
+                    for other, count in others.items():
+                        if other in ground:
+                            votes[ground[other]] += count
+                    if votes and max(votes.values()) >= 2:
+                        new[node] = min(votes, key=lambda g: (-votes[g], g))
+            if not new:
+                break
+            ground.update(new)
+        refined = {tile: tuple(ground.get((tile, corner), LAND) for corner in range(4)) for tile in use}
+        shapes = set(refined.values())
+
+        def border(inner, outer):  # how many of the 8 edge and outer-corner tiles exist between two grounds
+            o, i = outer, inner
+            return sum(shape in shapes for shape in ((o, o, o, i), (o, o, i, o), (o, i, o, o), (i, o, o, o),
+                                                     (o, o, i, i), (i, i, o, o), (o, i, o, i), (i, o, i, o)))
+
+        lies_in = {}
+        for number in range(2, 2 + len(shades)):
+            best = max((LAND, *range(2, 2 + len(shades))), key=lambda outer: (outer != number) * border(number, outer))
+            if best != number and border(number, best) >= BORDER_SHAPES:
+                lies_in[number] = best
+        kept = {number for number in lies_in if self._reaches_land(number, lies_in)}
+        for tile, shape in refined.items():
+            if set(shape) <= kept | {LAND}:
+                self.corners[tile] = shape
+            elif set(shape) & kept:
+                del self.corners[tile]  # mixes a ground the brush offers with one it cannot handle: hands off
+            # otherwise it stays what it was: land, as far as the brush is concerned
+        for number in kept:
+            self.grounds[number] = shades[number - 2][0]
+            self.inside[number] = lies_in[number]
+
+    @staticmethod
+    def _reaches_land(ground: int, lies_in: dict[int, int]) -> bool:
+        seen = set()
+        while ground != LAND:
+            if ground in seen or ground not in lies_in:
+                return False
+            seen.add(ground)
+            ground = lies_in[ground]
+        return True
+
+    def _learn_shapes(self, levels: list[Scenario]) -> None:
+        if not self.corners:
+            return
         for s in levels:
             for y in range(MAP):
                 for x in range(MAP):
@@ -138,6 +277,43 @@ class Terrain:
                         tile = s.tiles[y * MAP + x]
                         self.plain.setdefault(here, Counter())[tile] += 1
                         self.context.setdefault((here, self._neighbours(s, x, y)), Counter())[tile] += 1
+
+    def _learn_paths(self, levels: list[Scenario]) -> None:
+        """Path pieces: land tiles that, on some of their sides, hardly ever have plain land beside them."""
+        if not self.corners:
+            return
+        use: Counter = Counter()
+        beside: dict = {}
+        for s in levels:
+            for y in range(MAP):
+                for x in range(MAP):
+                    if self._on_land(s, x, y):
+                        tile = s.tiles[y * MAP + x]
+                        use[tile] += 1
+                        for dx, dy, side in SIDES:
+                            if _inside(x + dx, y + dy) and s.flags[(y + dy) * MAP + x + dx] == 0:
+                                beside.setdefault((tile, side), Counter())[s.tiles[(y + dy) * MAP + x + dx]] += 1
+        candidates = [tile for tile in use if use[tile] >= PATH_COMMON and self.corners[tile] == ALL_LAND]
+
+        def links(tile, plain):
+            mask = 0
+            for side in (N, W, S, E):
+                seen = beside.get((tile, side), Counter())
+                if sum(seen.values()) >= PATH_COMMON and sum(n for other, n in seen.items() if other in plain) < PATH_LINK * sum(seen.values()):
+                    mask |= side
+            return mask
+
+        plain = set(self.land_tiles)
+        for _ in range(3):  # decoration (rocks, flowers) has plain land all around, so it counts as plain land too
+            plain = {tile for tile in candidates if not links(tile, plain)} | self.land_tiles
+        pieces = {tile: links(tile, plain) for tile in candidates if links(tile, plain)}
+        by_links: dict[int, Counter] = {}
+        for tile, mask in pieces.items():
+            by_links.setdefault(mask, Counter())[tile] += use[tile]
+        if not all(mask in by_links for mask in PATH_PIECES):
+            return  # no complete set of straight pieces and bends: no path brush for this tileset
+        self.path_links = pieces
+        self.paths = {mask: min(seen, key=lambda tile: (-seen[tile], tile)) for mask, seen in by_links.items()}
 
     def _learn_forest(self, levels: list[Scenario]) -> None:
         exact: dict[int, Counter] = {}
@@ -196,14 +372,12 @@ class Terrain:
         return tuple(self._shape(s, x + dx, y + dy) for dx, dy in ORTHOGONAL)
 
     def _vertex(self, s: Scenario, vx: int, vy: int) -> int | None:
-        votes = [0, 0]
+        votes: Counter = Counter()
         for dx, dy, corner in AROUND_VERTEX:
             shape = self._shape(s, vx + dx, vy + dy)
             if shape is not None:
                 votes[shape[corner]] += 1
-        if votes[WATER] > votes[LAND]:
-            return WATER
-        return LAND if votes[LAND] else None
+        return min(votes, key=lambda ground: (-votes[ground], ground)) if votes else None  # a tie goes to land
 
     @staticmethod
     def _forest_mask(s: Scenario, x: int, y: int) -> int:
@@ -231,9 +405,36 @@ class Terrain:
                 changed |= self._set_corners(s, cx, cy, LAND)
             for cx, cy in clump:
                 s.flags[cy * MAP + cx] = FOREST_FLAG
+        elif kind == "path":
+            changed = self._set_corners(s, x, y, LAND)  # a path lies on plain land
+            s.tiles[y * MAP + x] = self.paths[W | E]
+            s.flags[y * MAP + x] = self.usual_flag.get(self.paths[W | E], 0)
         else:
-            changed = self._set_corners(s, x, y, WATER if kind == "water" else LAND)
+            ground = {"land": LAND, "water": WATER}.get(kind)
+            if ground is None:
+                ground = self.corners[int(kind.partition(":")[2])][0]
+            changed = self._set_corners(s, x, y, ground)
         self._refit_woods(s, changed)
+        self._refit_paths(s, changed)
+
+    def _refit_paths(self, s: Scenario, changed: set[tuple[int, int]]) -> None:
+        """Path pieces at and beside `changed` turn to where the path now goes on."""
+        def on_path(cx, cy):
+            return _inside(cx, cy) and s.flags[cy * MAP + cx] == 0 and s.tiles[cy * MAP + cx] in self.path_links
+
+        for cx, cy in changed | {(fx + dx, fy + dy) for fx, fy in changed for dx, dy in ORTHOGONAL}:
+            if on_path(cx, cy):
+                goes_on = sum(side for dx, dy, side in SIDES if on_path(cx + dx, cy + dy))
+                if self.path_links[s.tiles[cy * MAP + cx]] != goes_on:
+                    s.tiles[cy * MAP + cx] = self._path_piece(goes_on)
+
+    def _path_piece(self, goes_on: int) -> int:
+        if goes_on in self.paths:
+            return self.paths[goes_on]
+        # an end, a lone piece or a junction the tileset has no picture for: a straight piece does
+        if goes_on in (N, S) or (goes_on & (N | S) == N | S and goes_on & (W | E) != W | E):
+            return self.paths[N | S]
+        return self.paths[W | E]
 
     def _refit_woods(self, s: Scenario, changed: set[tuple[int, int]]) -> None:
         """After trees were planted or lost at `changed`: clear what is too thin to draw, redraw the rest."""
@@ -263,44 +464,79 @@ class Terrain:
                         s.tiles[cy * MAP + cx] = tile
                         break
 
+    def _chain(self, ground: int) -> list[int]:
+        """The ground, the ground it lies in, and so on out to plain land."""
+        chain = [ground]
+        while chain[-1] != LAND:
+            chain.append(self.inside[chain[-1]])
+        return chain
+
+    def _toward(self, start: int, goal: int) -> int:
+        """The ground met first when going from one ground to another: outwards, or into the next patch."""
+        to_goal = self._chain(goal)
+        return to_goal[to_goal.index(start) - 1] if start in to_goal else self.inside[start]
+
+    def _distance(self, a: int, b: int) -> int:
+        chain_a, chain_b = self._chain(a), self._chain(b)
+        return min(i + chain_b.index(ground) for i, ground in enumerate(chain_a) if ground in chain_b)
+
     def _set_corners(self, s: Scenario, x: int, y: int, kind: int) -> set[tuple[int, int]]:
-        """Makes the cell all land or all water and refits the tiles around. Returns cells that lost their trees."""
-        was_forest = {(x, y)} if s.flags[y * MAP + x] == FOREST_FLAG else set()
-        if self.water is None:  # no corner model: a cell is simply replaced
+        """Makes the cell all one ground and refits the tiles around. Returns the cells whose tile changed."""
+        if not self.corners:  # no corner model for this tileset: a cell is simply replaced
             s.tiles[y * MAP + x], s.flags[y * MAP + x] = self.land, self.usual_flag.get(self.land, 0)
-            return was_forest
+            return {(x, y)}
         forced: dict[tuple[int, int], int] = {}
         derived: dict[tuple[int, int], int | None] = {}
+        queue: deque = deque()
 
-        def vertex(vx, vy):
-            if (vx, vy) in forced:
-                return forced[vx, vy]
-            if (vx, vy) not in derived:
-                derived[vx, vy] = self._vertex(s, vx, vy)
-            return derived[vx, vy]
+        def vertex(v):
+            if v in forced:
+                return forced[v]
+            if v not in derived:
+                derived[v] = self._vertex(s, *v)
+            return derived[v]
+
+        def corners_of(cx, cy):
+            return (cx, cy), (cx + 1, cy), (cx, cy + 1), (cx + 1, cy + 1)
 
         def shape(cx, cy):
-            return (vertex(cx, cy), vertex(cx + 1, cy), vertex(cx, cy + 1), vertex(cx + 1, cy + 1))
+            return tuple(vertex(v) for v in corners_of(cx, cy))
 
-        filled, queue = set(), [(x, y)]
-        while queue:
-            cx, cy = queue.pop()
-            if (cx, cy) in filled or not _inside(cx, cy):
-                continue
-            filled.add((cx, cy))
-            forced.update({(cx, cy): kind, (cx + 1, cy): kind, (cx, cy + 1): kind, (cx + 1, cy + 1): kind})
-            # a neighbour left with a shape no tile draws (water at two opposite corners only) is filled as well
-            for near in ((cx + dx, cy + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)):
-                wanted = shape(*near)
-                if None not in wanted and wanted not in self.plain:
-                    queue.append(near)
+        def force(v, ground):
+            if forced.get(v) != ground:
+                forced[v] = ground
+                queue.append(v)
+
+        for v in corners_of(x, y):
+            force(v, kind)
+        for _ in range(MAP):  # far more rounds than a stroke ever needs; each one moves corners towards `kind`
+            # 1. Two grounds that have no border tiles between them get the grounds in between:
+            #    water beside dark grass gets a strip of plain land, a glade gets its ring of dark grass.
+            while queue:
+                ux, uy = queue.popleft()
+                mine = forced[ux, uy]
+                for cx, cy in ((ux - 1, uy - 1), (ux, uy - 1), (ux - 1, uy), (ux, uy)):
+                    for v in corners_of(cx, cy):
+                        other = None if v in forced else vertex(v)
+                        if other is not None and other != mine and self.inside.get(other) != mine and self.inside.get(mine) != other:
+                            force(v, self._toward(mine, other))
+            # 2. A cell left with a shape no tile draws (two opposite corners only, or an inner corner
+            #    this tileset lacks) becomes one ground entirely: the one nearest to what is being painted.
+            for cx, cy in {(vx + dx, vy + dy) for vx, vy in forced for dx in (-1, 0) for dy in (-1, 0)}:
+                wanted = shape(cx, cy)
+                if _inside(cx, cy) and None not in wanted and wanted not in self.plain:
+                    nearest = min(set(wanted), key=lambda ground: (self._distance(ground, kind), ground))
+                    for v in corners_of(cx, cy):
+                        force(v, nearest)
+            if not queue:
+                break
 
         new: dict[tuple[int, int], tuple] = {}
-        for cx, cy in {(fx + dx, fy + dy) for fx, fy in filled for dx in (-1, 0, 1) for dy in (-1, 0, 1)}:
+        for cx, cy in {(vx + dx, vy + dy) for vx, vy in forced for dx in (-1, 0) for dy in (-1, 0)}:
             if not _inside(cx, cy):
                 continue
             wanted, now = shape(cx, cy), self._shape(s, cx, cy)
-            if (cx, cy) in filled or (now is not None and None not in wanted and wanted != now):
+            if (cx, cy) == (x, y) or (now is not None and None not in wanted and wanted in self.plain and wanted != now):
                 new[cx, cy] = wanted
 
         def final(cx, cy):
@@ -311,8 +547,6 @@ class Terrain:
             around = tuple(final(cx + dx, cy + dy) for dx, dy in ORTHOGONAL)
             chosen[cx, cy] = self._pick(wanted, around)
         for (cx, cy), tile in chosen.items():
-            if s.flags[cy * MAP + cx] == FOREST_FLAG:
-                was_forest.add((cx, cy))
             s.tiles[cy * MAP + cx], s.flags[cy * MAP + cx] = tile, self.usual_flag.get(tile, 0)
         # Open water beside the change may now be nearer to, or farther from, a shore: let it pick its shade
         # again -- but only where the originals show what belongs there; a guess would paint dark squares.
@@ -320,11 +554,11 @@ class Terrain:
             seen = self.context.get((ALL_WATER, self._neighbours(s, cx, cy)))
             if seen and self._shape(s, cx, cy) == ALL_WATER and s.flags[cy * MAP + cx] == WATER_FLAG:
                 s.tiles[cy * MAP + cx], s.flags[cy * MAP + cx] = _top(seen), self.usual_flag.get(_top(seen), 0)
-        return was_forest
+        return set(new)
 
     def _pick(self, shape: tuple, around: tuple) -> int:
-        if shape == ALL_LAND:
-            return self.land  # never guess decoration (rocks, paths) from the surroundings
+        if len(set(shape)) == 1 and shape[0] != WATER:
+            return self.grounds[shape[0]]  # never guess decoration (rocks, paths) from the surroundings
         seen = self.context.get((shape, around)) or self.plain[shape]
         return _top(seen)
 

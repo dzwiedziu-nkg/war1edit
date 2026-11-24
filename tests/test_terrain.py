@@ -2,8 +2,11 @@
 
 Made-up rules: a shore tile is 100 + its corners read as bits (top-left 8, top-right 4,
 bottom-left 2, bottom-right 1; 1 = water); a forest tile is 1000 + a mask of the forest
-neighbours that matter; a bridge tile is 300/400 + its position. The code under test is told
-none of this: it must work it out from the "original levels" below, as it does for the real game.
+neighbours that matter; a bridge tile is 300/400 + its position. Dark grass borders ordinary
+land the same way as water does (500 + bits); a glade exists only inside dark grass (600 + bits,
+0 = dark grass); a path piece is 700 + the sides it leaves by (north 1, west 2, south 4, east 8).
+The code under test is told none of this: it must work it out from the "original levels" below,
+as it does for the real game.
 """
 import random
 
@@ -12,7 +15,8 @@ import pytest
 from war1edit.scenario import MAP, Scenario
 from war1edit.terrain import Terrain
 
-LAND, WATER = 100, 115
+LAND, WATER, DARK, GLADE = 100, 115, 515, 615
+PATH = 700
 N, W, S, E, NW, NE, SW, SE = 1, 2, 4, 8, 16, 32, 64, 128
 H_BRIDGE = [[300 + r * 10 + c for c in range(7)] for r in range(3)]   # 7 long, 3 wide
 V_BRIDGE = [[400 + r * 10 + c for c in range(3)] for r in range(7)]   # 3 wide, 7 long
@@ -29,6 +33,20 @@ def forest_tile(cells, x, y):
     mask |= (has(0, -1) and has(-1, 0) and has(-1, -1)) * NW | (has(0, -1) and has(1, 0) and has(1, -1)) * NE
     mask |= (has(0, 1) and has(-1, 0) and has(-1, 1)) * SW | (has(0, 1) and has(1, 0) and has(1, 1)) * SE
     return 1000 + mask
+
+
+def grass(tl, tr, bl, br):
+    """Corners: 0 land, 2 dark grass, 3 glade. A glade never touches plain land."""
+    kinds = {tl, tr, bl, br}
+    if kinds == {0}:
+        return LAND
+    assert kinds <= {0, 2} or kinds <= {2, 3}, kinds
+    top = max(kinds)
+    return (500 if top == 2 else 600) + (tl == top) * 8 + (tr == top) * 4 + (bl == top) * 2 + (br == top)
+
+
+def path_tile(cells, x, y):
+    return PATH + ((x, y - 1) in cells) * N + ((x - 1, y) in cells) * W + ((x, y + 1) in cells) * S + ((x + 1, y) in cells) * E
 
 
 def original_level():
@@ -55,6 +73,32 @@ def original_level():
     woods |= {(x, y) for x in range(4, 12) for y in range(40, 46)} - {(6, 42), (9, 43), (9, 44)}
     for x, y in woods:
         s.tiles[y * MAP + x], s.flags[y * MAP + x] = forest_tile(woods, x, y), 0x80
+    # dark grass in several shapes, glades inside the big ones (vertices, like the water above)
+    dark, glade = set(), set()
+    for x0, y0, w, h in ((30, 46, 10, 8), (36, 50, 8, 10), (44, 48, 4, 4), (56, 4, 6, 12), (54, 8, 4, 4),
+                         (55, 50, 8, 12), (30, 58, 5, 4), (33, 56, 5, 4)):
+        dark |= {(x, y) for x in range(x0, x0 + w) for y in range(y0, y0 + h)}
+    for x0, y0, w, h in ((32, 48, 5, 3), (35, 49, 3, 4), (38, 53, 4, 5), (40, 55, 3, 3), (57, 6, 3, 6), (56, 9, 2, 2),
+                         (57, 52, 4, 6), (58, 55, 4, 5)):
+        glade |= {(x, y) for x in range(x0, x0 + w) for y in range(y0, y0 + h)}
+    for y in range(MAP):
+        for x in range(MAP):
+            around = [(x, y), (x + 1, y), (x, y + 1), (x + 1, y + 1)]
+            if any(v in dark for v in around):
+                s.tiles[y * MAP + x] = grass(*(3 if v in glade else 2 if v in dark else 0 for v in around))
+    # winding paths on plain land: every straight piece and every bend, many times over
+    paths = set()
+    for x0, y0 in ((2, 24), (12, 24), (22, 24)):
+        cells = [(x0 + dx, y0) for dx in range(4)] + [(x0 + 3, y0 + dy) for dy in range(1, 4)]
+        cells += [(x0 + 3 - dx, y0 + 3) for dx in range(1, 4)] + [(x0, y0 + 3 + dy) for dy in range(1, 3)]
+        cells += [(x0 + dx, y0 + 5) for dx in range(1, 6)] + [(x0 + 5, y0 + 5 - dy) for dy in range(1, 3)]
+        cells += [(x0 + 5 + dx, y0 + 3) for dx in range(1, 3)]
+        paths |= set(cells)
+    for x, y in paths:
+        sides = path_tile(paths, x, y) - PATH
+        if sides in (N, S, W, E):  # where a path ends, the mappers used an ordinary straight piece
+            sides = N | S if sides in (N, S) else W | E
+        s.tiles[y * MAP + x] = PATH + sides
     for x0, y0 in ((33, 40), (41, 40)):
         for r in range(3):
             for c in range(7):
@@ -97,10 +141,14 @@ def seams_fit(terrain, s):
 
 def test_learns_what_the_tiles_mean(terrain):
     assert (terrain.land, terrain.water) == (LAND, WATER)
-    assert terrain.kinds == ("land", "water", "forest", "bridge")
+    assert terrain.kinds == ("land", "water", f"ground:{DARK}", f"ground:{GLADE}", "forest", "path", "bridge")
     assert terrain.corners[shore(0, 1, 0, 1)] == (0, 1, 0, 1) and terrain.corners[WATER] == (1, 1, 1, 1)
     assert terrain.corners[1000 + 255] == (0, 0, 0, 0)  # trees stand on land
-    assert len({sig for sig in terrain.corners.values()}) == 14  # every shape but the two diagonal ones
+    shapes = set(terrain.corners.values())
+    assert len({sig for sig in shapes if set(sig) <= {0, 1}}) == 14  # every shore shape but the two diagonal ones
+    dark, glade = terrain.corners[DARK][0], terrain.corners[GLADE][0]
+    assert terrain.corners[grass(0, 2, 0, 2)] == (0, dark, 0, dark) and terrain.corners[grass(2, 3, 2, 2)] == (dark, glade, dark, dark)
+    assert terrain.corners[PATH + (W | E)] == (0, 0, 0, 0)  # a path lies on plain land
 
 
 def test_a_single_water_cell_gets_its_shore(terrain):
@@ -132,12 +180,15 @@ def test_lakes_touching_at_a_corner_are_joined(terrain):
 
 def test_any_sequence_of_strokes_leaves_fitting_seams(terrain):
     s, rng = blank(), random.Random(7)
-    for _ in range(400):
-        terrain.paint(s, rng.randrange(20, 44), rng.randrange(20, 44), rng.choice(("water", "water", "land", "forest")))
-    assert seams_fit(terrain, s)
+    kinds = [kind for kind in terrain.kinds if kind != "bridge"]
+    for _ in range(600):
+        terrain.paint(s, rng.randrange(20, 44), rng.randrange(20, 44), rng.choice(kinds))
+    assert seams_fit(terrain, s) and all(tile in terrain.corners for tile in s.tiles)
+    assert {WATER, DARK, GLADE} <= set(s.tiles) and any(tile >= PATH and tile < 800 for tile in s.tiles)
     for i, tile in enumerate(s.tiles):  # trees only on land, and marked as forest exactly where they are drawn
         assert (s.flags[i] == 0x80) == (tile >= 1000), i
     assert all(in_clump(s, x, y) for x, y in wood_cells(s)) and woods_drawn_right(s)
+    assert paths_drawn_right(s)
 
 
 def in_clump(s, x, y):
@@ -197,6 +248,80 @@ def test_trees_planted_in_water_get_dry_ground(terrain):
     assert s.tiles.count(LAND) == MAP * MAP - 4
 
 
+def path_cells(s):
+    return {(i % MAP, i // MAP) for i, tile in enumerate(s.tiles) if PATH <= tile < 800}
+
+
+def paths_drawn_right(s):
+    """Every piece leaves by exactly the sides where the path goes on; ends and junctions may be any piece."""
+    cells = path_cells(s)
+    for x, y in cells:
+        wanted = path_tile(cells, x, y) - PATH
+        if bin(wanted).count("1") == 2 and s.tiles[y * MAP + x] != PATH + wanted:
+            return False
+    return True
+
+
+def test_dark_grass_gets_its_border_like_water_does(terrain):
+    s = blank()
+    terrain.paint(s, 10, 10, f"ground:{DARK}")
+    assert block(s, 9, 9) == [[grass(0, 0, 0, 2), grass(0, 0, 2, 2), grass(0, 0, 2, 0)],
+                              [grass(0, 2, 0, 2), DARK,              grass(2, 0, 2, 0)],
+                              [grass(0, 2, 0, 0), grass(2, 2, 0, 0), grass(2, 0, 0, 0)]]
+    assert s.tiles.count(LAND) == MAP * MAP - 9 and set(s.flags) == {0}
+    terrain.paint(s, 10, 10, "land")
+    assert s == blank()
+
+
+def test_a_glade_brings_its_dark_grass_along(terrain):
+    """A glade only exists inside dark grass, so painting one on plain land lays the dark ring too."""
+    s = blank()
+    terrain.paint(s, 10, 10, f"ground:{GLADE}")
+    assert s.tiles[10 * MAP + 10] == GLADE
+    assert block(s, 8, 10, 2, 1) == [[grass(0, 2, 0, 2), grass(2, 3, 2, 3)]]
+    assert block(s, 8, 8, 2, 2) == [[grass(0, 0, 0, 2), grass(0, 0, 2, 2)], [grass(0, 2, 0, 2), grass(2, 2, 2, 3)]]
+    assert s.tiles.count(LAND) == MAP * MAP - 25 and seams_fit(terrain, s)
+
+
+def test_water_and_dark_grass_keep_plain_land_between_them(terrain):
+    s = blank()
+    for x in range(10, 14):
+        for y in range(10, 14):
+            terrain.paint(s, x, y, f"ground:{DARK}")
+    terrain.paint(s, 14, 11, "water")
+    dark = terrain.corners[DARK][0]
+    assert seams_fit(terrain, s) and s.tiles[11 * MAP + 14] == WATER
+    assert not any({1, dark} <= set(terrain.corners[tile]) for tile in s.tiles)
+    assert s.tiles[11 * MAP + 11] == DARK  # only the edge of the dark grass gave way
+
+
+def test_a_path_follows_its_neighbours(terrain):
+    s = blank()
+    line = [(10, 10), (11, 10), (12, 10), (12, 11), (12, 12)]
+    for x, y in line:
+        terrain.paint(s, x, y, "path")
+    assert [s.tiles[y * MAP + x] - PATH for x, y in line[1:4]] == [W | E, W | S, N | S]
+    assert path_cells(s) == set(line) and s.tiles.count(LAND) == MAP * MAP - 5
+    assert s.tiles[10 * MAP + 10] == PATH + (W | E) and s.tiles[12 * MAP + 12] == PATH + (N | S)  # ends: straight pieces
+    terrain.paint(s, 12, 10, "land")  # cut the path at its bend
+    assert path_cells(s) == set(line) - {(12, 10)} and s.tiles[10 * MAP + 11] == PATH + (W | E)
+    assert s.tiles[11 * MAP + 12] == PATH + (N | S)
+
+
+def test_a_path_runs_on_plain_land_whatever_was_there(terrain):
+    s = blank()
+    for x in range(9, 13):
+        terrain.paint(s, x, 10, f"ground:{DARK}")
+    terrain.paint(s, 20, 10, "forest")
+    terrain.paint(s, 30, 10, "water")
+    for x in range(8, 34):
+        terrain.paint(s, x, 10, "path")
+    assert path_cells(s) == {(x, 10) for x in range(8, 34)} and paths_drawn_right(s) and seams_fit(terrain, s)
+    assert all(terrain.corners[s.tiles[10 * MAP + x]] == (0, 0, 0, 0) for x in range(8, 34))
+    terrain.paint(s, 15, 10, "water")  # water takes a path cell away, the neighbours become ends
+    assert (15, 10) not in path_cells(s) and paths_drawn_right(s) and seams_fit(terrain, s)
+
+
 def test_decoration_the_brush_does_not_understand_is_left_alone(terrain):
     s = blank()
     s.tiles[10 * MAP + 11] = 999
@@ -246,7 +371,7 @@ def test_water_rules_without_wood_rules_do_not_trip_over_tree_marks():
         if flag == 0x80:
             level.tiles[i], level.flags[i] = LAND, 0
     lakes_only = Terrain.learn([level] * 3)
-    assert lakes_only.kinds == ("land", "water", "bridge")
+    assert "forest" not in lakes_only.kinds and {"land", "water", "bridge"} <= set(lakes_only.kinds)
     s = blank()
     s.flags[10 * MAP + 10] = s.flags[10 * MAP + 11] = 0x80  # cells marked as wood by hand in the Passability tool
     s.tiles[10 * MAP + 11] = 999                            # ... one of them with a tile the brush cannot read

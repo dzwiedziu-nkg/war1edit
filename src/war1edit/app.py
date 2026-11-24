@@ -7,7 +7,7 @@ from dataclasses import replace
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from PIL import Image, ImageTk
+from PIL import Image, ImageStat, ImageTk
 
 from . import config
 from .archive import Archive, ArchiveError
@@ -308,6 +308,22 @@ class App(tk.Tk):
     def _may_discard(self) -> bool:
         return not (self.editor and self.editor.dirty) or self._ask(t("ask.discard"))
 
+    def _kind_labels(self, tileset: int, terrain: Terrain) -> dict[str, str]:
+        """What the Terrain tool offers, in the order shown, with names. Grass shades are named by how they look."""
+        def brightness(tile):
+            return ImageStat.Stat(self.assets.tiles[tile].convert("L")).mean[0]
+
+        shades = sorted((kind for kind in terrain.kinds if kind.startswith("ground:")),
+                        key=lambda kind: brightness(int(kind.partition(":")[2])))
+        labels = {kind: t(f"kind.{kind}") for kind in ("water", "forest", "land") if kind in terrain.kinds}
+        seen = {"darker": 0, "lighter": 0}
+        for kind in shades:
+            sort = "darker" if brightness(int(kind.partition(":")[2])) < brightness(terrain.land) else "lighter"
+            seen[sort] += 1
+            labels[kind] = t(f"kind.{sort}.{tileset}") + (f" {seen[sort]}" if seen[sort] > 1 else "")
+        labels.update({kind: t(f"kind.{kind}") for kind in ("path", "bridge") if kind in terrain.kinds})
+        return labels
+
     def _tileset(self, tileset: int) -> tuple[Assets, Terrain]:
         """Graphics and terrain rules of a tileset, read once from the original game."""
         if tileset not in self._tilesets:
@@ -359,10 +375,12 @@ class App(tk.Tk):
         self.path, self.selected = path, None
         self.tile = s.tiles[0]
         self._build_tile_palette()
-        offered = [kind for kind in ("water", "forest", "land", "bridge") if kind in terrain.kinds]
+        labels = self._kind_labels(s.tileset, terrain)
+        offered = list(labels)
         self.kind_list.delete(0, "end")
+        self.kind_list.configure(height=max(4, len(offered)))
         if len(terrain.kinds) > 1:
-            self.kind_list.insert("end", *(t(f"kind.{kind}") for kind in offered))
+            self.kind_list.insert("end", *labels.values())
             self.kind = self.kind if self.kind in offered else offered[0]
             self.kind_list.selection_set(offered.index(self.kind))
         self._offered = offered
@@ -500,8 +518,14 @@ class App(tk.Tk):
             self.canvas.itemconfigure(self._fill_item, state="normal")
         (x0, y0), self._last = self._last, (x, y)
         steps = max(abs(x - x0), abs(y - y0))
+        path = self.tool.get() == "smart" and self.kind == "path" and self._button == 1
+        px, py = x0, y0
         for i in range(1, steps + 1):  # the mouse reports only some positions: fill in the cells between
-            self._apply(x0 + round((x - x0) * i / steps), y0 + round((y - y0) * i / steps))
+            cx, cy = x0 + round((x - x0) * i / steps), y0 + round((y - y0) * i / steps)
+            if path and cx != px and cy != py:
+                self._apply(px, cy)  # a path goes from cell to cell by their sides, never corner to corner
+            self._apply(cx, cy)
+            px, py = cx, cy
         self._changed()
 
     def _release(self, x: int, y: int) -> None:
