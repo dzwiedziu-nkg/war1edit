@@ -1,0 +1,144 @@
+# war1edit
+
+Edytor scenariuszy do **Warcraft: Orcs & Humans** (wersja DOS, np. z GOG).
+*English version below.*
+
+Edytor nie zawiera niczego z gry. Kafelki terenu, jednostki i palety czyta
+z Twojej własnej kopii gry, a gotowy scenariusz instaluje w jednym z 24 slotów
+kampanii — po zrobieniu kopii zapasowej pliku `DATA.WAR`.
+
+## Uruchomienie
+
+Potrzebny jest [uv](https://docs.astral.sh/uv/) (sam ściągnie Pythona 3.15).
+
+```
+uv sync
+uv run war1edit
+```
+
+1. **Gra → Wskaż katalog gry…** — katalog, w którym leży `WAR.EXE` (plik
+   `DATA.WAR` jest w podkatalogu `DATA`).
+2. **Plik → Nowy scenariusz…** — wybierz slot kampanii. Zacznij od oryginalnej
+   mapy slotu albo od pustej.
+3. Narzędzia: **Teren**, **Jednostki**, **Drogi**, **Mury**, **Przejezdność**,
+   **Zaznacz**. Cofanie: Ctrl+Z, ponawianie: Ctrl+Y.
+4. **Scenariusz → Ustawienia…** — złoto i drewno graczy, co gracz może
+   szkolić, budować i rzucać, tekst celów, tekst odprawy, kamera.
+5. **Plik → Zapisz** — scenariusz to plik `.w1s` (JSON) z samymi Twoimi danymi.
+6. **Gra → Zainstaluj w slocie…** — przy pierwszej instalacji powstaje kopia
+   `DATA.WAR.war1edit-orig`, której edytor już nigdy nie nadpisze. Potem
+   uruchom grę i wybierz tę misję.
+7. **Gra → Przywróć slot…** albo **Przywróć oryginalną grę…** cofa zmiany.
+
+## Co trzeba wiedzieć
+
+- **Warunek zwycięstwa jest zaszyty w grze i zależy od slotu.** Scenariusz
+  dziedziczy cel oryginalnej misji slotu (edytor go pokazuje). Większość
+  slotów to „zniszcz wszystkich wrogów”.
+- **Zachowanie przeciwnika też idzie za slotem.** Parametry AI i trasy ataków
+  (współrzędne na mapie) są kopiowane z oryginalnej misji; edytor ich jeszcze
+  nie zmienia.
+- Teksty mogą zawierać tylko znaki ASCII (gra nie ma polskich liter) i nie
+  mogą być dłuższe niż najdłuższe oryginalne: cele 39 znaków, odprawa 629.
+- Lektor odprawy zostaje oryginalny.
+- Budynek postawiony na lesie albo wodzie gra po cichu pomija — edytor przed
+  instalacją ostrzega o takich przypadkach.
+- Przejścia między rodzajami terenu (brzeg lasu, brzeg wody) dobiera się
+  ręcznie z palety kafelków.
+
+Szczegóły formatu danych: [`docs/format-notes.md`](docs/format-notes.md).
+
+## Testy
+
+```
+uv run pytest
+```
+
+Testy na prawdziwych danych szukają gry w `./game` albo pod ścieżką ze zmiennej
+`WAR1EDIT_GAME` i są pomijane, gdy jej nie ma. Nigdy nie zapisują do tego
+katalogu. Testy okna wymagają ekranu.
+
+## Paczka dla Windows
+
+PyInstaller buduje paczkę tylko na systemie docelowym, więc to polecenie
+trzeba uruchomić **na Windows** (nie było jeszcze sprawdzane):
+
+```
+uv sync
+uv run pyinstaller --onefile --windowed --name war1edit --paths src src/war1edit/__main__.py
+```
+
+Wynik: `dist\war1edit.exe`. Paczka nie potrzebuje żadnych dodatkowych plików.
+
+---
+
+# war1edit (English)
+
+A scenario editor for **Warcraft: Orcs & Humans** (the DOS version, e.g. from GOG).
+
+The editor ships nothing from the game. It reads terrain tiles, units and
+palettes from your own copy of the game, and installs a finished scenario into
+one of the 24 campaign slots — after backing up the game's `DATA.WAR`.
+
+## Running
+
+You need [uv](https://docs.astral.sh/uv/) (it fetches Python 3.15 itself).
+
+```
+uv sync
+uv run war1edit
+```
+
+1. **Game → Choose game folder…** — the folder holding `WAR.EXE` (`DATA.WAR`
+   sits in its `DATA` subfolder).
+2. **File → New scenario…** — choose a campaign slot. Start from the slot's
+   original map or from an empty one.
+3. Tools: **Terrain**, **Units**, **Roads**, **Walls**, **Passability**,
+   **Select**. Undo: Ctrl+Z, redo: Ctrl+Y.
+4. **Scenario → Settings…** — each player's gold and lumber, what the player
+   may train, build and cast, objectives text, briefing text, camera.
+5. **File → Save** — a scenario is a `.w1s` file (JSON) holding only your data.
+6. **Game → Install into slot…** — the first install creates
+   `DATA.WAR.war1edit-orig`, which the editor never overwrites. Then start the
+   game and choose that mission.
+7. **Game → Restore slot…** or **Restore original game…** undoes the changes.
+
+## Good to know
+
+- **The win condition is built into the game and depends on the slot.** A
+  scenario inherits the goal of the slot's original mission (the editor shows
+  it). Most slots are "destroy every enemy".
+- **Enemy behaviour follows the slot too.** AI parameters and attack routes
+  (map coordinates) are copied from the original mission; the editor does not
+  change them yet.
+- Texts may contain ASCII characters only and may not be longer than the
+  longest originals: objectives 39 characters, briefing 629.
+- The briefing voice-over stays the original one.
+- The game silently drops a building placed on forest or water — the editor
+  warns about such cases before installing.
+- Transitions between terrain kinds (forest edge, shoreline) are picked by
+  hand from the tile palette.
+
+Data format details (in Polish): [`docs/format-notes.md`](docs/format-notes.md).
+
+## Tests
+
+```
+uv run pytest
+```
+
+Tests on real data look for the game in `./game` or in the folder named by
+`WAR1EDIT_GAME` and are skipped without it. They never write to that folder.
+Window tests need a display.
+
+## Windows package
+
+PyInstaller only builds for the system it runs on, so run this **on Windows**
+(not verified yet):
+
+```
+uv sync
+uv run pyinstaller --onefile --windowed --name war1edit --paths src src/war1edit/__main__.py
+```
+
+Result: `dist\war1edit.exe`. The package needs no extra files.
