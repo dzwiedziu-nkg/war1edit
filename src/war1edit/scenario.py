@@ -1,0 +1,132 @@
+"""A scenario: only what its author made. Saved as JSON; never contains game data."""
+import json
+from dataclasses import asdict, dataclass
+
+MAP = 64
+PLAYERS = 5
+GOLD_MINE = 50
+SLOTS = range(117, 141)  # archive entries of the 24 campaign levels
+FORMAT, VERSION = "war1edit-scenario", 1
+
+
+class ScenarioError(ValueError):
+    pass
+
+
+@dataclass
+class Unit:
+    x: int
+    y: int
+    type: int
+    player: int
+    gold: int | None = None  # gold mines only
+
+
+@dataclass(frozen=True)
+class Segment:
+    """A rectangle of road or wall cells, corners inclusive."""
+    x1: int
+    y1: int
+    x2: int
+    y2: int
+    kind: int
+
+
+def _int(value, lo: int, hi: int, what: str) -> None:
+    if type(value) is not int or not lo <= value <= hi:  # `type is`: True/False are not numbers here
+        raise ScenarioError(f"{what}: expected a whole number {lo}..{hi}, got {value!r}")
+
+
+def _ints(values, count: int, hi: int, what: str) -> None:
+    if not isinstance(values, list) or len(values) != count:
+        raise ScenarioError(f"{what}: expected a list of {count} numbers")
+    for value in values:
+        _int(value, 0, hi, what)
+
+
+@dataclass
+class Scenario:
+    slot: int
+    tileset: int  # 0 forest, 1 swamp, 2 dungeon
+    tiles: list[int]
+    units: list[Unit]
+    roads: list[Segment]
+    walls: list[Segment]
+    gold: list[int]
+    lumber: list[int]
+    allowed: int
+    camera: tuple[int, int]
+    objectives: str
+    briefing: str
+
+    @classmethod
+    def blank(cls, slot: int, tileset: int, tile: int) -> "Scenario":
+        return cls(slot, tileset, [tile] * (MAP * MAP), [], [], [],
+                   [0] * PLAYERS, [0] * PLAYERS, 0, (0, 0), "", "")
+
+    def validate(self) -> None:
+        _int(self.slot, SLOTS[0], SLOTS[-1], "slot")
+        _int(self.tileset, 0, 2, "tileset")
+        _ints(self.tiles, MAP * MAP, 0xFFFF, "tiles")
+        for i, u in enumerate(self.units):
+            _int(u.x, 0, MAP - 1, f"unit {i} x")
+            _int(u.y, 0, MAP - 1, f"unit {i} y")
+            _int(u.type, 0, 255, f"unit {i} type")
+            _int(u.player, 0, PLAYERS - 1, f"unit {i} player")
+            if u.gold is not None:
+                _int(u.gold, 0, 0xFFFF, f"unit {i} gold")
+        for name, segments in (("road", self.roads), ("wall", self.walls)):
+            for i, s in enumerate(segments):
+                for value in (s.x1, s.y1, s.x2, s.y2):
+                    _int(value, 0, MAP - 1, f"{name} {i}")
+                _int(s.kind, 0, 255, f"{name} {i} kind")
+        _ints(self.gold, PLAYERS, 2**32 - 1, "gold")
+        _ints(self.lumber, PLAYERS, 2**32 - 1, "lumber")
+        _int(self.allowed, 0, 2**32 - 1, "allowed")
+        _ints(list(self.camera), 2, MAP - 1, "camera")
+        for name in ("objectives", "briefing"):
+            if not isinstance(getattr(self, name), str):
+                raise ScenarioError(f"{name}: expected text")
+
+    def to_json(self) -> str:
+        return json.dumps({"format": FORMAT, "version": VERSION, **asdict(self)})
+
+    @classmethod
+    def from_json(cls, text: str) -> "Scenario":
+        try:
+            d = json.loads(text)
+            if d.get("format") != FORMAT or d.get("version") != VERSION:
+                raise ScenarioError(f"not a {FORMAT} file of version {VERSION}")
+            s = cls(slot=d["slot"], tileset=d["tileset"], tiles=d["tiles"],
+                    units=[Unit(**u) for u in d["units"]],
+                    roads=[Segment(**r) for r in d["roads"]],
+                    walls=[Segment(**w) for w in d["walls"]],
+                    gold=d["gold"], lumber=d["lumber"], allowed=d["allowed"],
+                    camera=tuple(d["camera"]), objectives=d["objectives"], briefing=d["briefing"])
+        except ScenarioError:
+            raise
+        except (ValueError, KeyError, TypeError, AttributeError) as e:
+            raise ScenarioError(f"damaged scenario file: {e!r}") from None
+        s.validate()
+        return s
+
+
+def expand(segments: list[Segment]) -> dict[tuple[int, int], int]:
+    cells = {}
+    for s in segments:
+        for y in range(min(s.y1, s.y2), max(s.y1, s.y2) + 1):
+            for x in range(min(s.x1, s.x2), max(s.x1, s.x2) + 1):
+                cells[x, y] = s.kind
+    return cells
+
+
+def compress(cells: dict[tuple[int, int], int]) -> list[Segment]:
+    """Horizontal runs of equal kind, ordered by row then column."""
+    out: list[Segment] = []
+    for (x, y), kind in sorted(cells.items(), key=lambda cell: (cell[0][1], cell[0][0])):
+        last = out[-1] if out else None
+        if last and (last.y1, last.x2, last.kind) == (y, x - 1, kind):
+            out[-1] = Segment(last.x1, y, x, y, kind)
+        else:
+            out.append(Segment(x, y, x, y, kind))
+    return out
