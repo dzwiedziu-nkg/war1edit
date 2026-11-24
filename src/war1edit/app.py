@@ -1,0 +1,844 @@
+"""The editor window. Everything that is not tkinter lives in the other modules."""
+import contextlib
+import locale
+import os
+import tkinter as tk
+from collections import Counter
+from dataclasses import replace
+from pathlib import Path
+from tkinter import filedialog, messagebox, ttk
+
+from PIL import Image, ImageTk
+
+from . import config
+from .archive import Archive, ArchiveError
+from .editor import Editor
+from .gfx import FLAG_COLORS, TILE, UNIT_NAMES, Assets, GfxError, render_flags, render_map
+from .i18n import LANGUAGES, default_language, set_language, t
+from .install import (InstallError, SlotInfo, backup_path, check, find_data_war, install, restore_all,
+                      restore_slot, slot_infos, tile_flags)
+from .level import BRIEFING_MAX, OBJECTIVES_MAX, LevelError, encode_text, read_level, slot_race
+from .scenario import GOLD_MAX, GOLD_MINE, GOLD_STEP, MAP, PLAYERS, Scenario, ScenarioError
+
+TOOLS = ("terrain", "units", "roads", "walls", "flags", "select")
+FLAGS = (0x00, 0x80, 0x40, 0x10, 0x0C, 0x20)
+# What each bit of the "allowed" mask unlocks, (humans, orcs), by the names the game uses.
+FEATURES = [("Footman", "Grunt"), ("Peasant", "Peon"), ("Catapult", "Catapult"), ("Knight", "Raider"),
+            ("Archer", "Spearman"), ("Conjurer", "Warlock"), ("Cleric", "Necrolyte"), ("Farm", "Farm"),
+            ("Barracks", "Barracks"), ("Church", "Temple"), ("Tower", "Tower"), ("Town Hall", "Town Hall"),
+            ("Lumber Mill", "Lumber Mill"), ("Stable", "Kennel"), ("Blacksmith", "Blacksmith"),
+            ("Healing", "Raise Dead"), ("Far Seeing", "Dark Vision"), ("Invisibility", "Unholy Armor"),
+            ("Scorpions", "Spiders"), ("Rain of Fire", "Poison Cloud"), ("Water Elemental", "Daemon"),
+            ("Road", "Road"), ("Wall", "Wall")]
+PALETTE_COLUMNS, PALETTE_CELL = 8, 2 * TILE
+MINE_GOLD_DEFAULT = 10000
+NEUTRAL = PLAYERS - 1
+EXTENSION = ".w1s"
+ERRORS = (InstallError, ScenarioError, LevelError, GfxError, ArchiveError, OSError)
+TEXT_WIDGETS = ("Entry", "TEntry", "Spinbox", "TSpinbox", "Text", "TCombobox")
+
+
+def _system_language() -> str:
+    try:
+        return default_language(locale.getlocale()[0])
+    except ValueError:
+        return "en"
+
+
+def _save_text(path: Path, text: str) -> None:
+    """Writes beside the target and swaps, so a failed save never truncates the user's file."""
+    tmp = path.with_name(path.name + ".tmp")
+    try:
+        tmp.write_text(text, encoding="utf-8")
+        os.replace(tmp, path)
+    finally:
+        with contextlib.suppress(OSError):
+            tmp.unlink(missing_ok=True)
+
+
+class App(tk.Tk):
+    def __init__(self, config_path: Path | None = None):
+        super().__init__()
+        self._config_path = config_path
+        self.cfg = config.load(config_path)
+        set_language(self.cfg["language"] if self.cfg["language"] in LANGUAGES else _system_language())
+        self.geometry("1280x820")
+        self.data_war: Path | None = None
+        self.original: Archive | None = None   # the untouched game: templates and graphics come from here
+        self.slots: list[SlotInfo] = []
+        self.editor: Editor | None = None
+        self.assets: Assets | None = None
+        self.path: Path | None = None
+        self.selected: int | None = None       # index of the unit picked with the Select tool
+        self.tile, self.unit_type, self.flag = 0, 0, 0x80
+        self.tool = tk.StringVar(self, "terrain")
+        self.player = tk.IntVar(self, 0)
+        self.zoom = tk.IntVar(self, 2)
+        self._tilesets: dict[int, tuple[Assets, dict[int, int]]] = {}
+        self._base: Image.Image | None = None
+        self._photo = self._tile_photo = self._unit_photo = None
+        self._redraw = self._reshow = None
+        self._fill_from: tuple[int, int] | None = None
+        self._button = 0
+        self._hover = (0, 0)
+        self._build_menu()
+        self._build_toolbar()
+        self._build_body()
+        self.protocol("WM_DELETE_WINDOW", self._cmd_quit)
+        for keys, action in (("<Control-z>", self.undo), ("<Control-y>", self.redo),
+                             ("<Control-s>", self._guard(self._cmd_save)), ("<Delete>", self._delete_selected)):
+            self.bind(keys, lambda event, action=action: action())
+        if self.cfg["game_dir"]:
+            with contextlib.suppress(*ERRORS):  # a remembered folder that is gone is not worth a dialog
+                self.open_game(Path(self.cfg["game_dir"]))
+        self.set_tool("terrain")
+
+    # ---- widgets ---------------------------------------------------------------------------
+
+    def _build_menu(self) -> None:
+        bar = tk.Menu(self)
+        g = self._guard
+        menus = (
+            ("menu.file", (("menu.file.new", g(self._cmd_new)), ("menu.file.open", g(self._cmd_open)),
+                           ("menu.file.save", g(self._cmd_save)), ("menu.file.save_as", g(self._cmd_save_as)),
+                           None, ("menu.file.quit", self._cmd_quit))),
+            ("menu.scenario", (("menu.scenario.undo", self.undo), ("menu.scenario.redo", self.redo), None,
+                               ("menu.scenario.settings", g(self._cmd_settings)),
+                               ("menu.scenario.slot", g(self._cmd_change_slot)))),
+            ("menu.game", (("menu.game.choose", g(self._cmd_choose_game)), None,
+                           ("menu.game.install", g(self._cmd_install)),
+                           ("menu.game.restore_slot", g(self._cmd_restore_slot)),
+                           ("menu.game.restore_all", g(self._cmd_restore_all)))),
+        )
+        for title, items in menus:
+            menu = tk.Menu(bar, tearoff=False)
+            for item in items:
+                if item is None:
+                    menu.add_separator()
+                else:
+                    menu.add_command(label=t(item[0]), command=item[1])
+            bar.add_cascade(label=t(title), menu=menu)
+        view = tk.Menu(bar, tearoff=False)
+        zoom = tk.Menu(view, tearoff=False)
+        for factor in (1, 2, 3, 4):
+            zoom.add_radiobutton(label=f"{factor}×", variable=self.zoom, value=factor,
+                                 command=lambda factor=factor: self.set_zoom(factor))
+        view.add_cascade(label=t("menu.view.zoom"), menu=zoom)
+        language = tk.Menu(view, tearoff=False)
+        self._language = tk.StringVar(self, self.cfg["language"] or _system_language())
+        for code in LANGUAGES:
+            language.add_radiobutton(label=t(f"lang.{code}"), variable=self._language, value=code,
+                                     command=self._cmd_language)
+        view.add_cascade(label=t("menu.view.language"), menu=language)
+        bar.add_cascade(label=t("menu.view"), menu=view)
+        self.configure(menu=bar)
+
+    def _build_toolbar(self) -> None:
+        bar = ttk.Frame(self, padding=(4, 3))
+        bar.pack(side="top", fill="x")
+        for name in TOOLS:
+            ttk.Radiobutton(bar, text=t(f"tool.{name}"), style="Toolbutton", variable=self.tool, value=name,
+                            command=lambda name=name: self.set_tool(name)).pack(side="left", padx=1)
+        ttk.Label(bar, text=t("label.player")).pack(side="left", padx=(16, 4))
+        owner = ttk.Combobox(bar, state="readonly", width=16, values=[self._player_name(p) for p in range(PLAYERS)])
+        owner.current(0)
+        owner.bind("<<ComboboxSelected>>", lambda event: self.player.set(owner.current()))
+        self.player.trace_add("write", lambda *_: owner.current(self.player.get()))
+        owner.pack(side="left")
+        ttk.Label(bar, text=t("label.zoom")).pack(side="left", padx=(16, 4))
+        zoom = ttk.Combobox(bar, state="readonly", width=4, values=["1×", "2×", "3×", "4×"])
+        zoom.current(self.zoom.get() - 1)
+        zoom.bind("<<ComboboxSelected>>", lambda event: self.set_zoom(zoom.current() + 1))
+        self.zoom.trace_add("write", lambda *_: zoom.current(self.zoom.get() - 1))
+        zoom.pack(side="left")
+
+    def _build_body(self) -> None:
+        self.status = ttk.Label(self, anchor="w", padding=(6, 3), relief="sunken")
+        self.status.pack(side="bottom", fill="x")
+        left = ttk.Frame(self, width=PALETTE_COLUMNS * PALETTE_CELL + 24)
+        left.pack(side="left", fill="y")
+        left.pack_propagate(False)
+        self.hint = ttk.Label(left, wraplength=PALETTE_COLUMNS * PALETTE_CELL + 8, padding=6, justify="left")
+        self.hint.pack(side="top", fill="x")
+        self._panels: dict[str, ttk.Frame] = {}
+
+        panel = self._panels["terrain"] = ttk.Frame(left)
+        self.tile_canvas = tk.Canvas(panel, width=PALETTE_COLUMNS * PALETTE_CELL, highlightthickness=0,
+                                     background="#202020")
+        bar = ttk.Scrollbar(panel, orient="vertical", command=self.tile_canvas.yview)
+        self.tile_canvas.configure(yscrollcommand=bar.set)
+        bar.pack(side="right", fill="y")
+        self.tile_canvas.pack(side="left", fill="y")
+        self.tile_canvas.bind("<Button-1>", self._palette_click)
+        self._bind_wheel(self.tile_canvas)
+
+        panel = self._panels["units"] = ttk.Frame(left)
+        self.unit_preview = ttk.Label(panel, anchor="center")
+        self.unit_preview.pack(side="bottom", fill="x", pady=6)
+        self.unit_types = sorted(UNIT_NAMES)
+        self.unit_list = tk.Listbox(panel, exportselection=False, activestyle="none")
+        self.unit_list.insert("end", *(UNIT_NAMES[kind] for kind in self.unit_types))
+        self.unit_list.selection_set(0)
+        self.unit_list.bind("<<ListboxSelect>>", self._unit_chosen)
+        bar = ttk.Scrollbar(panel, orient="vertical", command=self.unit_list.yview)
+        self.unit_list.configure(yscrollcommand=bar.set)
+        bar.pack(side="right", fill="y")
+        self.unit_list.pack(side="left", fill="both", expand=True)
+
+        panel = self._panels["flags"] = ttk.Frame(left)
+        self.flag_list = tk.Listbox(panel, exportselection=False, activestyle="none", height=len(FLAGS))
+        for row, value in enumerate(FLAGS):
+            self.flag_list.insert("end", "  " + t(f"flag.{value}"))
+            if value in FLAG_COLORS:
+                self.flag_list.itemconfigure(row, background="#%02x%02x%02x" % FLAG_COLORS[value], foreground="#000000")
+        self.flag_list.selection_set(FLAGS.index(self.flag))
+        self.flag_list.bind("<<ListboxSelect>>", self._flag_chosen)
+        self.flag_list.pack(fill="x", padx=6)
+
+        panel = self._panels["select"] = ttk.Frame(left, padding=8)
+        self.props_title = ttk.Label(panel, wraplength=PALETTE_COLUMNS * PALETTE_CELL, justify="left")
+        self.props_title.pack(anchor="w", pady=(0, 8))
+        ttk.Label(panel, text=t("props.owner")).pack(anchor="w")
+        self.props_owner = ttk.Combobox(panel, state="disabled", values=[self._player_name(p) for p in range(PLAYERS)])
+        self.props_owner.bind("<<ComboboxSelected>>", lambda event: self._edit_selected(player=self.props_owner.current()))
+        self.props_owner.pack(fill="x", pady=(0, 8))
+        ttk.Label(panel, text=t("props.gold")).pack(anchor="w")
+        self._gold = tk.StringVar(self)
+        self.props_gold = ttk.Spinbox(panel, from_=0, to=GOLD_MAX, increment=GOLD_STEP, textvariable=self._gold,
+                                      state="disabled", command=self._gold_edited)
+        self.props_gold.bind("<Return>", lambda event: self._gold_edited())
+        self.props_gold.bind("<FocusOut>", lambda event: self._gold_edited())
+        self.props_gold.pack(fill="x", pady=(0, 8))
+        self.props_delete = ttk.Button(panel, text=t("props.delete"), state="disabled", command=self._delete_selected)
+        self.props_delete.pack(anchor="w")
+        self._panels["roads"] = self._panels["walls"] = ttk.Frame(left)
+
+        right = ttk.Frame(self)
+        right.pack(side="left", fill="both", expand=True)
+        right.rowconfigure(0, weight=1)
+        right.columnconfigure(0, weight=1)
+        self.canvas = tk.Canvas(right, background="#101010", highlightthickness=0)
+        hbar = ttk.Scrollbar(right, orient="horizontal", command=self.canvas.xview)
+        vbar = ttk.Scrollbar(right, orient="vertical", command=self.canvas.yview)
+        self.canvas.configure(xscrollcommand=lambda a, b: (hbar.set(a, b), self._show_soon()),
+                              yscrollcommand=lambda a, b: (vbar.set(a, b), self._show_soon()))
+        self.canvas.grid(row=0, column=0, sticky="nsew")
+        vbar.grid(row=0, column=1, sticky="ns")
+        hbar.grid(row=1, column=0, sticky="ew")
+        self._image_item = self.canvas.create_image(0, 0, anchor="nw")
+        self._fill_item = self.canvas.create_rectangle(0, 0, 0, 0, outline="#ffffff", dash=(4, 3), state="hidden")
+        self._selection_item = self.canvas.create_rectangle(0, 0, 0, 0, outline="#ffff00", width=2, state="hidden")
+        for button in (1, 3):
+            self.canvas.bind(f"<ButtonPress-{button}>", lambda e, b=button: self._press(*self._cell(e), b, bool(e.state & 1)))
+            self.canvas.bind(f"<B{button}-Motion>", lambda e: self._drag(*self._cell(e)))
+            self.canvas.bind(f"<ButtonRelease-{button}>", lambda e: self._release(*self._cell(e)))
+        self.canvas.bind("<Motion>", self._moved)
+        self.canvas.bind("<Configure>", lambda event: self._show_soon())
+        self._bind_wheel(self.canvas)
+
+    def _bind_wheel(self, widget: tk.Canvas) -> None:
+        def scroll(event, direction=0):
+            step = direction or (-1 if event.delta > 0 else 1)
+            (widget.xview_scroll if event.state & 1 else widget.yview_scroll)(step * 2, "units")
+        widget.bind("<MouseWheel>", scroll)  # Windows, macOS, and X11 with Tk 9
+        widget.bind("<Button-4>", lambda event: scroll(event, -1))  # X11 with older Tk
+        widget.bind("<Button-5>", lambda event: scroll(event, 1))
+
+    # ---- small helpers ---------------------------------------------------------------------
+
+    def _player_name(self, player: int) -> str:
+        if player == 0:
+            return t("player.0")
+        return t("player.4") if player == NEUTRAL else t("player.computer", n=player)
+
+    def _slot_name(self, info: SlotInfo) -> str:
+        return t("slot.name", race=t(f"race.{info.race}"), n=info.number, tileset=t(f"tileset.{info.tileset}"))
+
+    def _slot_label(self, info: SlotInfo) -> str:
+        label = t("slot.label", name=self._slot_name(info), goal=info.objectives.replace("\n", " "))
+        return label + (t("slot.modified") if info.modified else "")
+
+    def _slot_info(self, slot: int) -> SlotInfo:
+        return next(info for info in self.slots if info.slot == slot)
+
+    def _guard(self, action):
+        """Menu actions report trouble in a dialog instead of a traceback."""
+        def run():
+            try:
+                action()
+            except OSError as e:
+                self._error(t("err.file", path=e.filename or "", reason=e.strerror or e))
+            except ERRORS as e:
+                self._error(e)
+        return run
+
+    def _error(self, message) -> None:
+        messagebox.showerror(t("app.title"), str(message), parent=self)
+
+    def _info(self, message: str) -> None:
+        messagebox.showinfo(t("app.title"), message, parent=self)
+
+    def _ask(self, message: str) -> bool:
+        return messagebox.askokcancel(t("app.title"), message, icon="warning", parent=self)
+
+    def _need_game(self) -> Path:
+        if self.data_war is None:
+            raise InstallError("err.need_game")
+        return self.data_war
+
+    def _need_scenario(self) -> Editor:
+        if self.editor is None:
+            raise InstallError("err.need_scenario")
+        return self.editor
+
+    def _may_discard(self) -> bool:
+        return not (self.editor and self.editor.dirty) or self._ask(t("ask.discard"))
+
+    def _tileset(self, tileset: int) -> tuple[Assets, dict[int, int]]:
+        """Graphics and usual passability of a tileset, read once from the original game."""
+        if tileset not in self._tilesets:
+            slot = next(info.slot for info in self.slots if info.tileset == tileset)
+            self._tilesets[tileset] = (Assets.load(self.original, self.original.get(slot)),
+                                       tile_flags(self.original, tileset))
+        return self._tilesets[tileset]
+
+    # ---- game and scenario files -----------------------------------------------------------
+
+    def open_game(self, game_dir: Path) -> None:
+        data_war = find_data_war(Path(game_dir))
+        slots = slot_infos(data_war)
+        backup = backup_path(data_war)
+        original = Archive.from_bytes((backup if backup.exists() else data_war).read_bytes())
+        self.data_war, self.slots, self.original = data_war, slots, original
+        self._tilesets.clear()
+        self.cfg["game_dir"] = str(game_dir)
+        with contextlib.suppress(OSError):  # an unwritable settings folder must not stop the editor
+            config.save(self.cfg, self._config_path)
+        self._changed()
+
+    def new_scenario(self, slot: int, from_original: bool) -> None:
+        self._need_game()
+        level = read_level(self.original, slot)
+        if not from_original:
+            ground = Counter(level.tiles).most_common(1)[0][0]
+            flag = self._tileset(level.tileset)[1].get(ground, 0)
+            level = replace(level, tiles=[ground] * (MAP * MAP), flags=[flag] * (MAP * MAP),
+                            units=[], roads=[], walls=[], camera=(0, 0))
+        self._set_scenario(level, None)
+
+    def load_scenario(self, path: Path) -> None:
+        self._need_game()
+        self._set_scenario(Scenario.from_json(Path(path).read_text(encoding="utf-8")), Path(path))
+
+    def save_scenario(self, path: Path) -> None:
+        editor = self._need_scenario()
+        editor.scenario.validate()
+        _save_text(Path(path), editor.scenario.to_json())
+        editor.mark_saved()
+        self.path = Path(path)
+        self._changed()
+
+    def _set_scenario(self, s: Scenario, path: Path | None) -> None:
+        self.assets, usual = self._tileset(s.tileset)
+        self.editor = Editor(s, usual)
+        self.path, self.selected = path, None
+        self.tile = s.tiles[0]
+        self._build_tile_palette()
+        self._unit_chosen()
+        self.update_idletasks()
+        self._set_scrollregion()
+        self.canvas.xview_moveto(max(0, s.camera[0] - 4) / MAP)
+        self.canvas.yview_moveto(max(0, s.camera[1] - 4) / MAP)
+        self._changed()
+
+    # ---- tools -----------------------------------------------------------------------------
+
+    def set_tool(self, name: str) -> None:
+        self.tool.set(name)
+        for panel in set(self._panels.values()):
+            panel.pack_forget()
+        self._panels[name].pack(side="top", fill="both", expand=True)
+        self.hint.configure(text="" if name == "select" else t("hint.cells" if name in ("roads", "walls") else f"hint.{name}"))
+        if name != "select":
+            self.selected = None
+        self._changed()
+
+    def set_zoom(self, factor: int) -> None:
+        self.zoom.set(factor)
+        self._set_scrollregion()
+        self._refresh()
+
+    def _set_scrollregion(self) -> None:
+        # Only here and when a scenario is opened: setting it fires the scroll callbacks, which redraw.
+        side = MAP * TILE * self.zoom.get()
+        self.canvas.configure(scrollregion=(0, 0, side, side))
+
+    def undo(self) -> None:
+        if self.editor and self.editor.undo():
+            self.selected = None
+            self._changed()
+
+    def redo(self) -> None:
+        if self.editor and self.editor.redo():
+            self.selected = None
+            self._changed()
+
+    def click_map(self, x: int, y: int, button: int = 1) -> None:
+        """One click on a map cell, exactly as the mouse would do it."""
+        self._press(x, y, button, False)
+        self._release(x, y)
+
+    def _cell(self, event) -> tuple[int, int]:
+        size = TILE * self.zoom.get()
+        return int(self.canvas.canvasx(event.x) // size), int(self.canvas.canvasy(event.y) // size)
+
+    def _unit_at(self, x: int, y: int) -> int | None:
+        units = self.editor.scenario.units
+        for i in range(len(units) - 1, -1, -1):  # the one drawn last is on top
+            w, h = self.assets.footprints.get(units[i].type, (1, 1))
+            if units[i].x <= x < units[i].x + w and units[i].y <= y < units[i].y + h:
+                return i
+        return None
+
+    def _press(self, x: int, y: int, button: int, shift: bool) -> None:
+        editor = self.editor
+        if editor is None:
+            return
+        editor.begin()
+        self._button = button
+        inside = 0 <= x < MAP and 0 <= y < MAP
+        tool = self.tool.get()
+        if tool == "terrain" and button == 3:
+            if inside:
+                self.tile = editor.scenario.tiles[y * MAP + x]
+                self._mark_tile()
+        elif tool == "terrain" and shift:
+            self._fill_from = (x, y)
+        elif tool == "units" and button == 3:
+            hit = self._unit_at(x, y)
+            if hit is not None:
+                editor.remove_unit(hit)
+        elif tool == "units" and inside:
+            mine = self.unit_type == GOLD_MINE
+            editor.add_unit(x, y, self.unit_type, NEUTRAL if mine else self.player.get(),
+                            MINE_GOLD_DEFAULT if mine else None)
+        elif tool == "flags" and button == 3:
+            if inside and editor.scenario.flags[y * MAP + x] in FLAGS:
+                self.flag = editor.scenario.flags[y * MAP + x]
+                self.flag_list.selection_clear(0, "end")
+                self.flag_list.selection_set(FLAGS.index(self.flag))
+        elif tool == "select":
+            self.selected = self._unit_at(x, y)
+        else:
+            self._apply(x, y)
+        self._changed()
+
+    def _apply(self, x: int, y: int) -> None:
+        """The part of a tool that repeats while the mouse is dragged."""
+        editor, tool, on = self.editor, self.tool.get(), self._button == 1
+        if tool == "terrain" and on and self._fill_from is None:
+            editor.paint(x, y, self.tile)
+        elif tool == "roads":
+            editor.set_road(x, y, on, self.player.get())
+        elif tool == "walls":
+            editor.set_wall(x, y, on, self.player.get())
+        elif tool == "flags" and on:
+            editor.set_flag(x, y, self.flag)
+        elif tool == "select" and on and self.selected is not None:
+            editor.move_unit(self.selected, x, y)
+
+    def _drag(self, x: int, y: int) -> None:
+        if self.editor is None:
+            return
+        self._hover = (x, y)
+        if self._fill_from is not None:
+            size = TILE * self.zoom.get()
+            (x0, x1), (y0, y1) = sorted((self._fill_from[0], x)), sorted((self._fill_from[1], y))
+            self.canvas.coords(self._fill_item, x0 * size, y0 * size, (x1 + 1) * size, (y1 + 1) * size)
+            self.canvas.itemconfigure(self._fill_item, state="normal")
+        self._apply(x, y)
+        self._changed()
+
+    def _release(self, x: int, y: int) -> None:
+        if self.editor is None:
+            return
+        if self._fill_from is not None:
+            self.editor.fill(*self._fill_from, x, y, self.tile)
+            self._fill_from = None
+            self.canvas.itemconfigure(self._fill_item, state="hidden")
+        self.editor.end()
+        self._changed()
+
+    def _moved(self, event) -> None:
+        self._hover = self._cell(event)
+        self._update_status()
+
+    # ---- palettes and properties -----------------------------------------------------------
+
+    def _build_tile_palette(self) -> None:
+        tiles = self.assets.tiles
+        rows = -(-len(tiles) // PALETTE_COLUMNS)
+        sheet = Image.new("RGB", (PALETTE_COLUMNS * TILE, rows * TILE))
+        for i, tile in enumerate(tiles):
+            sheet.paste(tile, (i % PALETTE_COLUMNS * TILE, i // PALETTE_COLUMNS * TILE))
+        sheet = sheet.resize((sheet.width * PALETTE_CELL // TILE, sheet.height * PALETTE_CELL // TILE),
+                             Image.Resampling.NEAREST)
+        self._tile_photo = ImageTk.PhotoImage(sheet, master=self)
+        self.tile_canvas.delete("all")
+        self.tile_canvas.create_image(0, 0, anchor="nw", image=self._tile_photo)
+        self.tile_canvas.configure(scrollregion=(0, 0, sheet.width, sheet.height))
+        self._tile_mark = self.tile_canvas.create_rectangle(0, 0, 0, 0, outline="#ffff00", width=2)
+        self._mark_tile()
+
+    def _mark_tile(self) -> None:
+        if self.assets:
+            x, y = self.tile % PALETTE_COLUMNS * PALETTE_CELL, self.tile // PALETTE_COLUMNS * PALETTE_CELL
+            self.tile_canvas.coords(self._tile_mark, x + 1, y + 1, x + PALETTE_CELL - 1, y + PALETTE_CELL - 1)
+
+    def _palette_click(self, event) -> None:
+        if self.assets is None:
+            return
+        column = int(self.tile_canvas.canvasx(event.x)) // PALETTE_CELL
+        tile = int(self.tile_canvas.canvasy(event.y)) // PALETTE_CELL * PALETTE_COLUMNS + column
+        if column < PALETTE_COLUMNS and tile < len(self.assets.tiles):
+            self.tile = tile
+            self._mark_tile()
+
+    def _unit_chosen(self, event=None) -> None:
+        if event is not None and self.unit_list.curselection():
+            self.unit_type = self.unit_types[self.unit_list.curselection()[0]]
+        sprite = self.assets.sprites.get(self.unit_type) if self.assets else None
+        if sprite:
+            big = sprite.resize((sprite.width * 2, sprite.height * 2), Image.Resampling.NEAREST)
+            self._unit_photo = ImageTk.PhotoImage(big, master=self)
+            self.unit_preview.configure(image=self._unit_photo)
+
+    def _flag_chosen(self, event=None) -> None:
+        if self.flag_list.curselection():
+            self.flag = FLAGS[self.flag_list.curselection()[0]]
+
+    def _selected_unit(self):
+        units = self.editor.scenario.units if self.editor else []
+        if self.selected is None or self.selected >= len(units):
+            self.selected = None
+            return None
+        return units[self.selected]
+
+    def _show_properties(self) -> None:
+        unit = self._selected_unit()
+        if unit is None:
+            self.props_title.configure(text=t("props.none"))
+            for widget in (self.props_owner, self.props_gold, self.props_delete):
+                widget.configure(state="disabled")
+            return
+        self.props_title.configure(text=f"{UNIT_NAMES.get(unit.type, f'#{unit.type}')}  ({unit.x}, {unit.y})")
+        self.props_owner.configure(state="readonly")
+        self.props_owner.current(unit.player)
+        self.props_delete.configure(state="normal")
+        self.props_gold.configure(state="normal" if unit.type == GOLD_MINE else "disabled")
+        if unit.type == GOLD_MINE and self.focus_get() is not self.props_gold:
+            self._gold.set(str(unit.gold))
+
+    def _edit_selected(self, **fields) -> None:
+        if self._selected_unit() is not None:
+            self.editor.set_unit(self.selected, **fields)
+            self._changed()
+
+    def _gold_edited(self) -> None:
+        unit = self._selected_unit()
+        if unit is None or unit.type != GOLD_MINE or self._gold.get() == str(unit.gold):
+            return
+        text = self._gold.get()
+        if not text.isdigit() or int(text) > GOLD_MAX or int(text) % GOLD_STEP:
+            self._gold.set(str(unit.gold))
+            self._error(t("err.mine_gold", step=GOLD_STEP, limit=GOLD_MAX))
+            return
+        self._edit_selected(gold=int(text))
+
+    def _delete_selected(self) -> None:
+        focus = self.focus_get()
+        if focus is not None and focus.winfo_class() in TEXT_WIDGETS:
+            return  # Delete belongs to the text being typed
+        if self._selected_unit() is not None:
+            self.editor.remove_unit(self.selected)
+            self.selected = None
+            self._changed()
+
+    # ---- drawing ---------------------------------------------------------------------------
+
+    def _changed(self) -> None:
+        """Something the window shows may have changed: update the cheap parts now, redraw when idle."""
+        name = self.path.name if self.path else t("title.untitled")
+        mark = "*" if self.editor and self.editor.dirty else ""
+        self.title(f"{t('app.title')} — {name}{mark}" if self.editor else t("app.title"))
+        self._update_status()
+        self._show_properties()
+        if self._redraw is None:
+            self._redraw = self.after_idle(self._refresh)
+
+    def _update_status(self) -> None:
+        if self.editor is None:
+            text = t("status.game", path=self.data_war) if self.data_war else t("status.none")
+        else:
+            s, (x, y) = self.editor.scenario, self._hover
+            info = self._slot_info(s.slot)
+            tile = s.tiles[y * MAP + x] if 0 <= x < MAP and 0 <= y < MAP else "-"
+            text = t("status.map", slot=self._slot_name(info), goal=info.objectives.replace("\n", " "),
+                     x=x, y=y, tile=tile)
+        self.status.configure(text=text)
+
+    def _refresh(self) -> None:
+        if self._redraw is not None:
+            self.after_cancel(self._redraw)
+            self._redraw = None
+        if self.editor is None:
+            self._base = None
+        else:
+            self._base = render_map(self.editor.scenario, self.assets)
+            if self.tool.get() == "flags":
+                self._base = Image.alpha_composite(self._base.convert("RGBA"),
+                                                   render_flags(self.editor.scenario)).convert("RGB")
+        self._show()
+
+    def _show_soon(self) -> None:
+        if self._reshow is None:
+            self._reshow = self.after_idle(self._show)
+
+    def _show(self) -> None:
+        """Puts the visible part of the map on screen; only that part is scaled."""
+        if self._reshow is not None:
+            self.after_cancel(self._reshow)
+            self._reshow = None
+        zoom = self.zoom.get()
+        if self._base is None:
+            self.canvas.itemconfigure(self._image_item, image="")
+            self.canvas.itemconfigure(self._selection_item, state="hidden")
+            return
+        side = MAP * TILE
+        x0 = max(0, int(self.canvas.canvasx(0)) // zoom)
+        y0 = max(0, int(self.canvas.canvasy(0)) // zoom)
+        x1 = min(side, int(self.canvas.canvasx(self.canvas.winfo_width())) // zoom + 1)
+        y1 = min(side, int(self.canvas.canvasy(self.canvas.winfo_height())) // zoom + 1)
+        if x1 > x0 and y1 > y0:
+            view = self._base.crop((x0, y0, x1, y1)).resize(((x1 - x0) * zoom, (y1 - y0) * zoom),
+                                                            Image.Resampling.NEAREST)
+            self._photo = ImageTk.PhotoImage(view, master=self)
+            self.canvas.itemconfigure(self._image_item, image=self._photo)
+            self.canvas.coords(self._image_item, x0 * zoom, y0 * zoom)
+        unit = self._selected_unit()
+        if unit is None:
+            self.canvas.itemconfigure(self._selection_item, state="hidden")
+        else:
+            w, h = self.assets.footprints.get(unit.type, (1, 1))
+            size = TILE * zoom
+            self.canvas.coords(self._selection_item, unit.x * size, unit.y * size, (unit.x + w) * size, (unit.y + h) * size)
+            self.canvas.itemconfigure(self._selection_item, state="normal")
+
+    # ---- menu commands ---------------------------------------------------------------------
+
+    def _cmd_quit(self) -> None:
+        if self._may_discard():
+            self.destroy()
+
+    def _cmd_language(self) -> None:
+        self.cfg["language"] = self._language.get()
+        config.save(self.cfg, self._config_path)
+        self._info(t("language.restart"))
+
+    def _cmd_choose_game(self) -> None:
+        folder = filedialog.askdirectory(parent=self, title=t("menu.game.choose"), mustexist=True)
+        if folder:
+            self.open_game(Path(folder))
+
+    def _cmd_new(self) -> None:
+        self._need_game()
+        if not self._may_discard():
+            return
+        info, from_original = self._choose_slot(t("dialog.new.title"), t("dialog.new.hint"), self.slots,
+                                                t("dialog.new.from_original"))
+        if info:
+            self.new_scenario(info.slot, from_original)
+
+    def _file_types(self):
+        return [(t("file.type"), "*" + EXTENSION)]
+
+    def _cmd_open(self) -> None:
+        self._need_game()
+        if not self._may_discard():
+            return
+        path = filedialog.askopenfilename(parent=self, filetypes=self._file_types())
+        if path:
+            self.load_scenario(Path(path))
+
+    def _cmd_save(self) -> None:
+        self._need_scenario()
+        if self.path:
+            self.save_scenario(self.path)
+        else:
+            self._cmd_save_as()
+
+    def _cmd_save_as(self) -> None:
+        self._need_scenario()
+        path = filedialog.asksaveasfilename(parent=self, defaultextension=EXTENSION, filetypes=self._file_types())
+        if path:
+            self.save_scenario(Path(path))
+
+    def _cmd_change_slot(self) -> None:
+        editor = self._need_scenario()
+        s = editor.scenario
+        fitting = [info for info in self.slots if info.tileset == s.tileset and info.race == slot_race(s.slot)]
+        info, _ = self._choose_slot(t("dialog.slot.title"), t("dialog.slot.hint"), fitting)
+        if info and info.slot != s.slot:
+            editor.update(slot=info.slot)
+            self._changed()
+            self._info(t("slot.changed", slot=self._slot_label(info)))
+
+    def _cmd_install(self) -> None:
+        editor, data_war = self._need_scenario(), self._need_game()
+        s = editor.scenario
+        s.validate()
+        label = self._slot_name(self._slot_info(s.slot))
+        parts = [t("install.confirm", slot=label)]
+        if not backup_path(data_war).exists():
+            parts.append(t("install.first_backup", path=backup_path(data_war)))
+        warnings = check(s, self.assets.footprints)
+        if warnings:
+            lines = ["• " + t(key, **details) for key, details in warnings[:12]]
+            if len(warnings) > 12:
+                lines.append(t("install.more", n=len(warnings) - 12))
+            parts.append(t("install.warnings") + "\n" + "\n".join(lines))
+        if not self._ask("\n\n".join(parts)):
+            return
+        install(data_war, s)
+        self.slots = slot_infos(data_war)
+        self._info(t("install.done", slot=label))
+
+    def _cmd_restore_slot(self) -> None:
+        data_war = self._need_game()
+        modified = [info for info in self.slots if info.modified]
+        if not modified:
+            self._info(t("dialog.restore.none"))
+            return
+        info, _ = self._choose_slot(t("dialog.restore.title"), t("dialog.restore.hint"), modified)
+        if info:
+            restore_slot(data_war, info.slot)
+            self.slots = slot_infos(data_war)
+            self._info(t("restore.slot.done", slot=self._slot_name(info)))
+
+    def _cmd_restore_all(self) -> None:
+        data_war = self._need_game()
+        if self._ask(t("restore.all.confirm")):
+            restore_all(data_war)
+            self.slots = slot_infos(data_war)
+            self._info(t("restore.all.done"))
+
+    # ---- dialogs ---------------------------------------------------------------------------
+
+    def _modal(self, title: str) -> tk.Toplevel:
+        window = tk.Toplevel(self)
+        window.title(title)
+        window.transient(self)
+        window.bind("<Escape>", lambda event: window.destroy())
+        return window
+
+    def _buttons(self, window: tk.Toplevel, accept) -> None:
+        row = ttk.Frame(window, padding=8)
+        row.pack(side="bottom", fill="x")
+        ttk.Button(row, text=t("button.cancel"), command=window.destroy).pack(side="right", padx=4)
+        ttk.Button(row, text=t("button.ok"), command=accept).pack(side="right")
+
+    def _choose_slot(self, title: str, hint: str, slots: list[SlotInfo], option: str | None = None):
+        """Modal list of slots: (the chosen one or None, state of the optional checkbox)."""
+        window = self._modal(title)
+        chosen: list[SlotInfo] = []
+        ticked = tk.BooleanVar(window, True)
+
+        def accept(event=None):
+            if box.curselection():
+                chosen.append(slots[box.curselection()[0]])
+                window.destroy()
+
+        self._buttons(window, accept)
+        ttk.Label(window, text=hint, wraplength=620, padding=8, justify="left").pack(anchor="w")
+        if option:
+            ttk.Checkbutton(window, text=option, variable=ticked).pack(side="bottom", anchor="w", padx=8, pady=4)
+        box = tk.Listbox(window, width=86, height=min(24, max(4, len(slots))), exportselection=False, activestyle="none")
+        box.insert("end", *(self._slot_label(info) for info in slots))
+        if slots:
+            box.selection_set(0)
+        box.bind("<Double-Button-1>", accept)
+        window.bind("<Return>", accept)
+        box.pack(padx=8, fill="both", expand=True)
+        window.grab_set()
+        self.wait_window(window)
+        return (chosen[0] if chosen else None), ticked.get()
+
+    def _number(self, text: str, what: str, lo: int, hi: int) -> int:
+        if not text.strip().isdigit() or not lo <= int(text) <= hi:
+            raise ScenarioError(t("err.number", what=what, lo=lo, hi=hi))
+        return int(text)
+
+    def _cmd_settings(self) -> None:
+        editor = self._need_scenario()
+        s = editor.scenario
+        window = self._modal(t("dialog.settings.title"))
+
+        def accept():
+            try:
+                gold = [self._number(v.get(), t("settings.gold"), 0, 2**32 - 1) for v in gold_vars]
+                lumber = [self._number(v.get(), t("settings.lumber"), 0, 2**32 - 1) for v in lumber_vars]
+                camera = (self._number(camera_x.get(), t("settings.camera"), 0, MAP - 1),
+                          self._number(camera_y.get(), t("settings.camera"), 0, MAP - 1))
+                goal = objectives.get("1.0", "end-1c").rstrip("\n")
+                story = " ".join(briefing.get("1.0", "end-1c").split("\n")).strip()
+                encode_text(goal, OBJECTIVES_MAX, "text.objectives")
+                encode_text(story, BRIEFING_MAX, "text.briefing", newlines=False)
+            except ScenarioError as e:
+                messagebox.showerror(t("app.title"), str(e), parent=window)
+                return
+            known = (1 << len(FEATURES)) - 1  # bits beyond the known features stay as they were
+            allowed = s.allowed & ~known | sum(var.get() << bit for bit, var in enumerate(feature_vars))
+            editor.update(gold=gold, lumber=lumber, camera=camera, allowed=allowed, objectives=goal, briefing=story)
+            window.destroy()
+            self._changed()
+
+        self._buttons(window, accept)
+        body = ttk.Frame(window, padding=10)
+        body.pack(fill="both", expand=True)
+        table = ttk.Frame(body)
+        table.pack(anchor="w")
+        ttk.Label(table, text=t("settings.gold")).grid(row=0, column=1)
+        ttk.Label(table, text=t("settings.lumber")).grid(row=0, column=2)
+        gold_vars, lumber_vars = [], []
+        for player in range(PLAYERS):
+            ttk.Label(table, text=self._player_name(player)).grid(row=player + 1, column=0, sticky="w", padx=(0, 10))
+            for column, amounts, variables in ((1, s.gold, gold_vars), (2, s.lumber, lumber_vars)):
+                variables.append(tk.StringVar(window, str(amounts[player])))
+                ttk.Entry(table, textvariable=variables[-1], width=10).grid(row=player + 1, column=column, padx=2, pady=1)
+        ttk.Label(table, text=t("settings.camera")).grid(row=1, column=3, padx=(24, 4), sticky="w")
+        camera_x, camera_y = tk.StringVar(window, str(s.camera[0])), tk.StringVar(window, str(s.camera[1]))
+        for column, variable in ((4, camera_x), (5, camera_y)):
+            ttk.Spinbox(table, from_=0, to=MAP - 1, textvariable=variable, width=4).grid(row=1, column=column, padx=2)
+
+        box = ttk.LabelFrame(body, text=t("settings.allowed"), padding=6)
+        box.pack(fill="x", pady=8)
+        feature_vars = []
+        for bit, names in enumerate(FEATURES):
+            feature_vars.append(tk.BooleanVar(window, bool(s.allowed >> bit & 1)))
+            ttk.Checkbutton(box, text=names[slot_race(s.slot)], variable=feature_vars[-1]).grid(
+                row=bit % 6, column=bit // 6, sticky="w", padx=6)
+
+        ttk.Label(body, text=t("settings.objectives", limit=OBJECTIVES_MAX)).pack(anchor="w")
+        objectives = tk.Text(body, width=30, height=5)
+        objectives.insert("1.0", s.objectives)
+        objectives.pack(anchor="w", pady=(0, 8))
+        ttk.Label(body, text=t("settings.briefing", limit=BRIEFING_MAX)).pack(anchor="w")
+        briefing = tk.Text(body, width=78, height=9, wrap="word")
+        briefing.insert("1.0", s.briefing)
+        briefing.pack(fill="both", expand=True)
+        window.grab_set()
+        self.wait_window(window)
+
+
+def main() -> None:
+    App().mainloop()
