@@ -1,0 +1,111 @@
+"""Editing operations on a scenario, with undo and redo. No tkinter here."""
+import copy
+from dataclasses import replace
+
+from .scenario import MAP, Scenario, Unit, compress, expand
+
+UNDO_LIMIT = 100
+
+
+def _clip(value: int) -> int:
+    return max(0, min(MAP - 1, value))
+
+
+def _inside(x: int, y: int) -> bool:
+    return 0 <= x < MAP and 0 <= y < MAP
+
+
+class Editor:
+    def __init__(self, scenario: Scenario):
+        self.scenario = scenario
+        self.dirty = False
+        self._undo: list[Scenario] = []
+        self._redo: list[Scenario] = []
+        self._grouping = False  # between begin() and end(): changes share one undo step
+        self._grouped = False   # that step has already been recorded
+
+    def begin(self) -> None:
+        """Start of one user gesture (e.g. a mouse drag): its changes undo together."""
+        self._grouping, self._grouped = True, False
+
+    def end(self) -> None:
+        self._grouping = False
+
+    def _step(self) -> None:
+        if self._grouping and self._grouped:
+            return
+        self._undo.append(copy.deepcopy(self.scenario))
+        del self._undo[:-UNDO_LIMIT]
+        self._redo.clear()
+        self.dirty = True
+        self._grouped = True
+
+    def _swap(self, source: list[Scenario], target: list[Scenario]) -> bool:
+        if not source:
+            return False
+        target.append(self.scenario)
+        self.scenario = source.pop()
+        self._grouping = False
+        self.dirty = True
+        return True
+
+    def undo(self) -> bool:
+        return self._swap(self._undo, self._redo)
+
+    def redo(self) -> bool:
+        return self._swap(self._redo, self._undo)
+
+    def mark_saved(self) -> None:
+        self.dirty = False
+
+    def paint(self, x: int, y: int, tile: int) -> None:
+        if not _inside(x, y) or self.scenario.tiles[y * MAP + x] == tile:
+            return
+        self._step()
+        self.scenario.tiles[y * MAP + x] = tile
+
+    def fill(self, x1: int, y1: int, x2: int, y2: int, tile: int) -> None:
+        self._step()
+        for y in range(_clip(min(y1, y2)), _clip(max(y1, y2)) + 1):
+            for x in range(_clip(min(x1, x2)), _clip(max(x1, x2)) + 1):
+                self.scenario.tiles[y * MAP + x] = tile
+
+    def add_unit(self, x: int, y: int, type: int, player: int, gold: int | None = None) -> int:
+        self._step()
+        self.scenario.units.append(Unit(_clip(x), _clip(y), type, player, gold))
+        return len(self.scenario.units) - 1
+
+    def move_unit(self, i: int, x: int, y: int) -> None:
+        self.set_unit(i, x=_clip(x), y=_clip(y))
+
+    def set_unit(self, i: int, **fields) -> None:
+        changed = replace(self.scenario.units[i], **fields)  # TypeError on an unknown field, before any change
+        self._step()
+        self.scenario.units[i] = changed
+
+    def remove_unit(self, i: int) -> None:
+        self._step()
+        del self.scenario.units[i]
+
+    def set_road(self, x: int, y: int, on: bool, kind: int = 0) -> None:
+        self._set_cell("roads", x, y, on, kind)
+
+    def set_wall(self, x: int, y: int, on: bool, kind: int = 0) -> None:
+        self._set_cell("walls", x, y, on, kind)
+
+    def _set_cell(self, name: str, x: int, y: int, on: bool, kind: int) -> None:
+        cells = expand(getattr(self.scenario, name))
+        if not _inside(x, y) or cells.get((x, y)) == (kind if on else None):
+            return
+        self._step()
+        if on:
+            cells[x, y] = kind
+        else:
+            del cells[x, y]
+        setattr(self.scenario, name, compress(cells))
+
+    def update(self, **fields) -> None:
+        """Changes scenario-level settings (gold, lumber, allowed, camera, texts, slot)."""
+        changed = replace(self.scenario, **fields)
+        self._step()
+        self.scenario = changed

@@ -1,0 +1,110 @@
+import pytest
+
+from war1edit.editor import Editor
+from war1edit.scenario import Scenario, Segment
+
+
+def ed():
+    return Editor(Scenario.blank(117, 0, 1))
+
+
+def test_paint_undo_redo():
+    e = ed()
+    e.paint(2, 3, 9)
+    assert e.scenario.tiles[3 * 64 + 2] == 9 and e.dirty
+    assert e.undo() and e.scenario.tiles[3 * 64 + 2] == 1
+    assert e.redo() and e.scenario.tiles[3 * 64 + 2] == 9
+    assert not e.redo()
+
+
+def test_drag_is_one_step():
+    e = ed()
+    e.begin()
+    for x in range(3):
+        e.paint(x, 0, 5)
+    e.undo()
+    assert e.scenario.tiles[:3] == [1, 1, 1] and not e.undo()
+
+
+def test_end_closes_the_step():
+    e = ed()
+    e.begin()
+    e.paint(0, 0, 5)
+    e.end()
+    e.paint(1, 0, 5)
+    e.undo()
+    assert e.scenario.tiles[:2] == [5, 1]
+
+
+def test_gesture_that_changes_nothing_leaves_no_step():
+    e = ed()
+    e.begin()
+    e.paint(0, 0, 1)      # same tile as already there
+    e.paint(99, 99, 7)    # outside the map
+    e.end()
+    assert not e.dirty and not e.undo()
+
+
+def test_new_action_clears_redo():
+    e = ed()
+    e.paint(0, 0, 2)
+    e.undo()
+    e.paint(1, 0, 3)
+    assert not e.redo()
+
+
+def test_fill_inclusive_and_clipped():
+    e = ed()
+    e.fill(70, 70, 62, 62, 4)
+    assert e.scenario.tiles.count(4) == 4 and e.scenario.tiles[63 * 64 + 63] == 4
+
+
+def test_units():
+    e = ed()
+    i = e.add_unit(5, 5, 2, 0)
+    e.move_unit(i, 99, -3)
+    assert (e.scenario.units[i].x, e.scenario.units[i].y) == (63, 0)
+    e.set_unit(i, player=1)
+    e.remove_unit(i)
+    assert e.scenario.units == []
+    e.undo()
+    assert e.scenario.units[0].player == 1
+
+
+def test_unknown_field_changes_nothing():
+    e = ed()
+    i = e.add_unit(1, 1, 2, 0)
+    e.mark_saved()
+    with pytest.raises(TypeError):
+        e.set_unit(i, colour="red")
+    with pytest.raises(TypeError):
+        e.update(no_such_field=1)
+    assert not e.dirty
+
+
+def test_roads_normalized():
+    e = ed()
+    for x in (3, 4, 5):
+        e.set_road(x, 7, True)
+    assert e.scenario.roads == [Segment(3, 7, 5, 7, 0)]
+    e.set_road(4, 7, False)
+    assert e.scenario.roads == [Segment(3, 7, 3, 7, 0), Segment(5, 7, 5, 7, 0)]
+    e.set_wall(0, 0, True, kind=2)
+    assert e.scenario.walls == [Segment(0, 0, 0, 0, 2)]
+
+
+def test_update_and_saved_flag():
+    e = ed()
+    e.update(objectives="Win", allowed=3)
+    assert e.scenario.objectives == "Win" and e.scenario.allowed == 3 and e.dirty
+    e.mark_saved()
+    assert not e.dirty
+    e.undo()
+    assert e.dirty and e.scenario.objectives == ""
+
+
+def test_undo_limit():
+    e = ed()
+    for n in range(2, 152):
+        e.paint(0, 0, n)
+    assert sum(1 for _ in iter(e.undo, False)) == 100
