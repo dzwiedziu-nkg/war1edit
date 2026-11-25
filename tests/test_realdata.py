@@ -232,3 +232,28 @@ def test_tables_of_ruins_and_decorations_fit_the_tilesets(game_archive):
             dark = lambda tile: ImageStat.Stat(tiles[tile].convert("L")).mean[0]
             assert all(dark(RUIN_TILES[tileset] + part) < dark(terrain.land) for part in range(9))
             assert dark(RUIN_TILES[tileset] + 4) == min(dark(RUIN_TILES[tileset] + part) for part in range(9))  # the middle
+
+
+def test_every_original_level_exports_to_warcraft_2(game_archive):
+    import struct
+    from collections import Counter
+    from war1edit import pud
+    from war1edit.export import export_pud
+    from war1edit.gfx import Assets
+    from war1edit.level import read_level, tileset_of
+    terrains, assets = _terrains(game_archive), {}
+    for slot in range(117, 141):
+        tileset = tileset_of(game_archive.get(slot))
+        if tileset not in assets:
+            assets[tileset] = Assets.load(game_archive, game_archive.get(slot))
+        s = read_level(game_archive, slot)
+        for scale in (1, 2):
+            data, notes = export_pud(s, terrains[tileset], assets[tileset].tiles, assets[tileset].footprints, scale)
+            sections = pud.parse_pud(data)
+            tiles = struct.unpack(f"<{(64 * scale) ** 2}H", sections["MTXM"])
+            assert all(pud.tile_corners(tile) or pud.tile_movement_action(tile)[1] == 0xFFFB for tile in tiles), slot
+            units = [struct.unpack_from("<HHBBH", sections["UNIT"], i) for i in range(0, len(sections["UNIT"]), 8)]
+            assert len(units) >= len(s.units) - notes["dropped"] + 1 and (scale == 1 or notes["moved"] <= 2), (slot, scale, notes)  # twice the size: room for all
+            if tileset < 2:  # the land of every outdoor level is mostly grass, with water and woods where they were
+                kinds = Counter(kind for tile in tiles for kind in (pud.tile_corners(tile) or ()))
+                assert kinds[pud.LIGHT_GRASS] > kinds[pud.LIGHT_COAST] > 0 and kinds[pud.FOREST] > 0, (slot, kinds)

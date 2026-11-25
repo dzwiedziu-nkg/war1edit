@@ -13,6 +13,26 @@ STRINGS: dict[str, tuple[str, str]] = {
     "menu.file.save": ("Zapisz", "Save"),
     "menu.file.save_as": ("Zapisz jako…", "Save as…"),
     "menu.file.quit": ("Zakończ", "Quit"),
+    "menu.file.export64": ("Eksportuj do WarCraft II (64×64)…", "Export to WarCraft II (64×64)…"),
+    "menu.file.export128": ("Eksportuj do WarCraft II (128×128, dwa razy większa)…",
+                            "Export to WarCraft II (128×128, twice the size)…"),
+    "file.type.pud": ("Mapa WarCraft II", "WarCraft II map"),
+    "export.done": ("Zapisano mapę WarCraft II:\n{path}\n\n"
+                    "To przekład, nie kopia — tych rzeczy WarCraft II nie ma albo ma inaczej:\n"
+                    "• drogi: pominięto {roads} pól\n"
+                    "• mosty: {bridges} pól zamieniono na bród z gołej ziemi\n"
+                    "• jednostki bez odpowiednika albo bez miejsca: pominięto {dropped}\n"
+                    "• jednostki przesunięte (budynki bywają tam większe): {moved}\n\n"
+                    "Brzegi wody dostały pas wybrzeża, ścieżki są pasem gołej ziemi. Celów misji, zachowania "
+                    "przeciwnika i tekstów ten format nie przenosi — ustaw je w edytorze map WarCraft II.",
+                    "WarCraft II map saved:\n{path}\n\n"
+                    "It is a translation, not a copy -- these things WarCraft II lacks or does differently:\n"
+                    "• roads: {roads} cells left out\n"
+                    "• bridges: {bridges} cells turned into a ford of bare earth\n"
+                    "• units with no counterpart or no room: {dropped} left out\n"
+                    "• units moved aside (buildings are often bigger there): {moved}\n\n"
+                    "Shores got a band of coast, paths are strips of bare earth. Mission goals, enemy behaviour "
+                    "and texts do not fit in this format -- set them in the WarCraft II map editor."),
     "menu.scenario": ("Scenariusz", "Scenario"),
     "menu.scenario.undo": ("Cofnij", "Undo"),
     "menu.scenario.redo": ("Ponów", "Redo"),

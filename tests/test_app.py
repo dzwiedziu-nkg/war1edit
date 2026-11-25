@@ -242,6 +242,20 @@ def test_grass_shades_and_paths_in_the_terrain_tool(app, game_dir):
     assert not any(tile in pieces for tile in s().tiles)  # one gesture, one undo step
 
 
+def test_export_to_warcraft_2(app, game_dir, tmp_path):
+    import struct
+    from war1edit import pud
+    app.open_game(game_dir)
+    app.new_scenario(117, True)
+    for scale, size in ((1, 64), (2, 128)):
+        notes = app.export_war2(tmp_path / f"h1_{size}.pud", scale)
+        sections = pud.parse_pud((tmp_path / f"h1_{size}.pud").read_bytes())
+        assert struct.unpack("<HH", sections["DIM "]) == (size, size) and len(sections["MTXM"]) == 2 * size * size
+        assert len(sections["UNIT"]) // 8 == len(app.editor.scenario.units) - notes["dropped"] + 2  # and two start places
+        assert notes["roads"] > 0 and notes["dropped"] == 0
+    assert not app.editor.dirty  # exporting changes nothing in the scenario
+
+
 def test_ruins_are_stamped_once_per_click(app, game_dir):
     app.open_game(game_dir)
     app.new_scenario(117, False)

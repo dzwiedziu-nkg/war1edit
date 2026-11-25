@@ -5,7 +5,7 @@ Nothing here is shipped with the editor; every image is built at run time from D
 import struct
 from dataclasses import dataclass
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageStat
 
 from .archive import Archive, ArchiveError
 from .level import LevelError, refs, tileset_of
@@ -56,6 +56,16 @@ DECORATIONS = (
 
 class GfxError(Exception):
     pass
+
+
+def brightness(tile: Image.Image) -> float:
+    return ImageStat.Stat(tile.convert("L")).mean[0]
+
+
+def special_look(tile: Image.Image) -> str | None:
+    """Grey stones are "paved", red cloth is "carpet": grounds known for what they are, not for how bright they are."""
+    r, g, b = ImageStat.Stat(tile).mean
+    return "paved" if max(r, g, b) - min(r, g, b) < 15 else "carpet" if r > 2.5 * max(g, b) else None
 
 
 def load_palette(data: bytes, base: bytes = b"") -> list[int]:

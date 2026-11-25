@@ -7,12 +7,14 @@ from dataclasses import replace
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from PIL import Image, ImageStat, ImageTk
+from PIL import Image, ImageTk
 
 from . import config
 from .archive import Archive, ArchiveError
 from .editor import Editor
-from .gfx import DECORATIONS, FLAG_COLORS, TILE, UNIT_NAMES, Assets, GfxError, render_flags, render_map
+from .export import export_pud
+from .gfx import (DECORATIONS, FLAG_COLORS, TILE, UNIT_NAMES, Assets, GfxError, brightness, render_flags, render_map,
+                  special_look)
 from .i18n import LANGUAGES, default_language, set_language, t
 from .install import (InstallError, SlotInfo, backup_path, check, find_data_war, install, original_levels,
                       restore_all, restore_slot, slot_infos)
@@ -46,11 +48,11 @@ def _system_language() -> str:
         return "en"
 
 
-def _save_text(path: Path, text: str) -> None:
+def _save(path: Path, data: bytes) -> None:
     """Writes beside the target and swaps, so a failed save never truncates the user's file."""
     tmp = path.with_name(path.name + ".tmp")
     try:
-        tmp.write_text(text, encoding="utf-8")
+        tmp.write_bytes(data)
         os.replace(tmp, path)
     finally:
         with contextlib.suppress(OSError):
@@ -117,6 +119,8 @@ class App(tk.Tk):
         menus = (
             ("menu.file", (("menu.file.new", g(self._cmd_new)), ("menu.file.open", g(self._cmd_open)),
                            ("menu.file.save", g(self._cmd_save)), ("menu.file.save_as", g(self._cmd_save_as)),
+                           None, ("menu.file.export64", g(lambda: self._cmd_export(1))),
+                           ("menu.file.export128", g(lambda: self._cmd_export(2))),
                            None, ("menu.file.quit", self._cmd_quit))),
             ("menu.scenario", (("menu.scenario.undo", self.undo), ("menu.scenario.redo", self.redo), None,
                                ("menu.scenario.settings", g(self._cmd_settings)),
@@ -319,15 +323,14 @@ class App(tk.Tk):
 
     def _kind_labels(self, tileset: int, terrain: Terrain) -> dict[str, str]:
         """What the Terrain tool offers, in the order shown, with names. Grass shades are named by how they look."""
-        def brightness(tile):
-            return ImageStat.Stat(self.assets.tiles[tile].convert("L")).mean[0]
+        def bright(tile):
+            return brightness(self.assets.tiles[tile])
 
-        def look(tile):  # grey stones and red cloth are named for what they are, not for how bright they are
-            r, g, b = ImageStat.Stat(self.assets.tiles[tile]).mean
-            return "paved" if max(r, g, b) - min(r, g, b) < 15 else "carpet" if r > 2.5 * max(g, b) else None
+        def look(tile):
+            return special_look(self.assets.tiles[tile])
 
         shades = sorted((kind for kind in terrain.kinds if kind.startswith("ground:")),
-                        key=lambda kind: ((None, "paved", "carpet").index(look(int(kind[7:]))), brightness(int(kind[7:]))))
+                        key=lambda kind: ((None, "paved", "carpet").index(look(int(kind[7:]))), bright(int(kind[7:]))))
         labels = {kind: t(f"kind.{kind}") for kind in ("water", "forest") if kind in terrain.kinds}
         labels["land"] = t("kind.floor" if terrain.rock else "kind.land")
         if terrain.rock:
@@ -338,7 +341,7 @@ class App(tk.Tk):
             if look(tile):
                 labels[kind] = t(f"kind.{look(tile)}")
                 continue
-            sort = "darker" if brightness(tile) < brightness(terrain.land) else "lighter"
+            sort = "darker" if bright(tile) < bright(terrain.land) else "lighter"
             seen[sort] += 1
             labels[kind] = t(f"kind.{sort}.{tileset}") + (f" {seen[sort]}" if seen[sort] > 1 else "")
         labels.update({kind: t(f"kind.{kind}") for kind in ("path", "bridge") if kind in terrain.kinds})
@@ -387,10 +390,17 @@ class App(tk.Tk):
     def save_scenario(self, path: Path) -> None:
         editor = self._need_scenario()
         editor.scenario.validate()
-        _save_text(Path(path), editor.scenario.to_json())
+        _save(Path(path), editor.scenario.to_json().encode("utf-8"))
         editor.mark_saved()
         self.path = Path(path)
         self._changed()
+
+    def export_war2(self, path: Path, scale: int) -> dict[str, int]:
+        """Writes the scenario as a WarCraft II map; returns the counts of what could not be carried over."""
+        editor = self._need_scenario()
+        data, notes = export_pud(editor.scenario, editor.terrain, self.assets.tiles, self.assets.footprints, scale)
+        _save(Path(path), data)
+        return notes
 
     def _set_scenario(self, s: Scenario, path: Path | None) -> None:
         self.assets, terrain = self._tileset(s.tileset)
@@ -790,6 +800,13 @@ class App(tk.Tk):
         path = filedialog.asksaveasfilename(parent=self, defaultextension=EXTENSION, filetypes=self._file_types())
         if path:
             self.save_scenario(Path(path))
+
+    def _cmd_export(self, scale: int) -> None:
+        self._need_scenario()
+        path = filedialog.asksaveasfilename(parent=self, defaultextension=".pud",
+                                            filetypes=[(t("file.type.pud"), "*.pud")])
+        if path:
+            self._info(t("export.done", path=path, **self.export_war2(Path(path), scale)))
 
     def _cmd_change_slot(self) -> None:
         editor = self._need_scenario()
