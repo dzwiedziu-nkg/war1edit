@@ -22,6 +22,8 @@ N, W, S, E, NW, NE, SW, SE = 1, 2, 4, 8, 16, 32, 64, 128
 H_BRIDGE = [[300 + r * 10 + c for c in range(7)] for r in range(3)]   # 7 long, 3 wide
 V_BRIDGE = [[400 + r * 10 + c for c in range(3)] for r in range(7)]   # 3 wide, 7 long
 JUNCTIONS = (N | W | S, N | W | E, N | S | E, W | S | E)
+RUINS = ("ruin:2x2", "ruin:2x3", "ruin:3x2", "ruin:3x3", "ruin:4x4")
+RUIN = 41  # burnt ground: nine tiles from here on, the same in every copy of the game (forest tileset)
 
 
 def shore(tl, tr, bl, br):
@@ -148,7 +150,7 @@ def seams_fit(terrain, s):
 
 def test_learns_what_the_tiles_mean(terrain):
     assert (terrain.land, terrain.water) == (LAND, WATER)
-    assert terrain.kinds == ("land", "water", f"ground:{DARK}", f"ground:{GLADE}", "forest", "path", "bridge")
+    assert terrain.kinds == ("land", "water", f"ground:{DARK}", f"ground:{GLADE}", "forest", "path", "bridge", *RUINS)
     assert terrain.corners[shore(0, 1, 0, 1)] == (0, 1, 0, 1) and terrain.corners[WATER] == (1, 1, 1, 1)
     assert terrain.corners[1000 + 255] == (0, 0, 0, 0)  # trees stand on land
     shapes = set(terrain.corners.values())
@@ -361,6 +363,35 @@ def test_decoration_the_brush_does_not_understand_is_left_alone(terrain):
     assert s.tiles[10 * MAP + 11] == 999 and s.tiles[10 * MAP + 10] == WATER
 
 
+def test_ruins_are_stamped_whole(terrain):
+    s = blank()
+    terrain.paint(s, 10, 10, "ruin:2x2")
+    assert block(s, 10, 10, 2, 2) == [[RUIN, RUIN + 2], [RUIN + 6, RUIN + 8]]  # the four corners
+    terrain.paint(s, 20, 10, "ruin:4x4")
+    assert block(s, 20, 10, 4, 4) == [[RUIN, RUIN + 1, RUIN + 1, RUIN + 2], [RUIN + 3, RUIN + 4, RUIN + 4, RUIN + 5],
+                                      [RUIN + 3, RUIN + 4, RUIN + 4, RUIN + 5], [RUIN + 6, RUIN + 7, RUIN + 7, RUIN + 8]]
+    terrain.paint(s, 30, 10, "ruin:2x3")
+    assert block(s, 30, 10, 2, 3) == [[RUIN, RUIN + 2], [RUIN + 3, RUIN + 5], [RUIN + 6, RUIN + 8]]
+    assert s.tiles.count(LAND) == MAP * MAP - 4 - 16 - 6 and set(s.flags) == {0}
+    terrain.paint(s, 63, 63, "ruin:3x3")  # at the map's edge it is moved inside
+    assert block(s, 61, 61) == [[RUIN, RUIN + 1, RUIN + 2], [RUIN + 3, RUIN + 4, RUIN + 5], [RUIN + 6, RUIN + 7, RUIN + 8]]
+
+
+def test_a_ruin_clears_what_it_is_stamped_on(terrain):
+    s = blank()
+    for x in range(8, 16):
+        for y in range(8, 16):
+            terrain.paint(s, x, y, "water")
+    terrain.paint(s, 22, 10, "forest")
+    terrain.paint(s, 14, 10, "ruin:3x3")   # half in the lake
+    terrain.paint(s, 21, 9, "ruin:2x2")    # on a corner of the clump of trees: the rest is too thin to stay
+    assert block(s, 14, 10) == [[RUIN, RUIN + 1, RUIN + 2], [RUIN + 3, RUIN + 4, RUIN + 5], [RUIN + 6, RUIN + 7, RUIN + 8]]
+    assert seams_fit(terrain, s) and all(s.flags[y * MAP + x] == 0 for x in range(14, 17) for y in range(10, 13))
+    assert wood_cells(s) == set() and woods_drawn_right(s)
+    terrain.paint(s, 15, 11, "land")  # the right button takes a ruin away cell by cell
+    assert s.tiles[11 * MAP + 15] == LAND and s.tiles[10 * MAP + 14] == RUIN
+
+
 def test_bridges_of_any_length(terrain):
     s = blank()
     assert terrain.bridge(s, 10, 20, 16, 20)
@@ -386,7 +417,7 @@ def test_bridges_that_cannot_be_built_change_nothing(terrain):
 
 def test_a_tileset_without_water_or_woods_offers_only_land():
     plain = Terrain.learn([blank()])
-    assert plain.kinds == ("land",)
+    assert plain.kinds == ("land", *RUINS)  # ruins are no matter of learning: the forest tileset always has them
     with pytest.raises(ValueError):
         plain.paint(blank(), 1, 1, "water")
     assert not plain.bridge(blank(), 10, 20, 16, 20)

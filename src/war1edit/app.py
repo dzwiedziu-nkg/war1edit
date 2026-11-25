@@ -12,7 +12,7 @@ from PIL import Image, ImageStat, ImageTk
 from . import config
 from .archive import Archive, ArchiveError
 from .editor import Editor
-from .gfx import FLAG_COLORS, TILE, UNIT_NAMES, Assets, GfxError, render_flags, render_map
+from .gfx import DECORATIONS, FLAG_COLORS, TILE, UNIT_NAMES, Assets, GfxError, render_flags, render_map
 from .i18n import LANGUAGES, default_language, set_language, t
 from .install import (InstallError, SlotInfo, backup_path, check, find_data_war, install, original_levels,
                       restore_all, restore_slot, slot_infos)
@@ -20,7 +20,8 @@ from .level import BRIEFING_MAX, OBJECTIVES_MAX, LevelError, encode_text, read_l
 from .scenario import GOLD_MAX, GOLD_MINE, GOLD_STEP, MAP, PLAYERS, Scenario, ScenarioError
 from .terrain import Terrain
 
-TOOLS = ("smart", "terrain", "units", "roads", "walls", "flags", "select")
+TOOLS = ("smart", "terrain", "decor", "units", "roads", "walls", "flags", "select")
+PALETTES = ("terrain", "decor")  # tools that paint single tiles chosen from a palette: all of them, or the scenery
 FLAGS = (0x00, 0x80, 0x40, 0x10, 0x0C, 0x20)
 # What each bit of the "allowed" mask unlocks, (humans, orcs), by the names the game uses.
 FEATURES = [("Footman", "Grunt"), ("Peasant", "Peon"), ("Catapult", "Catapult"), ("Knight", "Raider"),
@@ -80,7 +81,8 @@ class App(tk.Tk):
         self.zoom = tk.IntVar(self, 2)
         self._tilesets: dict[int, tuple[Assets, Terrain]] = {}
         self._base: Image.Image | None = None
-        self._photo = self._tile_photo = self._unit_photo = None
+        self._photo = self._unit_photo = None
+        self._palette: dict[str, tuple] = {}   # tool -> (tiles shown, their picture, the mark around the chosen one)
         self._redraw = self._reshow = None
         self._fill_from: tuple[int, int] | None = None
         self._button = 0
@@ -96,6 +98,11 @@ class App(tk.Tk):
             with contextlib.suppress(*ERRORS):  # a remembered folder that is gone is not worth a dialog
                 self.open_game(Path(self.cfg["game_dir"]))
         self.set_tool("smart")
+
+    @property
+    def decorations(self) -> list[int]:
+        """Tiles offered by the Decorations tool."""
+        return self._palette["decor"][0] if self._palette else []
 
     @property
     def kinds(self) -> tuple[str, ...]:
@@ -176,15 +183,17 @@ class App(tk.Tk):
         self.kind_list.bind("<<ListboxSelect>>", self._kind_chosen)
         self.kind_list.pack(fill="x", padx=6)
 
-        panel = self._panels["terrain"] = ttk.Frame(left)
-        self.tile_canvas = tk.Canvas(panel, width=PALETTE_COLUMNS * PALETTE_CELL, highlightthickness=0,
-                                     background="#202020")
-        bar = ttk.Scrollbar(panel, orient="vertical", command=self.tile_canvas.yview)
-        self.tile_canvas.configure(yscrollcommand=bar.set)
-        bar.pack(side="right", fill="y")
-        self.tile_canvas.pack(side="left", fill="y")
-        self.tile_canvas.bind("<Button-1>", self._palette_click)
-        self._bind_wheel(self.tile_canvas)
+        self._palette_canvas: dict[str, tk.Canvas] = {}
+        for name in PALETTES:
+            panel = self._panels[name] = ttk.Frame(left)
+            canvas = self._palette_canvas[name] = tk.Canvas(panel, width=PALETTE_COLUMNS * PALETTE_CELL,
+                                                            highlightthickness=0, background="#202020")
+            bar = ttk.Scrollbar(panel, orient="vertical", command=canvas.yview)
+            canvas.configure(yscrollcommand=bar.set)
+            bar.pack(side="right", fill="y")
+            canvas.pack(side="left", fill="y")
+            canvas.bind("<Button-1>", lambda event, name=name: self._palette_click(event, name))
+            self._bind_wheel(canvas)
 
         panel = self._panels["units"] = ttk.Frame(left)
         self.unit_preview = ttk.Label(panel, anchor="center")
@@ -313,15 +322,28 @@ class App(tk.Tk):
         def brightness(tile):
             return ImageStat.Stat(self.assets.tiles[tile].convert("L")).mean[0]
 
+        def look(tile):  # grey stones and red cloth are named for what they are, not for how bright they are
+            r, g, b = ImageStat.Stat(self.assets.tiles[tile]).mean
+            return "paved" if max(r, g, b) - min(r, g, b) < 15 else "carpet" if r > 2.5 * max(g, b) else None
+
         shades = sorted((kind for kind in terrain.kinds if kind.startswith("ground:")),
-                        key=lambda kind: brightness(int(kind.partition(":")[2])))
-        labels = {kind: t(f"kind.{kind}") for kind in ("water", "forest", "land") if kind in terrain.kinds}
+                        key=lambda kind: ((None, "paved", "carpet").index(look(int(kind[7:]))), brightness(int(kind[7:]))))
+        labels = {kind: t(f"kind.{kind}") for kind in ("water", "forest") if kind in terrain.kinds}
+        labels["land"] = t("kind.floor" if terrain.rock else "kind.land")
+        if terrain.rock:
+            labels["rock"] = t("kind.rock")
         seen = {"darker": 0, "lighter": 0}
         for kind in shades:
-            sort = "darker" if brightness(int(kind.partition(":")[2])) < brightness(terrain.land) else "lighter"
+            tile = int(kind[7:])
+            if look(tile):
+                labels[kind] = t(f"kind.{look(tile)}")
+                continue
+            sort = "darker" if brightness(tile) < brightness(terrain.land) else "lighter"
             seen[sort] += 1
             labels[kind] = t(f"kind.{sort}.{tileset}") + (f" {seen[sort]}" if seen[sort] > 1 else "")
         labels.update({kind: t(f"kind.{kind}") for kind in ("path", "bridge") if kind in terrain.kinds})
+        labels.update({kind: t("kind.ruin", size=kind[5:].replace("x", "×")) for kind in terrain.kinds
+                       if kind.startswith("ruin:")})
         return labels
 
     def _tileset(self, tileset: int) -> tuple[Assets, Terrain]:
@@ -351,7 +373,8 @@ class App(tk.Tk):
         level = read_level(self.original, slot)
         if not from_original:
             terrain = self._tileset(level.tileset)[1]
-            ground = terrain.land  # the same ground the smart brush gives back when it erases
+            # the ground the smart brush gives back when it erases; underground, solid rock to dig in
+            ground = terrain.rock[0] if terrain.rock else terrain.land
             flag = terrain.usual_flag.get(ground, 0)
             level = replace(level, tiles=[ground] * (MAP * MAP), flags=[flag] * (MAP * MAP),
                             units=[], roads=[], walls=[], camera=(0, 0), objectives="", briefing="")
@@ -374,7 +397,7 @@ class App(tk.Tk):
         self.editor = Editor(s, terrain=terrain)
         self.path, self.selected = path, None
         self.tile = s.tiles[0]
-        self._build_tile_palette()
+        self._build_palettes()
         labels = self._kind_labels(s.tileset, terrain)
         offered = list(labels)
         self.kind_list.delete(0, "end")
@@ -458,11 +481,11 @@ class App(tk.Tk):
         tool = self.tool.get()
         if tool == "smart" and button == 1 and self.kind == "bridge":
             self._fill_from = (x, y)
-        elif tool == "terrain" and button == 3:
+        elif tool in PALETTES and button == 3:
             if inside:
                 self.tile = editor.scenario.tiles[y * MAP + x]
                 self._mark_tile()
-        elif tool == "terrain" and shift:
+        elif tool in PALETTES and shift:
             self._fill_from = (x, y)
         elif tool == "units" and button == 3:
             hit = self._unit_at(x, y)
@@ -483,14 +506,15 @@ class App(tk.Tk):
             self._apply(x, y)
         self._changed()
 
-    def _apply(self, x: int, y: int) -> None:
+    def _apply(self, x: int, y: int, dragging: bool = False) -> None:
         """The part of a tool that repeats while the mouse is dragged."""
         editor, tool, on = self.editor, self.tool.get(), self._button == 1
         if tool == "smart":
             kind = self.kind if on else "land"  # the right button always gives land back
-            if kind in self.kinds and kind != "bridge" and len(self.kinds) > 1:
+            stamped = dragging and kind.startswith("ruin:")  # a ruin is one click; dragging on would pile them up
+            if kind in self.kinds and kind != "bridge" and len(self.kinds) > 1 and not stamped:
                 editor.smart(x, y, kind)
-        elif tool == "terrain" and on and self._fill_from is None:
+        elif tool in PALETTES and on and self._fill_from is None:
             editor.paint(x, y, self.tile)
         elif tool == "roads":
             editor.set_road(x, y, on, self.player.get())
@@ -523,8 +547,8 @@ class App(tk.Tk):
         for i in range(1, steps + 1):  # the mouse reports only some positions: fill in the cells between
             cx, cy = x0 + round((x - x0) * i / steps), y0 + round((y - y0) * i / steps)
             if path and cx != px and cy != py:
-                self._apply(px, cy)  # a path goes from cell to cell by their sides, never corner to corner
-            self._apply(cx, cy)
+                self._apply(px, cy, True)  # a path goes from cell to cell by their sides, never corner to corner
+            self._apply(cx, cy, True)
             px, py = cx, cy
         self._changed()
 
@@ -547,33 +571,41 @@ class App(tk.Tk):
 
     # ---- palettes and properties -----------------------------------------------------------
 
-    def _build_tile_palette(self) -> None:
+    def _build_palettes(self) -> None:
         tiles = self.assets.tiles
-        rows = -(-len(tiles) // PALETTE_COLUMNS)
-        sheet = Image.new("RGB", (PALETTE_COLUMNS * TILE, rows * TILE))
-        for i, tile in enumerate(tiles):
-            sheet.paste(tile, (i % PALETTE_COLUMNS * TILE, i // PALETTE_COLUMNS * TILE))
-        sheet = sheet.resize((sheet.width * PALETTE_CELL // TILE, sheet.height * PALETTE_CELL // TILE),
-                             Image.Resampling.NEAREST)
-        self._tile_photo = ImageTk.PhotoImage(sheet, master=self)
-        self.tile_canvas.delete("all")
-        self.tile_canvas.create_image(0, 0, anchor="nw", image=self._tile_photo)
-        self.tile_canvas.configure(scrollregion=(0, 0, sheet.width, sheet.height))
-        self._tile_mark = self.tile_canvas.create_rectangle(0, 0, 0, 0, outline="#ffff00", width=2)
+        shown = {"terrain": list(range(len(tiles))),
+                 "decor": [tile for tile in DECORATIONS[self.assets.tileset] if tile < len(tiles)]}
+        for name, canvas in self._palette_canvas.items():
+            rows = max(1, -(-len(shown[name]) // PALETTE_COLUMNS))
+            sheet = Image.new("RGB", (PALETTE_COLUMNS * TILE, rows * TILE), (32, 32, 32))
+            for i, tile in enumerate(shown[name]):
+                sheet.paste(tiles[tile], (i % PALETTE_COLUMNS * TILE, i // PALETTE_COLUMNS * TILE))
+            sheet = sheet.resize((sheet.width * PALETTE_CELL // TILE, sheet.height * PALETTE_CELL // TILE),
+                                 Image.Resampling.NEAREST)
+            photo = ImageTk.PhotoImage(sheet, master=self)
+            canvas.delete("all")
+            canvas.create_image(0, 0, anchor="nw", image=photo)
+            canvas.configure(scrollregion=(0, 0, sheet.width, sheet.height))
+            self._palette[name] = (shown[name], photo, canvas.create_rectangle(0, 0, 0, 0, outline="#ffff00", width=2))
         self._mark_tile()
 
     def _mark_tile(self) -> None:
-        if self.assets:
-            x, y = self.tile % PALETTE_COLUMNS * PALETTE_CELL, self.tile // PALETTE_COLUMNS * PALETTE_CELL
-            self.tile_canvas.coords(self._tile_mark, x + 1, y + 1, x + PALETTE_CELL - 1, y + PALETTE_CELL - 1)
+        for name, (shown, _, mark) in self._palette.items():
+            canvas = self._palette_canvas[name]
+            if self.tile in shown:
+                at = shown.index(self.tile)
+                x, y = at % PALETTE_COLUMNS * PALETTE_CELL, at // PALETTE_COLUMNS * PALETTE_CELL
+                canvas.coords(mark, x + 1, y + 1, x + PALETTE_CELL - 1, y + PALETTE_CELL - 1)
+            canvas.itemconfigure(mark, state="normal" if self.tile in shown else "hidden")
 
-    def _palette_click(self, event) -> None:
-        if self.assets is None:
+    def _palette_click(self, event, name: str) -> None:
+        if name not in self._palette:
             return
-        column = int(self.tile_canvas.canvasx(event.x)) // PALETTE_CELL
-        tile = int(self.tile_canvas.canvasy(event.y)) // PALETTE_CELL * PALETTE_COLUMNS + column
-        if column < PALETTE_COLUMNS and tile < len(self.assets.tiles):
-            self.tile = tile
+        canvas, shown = self._palette_canvas[name], self._palette[name][0]
+        column = int(canvas.canvasx(event.x)) // PALETTE_CELL
+        at = int(canvas.canvasy(event.y)) // PALETTE_CELL * PALETTE_COLUMNS + column
+        if column < PALETTE_COLUMNS and at < len(shown):
+            self.tile = shown[at]
             self._mark_tile()
 
     def _unit_chosen(self, event=None) -> None:

@@ -93,9 +93,15 @@ def _terrains(game_archive):
 
 def test_terrain_rules_of_the_real_tilesets(game_archive):
     forest, swamp, dungeon = _terrains(game_archive)
-    assert forest.kinds == ("land", "water", "ground:119", "ground:122", "ground:168", "forest", "path", "bridge")
-    assert swamp.kinds == ("land", "water", "ground:209", "ground:257", "forest", "path", "bridge")
-    assert dungeon.kinds == ("land",)  # no lakes or woods down there, and its walls follow no simple rule
+    ruins = ("ruin:2x2", "ruin:2x3", "ruin:3x2", "ruin:3x3", "ruin:4x4")
+    assert forest.kinds == ("land", "water", "ground:119", "ground:122", "ground:168", "forest", "path", "bridge", *ruins)
+    assert swamp.kinds == ("land", "water", "ground:209", "ground:257", "forest", "path", "bridge", *ruins)
+    # no lakes or woods down there: earthen floor in three shades, paving (75), the red carpet (144) and solid rock
+    assert dungeon.kinds == ("land", "ground:75", "ground:109", "ground:144", "ground:172", "rock")
+    assert dungeon.inside[dungeon.corners[144][0]] == dungeon.corners[75][0]  # the carpet lies on paving only
+    assert (dungeon.land, dungeon.rock[0], dungeon.water) == (106, 52, None)
+    assert {54, 55, 159, 206} <= dungeon.rock_tiles and not {64, 65, 66, 51} & dungeon.rock_tiles  # stone walls are built
+    assert {69, 70} <= dungeon.foot_tiles and not {88, 89} & dungeon.foot_tiles  # ... and so are their shadows
     assert (forest.land, forest.water, swamp.land, swamp.water) == (109, 164, 103, 213)
     for terrain in (forest, swamp):  # every shore shape but the two diagonal ones, as before the grass shades
         assert len([shape for shape in terrain.plain if set(shape) <= {0, 1}]) == 14
@@ -105,6 +111,9 @@ def test_terrain_rules_of_the_real_tilesets(game_archive):
                              forest.corners[122][0]: forest.corners[119][0]}
     assert swamp.land_tiles == {102, 103, 107, 108}  # four textures of one ground
     assert [forest.paths[sides] for sides in (10, 5, 3, 9, 6, 12)] == [197, 203, 209, 206, 207, 208]
+    # where three paths meet (north 1, west 2, south 4, east 8); the signpost (248) is no piece of a path
+    assert [forest.paths[sides] for sides in (7, 11, 13, 14)] == [213, 212, 210, 214] and 248 not in forest.path_links
+    assert [swamp.paths[sides] for sides in (7, 11, 13, 14)] == [131, 130, 117, 129]
 
 
 def test_the_brush_mostly_chooses_what_the_original_mappers_chose(game_archive):
@@ -142,12 +151,14 @@ def test_real_bridges_come_out_like_the_originals(game_archive):
 def test_a_painted_landscape_fits_together(game_archive):
     import random
     from war1edit.scenario import Scenario
+    from war1edit.terrain import RUIN_TILES
     for tileset, terrain in enumerate(_terrains(game_archive)[:2]):
         s, rng = Scenario.blank(117 + tileset, tileset, terrain.land), random.Random(3)
         kinds = [kind for kind in terrain.kinds if kind != "bridge"]
         for _ in range(900):
             terrain.paint(s, rng.randrange(64), rng.randrange(64), rng.choice(kinds))
         assert {tile for tile in s.tiles if tile in terrain.path_links} and terrain.water in s.tiles
+        assert any(RUIN_TILES[tileset] <= tile < RUIN_TILES[tileset] + 9 for tile in s.tiles)
         c = terrain.corners
         for y in range(64):
             for x in range(63):
@@ -157,7 +168,7 @@ def test_a_painted_landscape_fits_together(game_archive):
             for x in range(64):
                 a, b = c[s.tiles[y * 64 + x]], c[s.tiles[(y + 1) * 64 + x]]
                 assert (a[2], a[3]) == (b[0], b[1]), (tileset, x, y)
-        assert all((flag == 0x80) == (terrain.usual_flag[tile] == 0x80) for tile, flag in zip(s.tiles, s.flags))
+        assert all((flag == 0x80) == (terrain.usual_flag.get(tile) == 0x80) for tile, flag in zip(s.tiles, s.flags))
 
 
 def test_real_woods_never_show_their_inside_at_an_edge(game_archive):
@@ -186,3 +197,38 @@ def test_editing_beside_an_original_shore_keeps_its_shallows(game_archive):
     for x, y in ((49, 28), (50, 28), (50, 27)):
         forest.paint(s, x, y, "land")
     assert s.tiles[28 * 64 + 47] == 143
+
+
+def test_a_cave_dug_with_the_brush_is_drawn_with_cave_tiles(game_archive):
+    from war1edit.scenario import Scenario
+    dungeon = _terrains(game_archive)[2]
+    s = Scenario.blank(123, 2, dungeon.rock[0], 0x80)
+    for x, y in [(x, y) for y in range(10, 16) for x in range(10, 20)] + [(x, 12) for x in range(20, 30)]:
+        dungeon.paint(s, x, y, "land")
+    opened = {(i % 64, i // 64) for i, flag in enumerate(s.flags) if flag == 0}
+    assert opened == {(x, y) for y in range(10, 16) for x in range(10, 20)} | {(x, y) for y in (12, 13) for x in range(20, 30)}
+    assert all(s.tiles[9 * 64 + x] in (54, 55) and s.tiles[10 * 64 + x] in (69, 70) for x in range(11, 19))  # the north wall
+    assert all(tile in dungeon.rock_tiles for tile, flag in zip(s.tiles, s.flags) if flag == 0x80)
+    assert all(tile == 106 or tile in dungeon.foot_tiles for tile, flag in zip(s.tiles, s.flags) if flag == 0)
+    for x, y in sorted(opened):
+        dungeon.paint(s, x, y, "rock")
+    assert s == Scenario.blank(123, 2, dungeon.rock[0], 0x80)
+
+
+def test_tables_of_ruins_and_decorations_fit_the_tilesets(game_archive):
+    from PIL import ImageStat
+    from war1edit.gfx import DECORATIONS, Assets
+    from war1edit.level import tileset_of
+    from war1edit.terrain import RUIN_TILES
+    terrains = _terrains(game_archive)
+    for tileset in range(3):
+        slot = next(slot for slot in range(117, 141) if tileset_of(game_archive.get(slot)) == tileset)
+        tiles = Assets.load(game_archive, game_archive.get(slot)).tiles
+        chosen = DECORATIONS[tileset]
+        assert len(set(chosen)) == len(chosen) > 10 and max(chosen) < len(tiles)
+        terrain = terrains[tileset]
+        assert not set(chosen) & (terrain.land_tiles | set(terrain.grounds.values()) | set(terrain.path_links))
+        if RUIN_TILES[tileset] is not None:  # burnt ground is dark: every ruin tile is darker than plain land
+            dark = lambda tile: ImageStat.Stat(tiles[tile].convert("L")).mean[0]
+            assert all(dark(RUIN_TILES[tileset] + part) < dark(terrain.land) for part in range(9))
+            assert dark(RUIN_TILES[tileset] + 4) == min(dark(RUIN_TILES[tileset] + part) for part in range(9))  # the middle

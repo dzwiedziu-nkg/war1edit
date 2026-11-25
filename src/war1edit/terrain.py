@@ -12,6 +12,10 @@ user's own game:
 * Paths. A piece of path leaves its cell by two sides, a junction by three; which piece depends on
   where the path goes on.
 * Bridges. Three cells wide, with two fixed lines at each end and a middle that stretches.
+* Caves. Where the maps hold solid rock instead of woods, a rock tile depends on which of the eight
+  neighbouring cells are open, and so does the floor at the foot of a rock wall.
+
+The one thing written down is where the burnt ground of ruins sits in a tileset: no original map uses it.
 """
 from collections import Counter, deque
 from dataclasses import dataclass, field
@@ -39,6 +43,15 @@ PATH_LINK = 0.3       # ... and on the sides it leaves by, plain land lies besid
 PATH_JOINED = 3       # ... and it leaves by a side if, at least one time in this many, a path leads in from there
 PATH_PIECES = (W | E, N | S, N | W, N | E, S | W, S | E)
 OPPOSITE = {N: S, S: N, W: E, E: W}
+AROUND = ((0, -1), (-1, 0), (0, 1), (1, 0), (-1, -1), (1, -1), (-1, 1), (1, 1))  # in the order of the masks' bits
+ROCK_SOLID = 0.95     # share of a rock tile's cells that lie in rock at least two cells thick (thin walls are stone)
+FOOT_OF_ROCK = 0.9    # share of a floor tile's cells that lie beside rock, for it to belong to the rock wall
+FOOT_COMMON = 3
+FOOT_SHARE = 0.1      # share of the open cells touching rock that such tiles must cover for the rock to be a cave
+# First of the nine tiles of burnt ground per tileset (forest, swamp, dungeon), in reading order:
+# NW corner, N edge, NE corner, W edge, middle, E edge, SW corner, S edge, SE corner.
+RUIN_TILES = (41, 42, None)
+RUIN_SIZES = ((2, 2), (2, 3), (3, 2), (3, 3), (4, 4))
 
 
 def _inside(x: int, y: int) -> bool:
@@ -75,6 +88,12 @@ class Terrain:
     paths: dict[int, int] = field(default_factory=dict)           # sides the path goes on by -> piece
     path_links: dict[int, int] = field(default_factory=dict)      # path piece -> sides it leaves by
     bridges: dict[bool, list[tuple]] = field(default_factory=dict)  # horizontal? -> lines along the bridge
+    rock: dict[int, int] = field(default_factory=dict)            # open neighbours -> rock tile (0: solid rock)
+    rock_rough: dict[int, int] = field(default_factory=dict)      # the same by the 4 orthogonal neighbours only
+    rock_tiles: set[int] = field(default_factory=set)             # tiles of cave rock, as opposed to built walls
+    foot: dict[tuple, int] = field(default_factory=dict)          # (rock neighbours[, tile to the north]) -> floor tile
+    foot_tiles: set[int] = field(default_factory=set)             # floor tiles that are part of a rock wall
+    ruins: int | None = None                                      # first of the nine tiles of burnt ground
     usual_flag: dict[int, int] = field(default_factory=dict)      # tile -> the passability it usually has
 
     @property
@@ -89,6 +108,10 @@ class Terrain:
             offered.append("path")
         if self.bridges:
             offered.append("bridge")
+        if self.rock:
+            offered.append("rock")
+        if self.ruins is not None:
+            offered += [f"ruin:{w}x{h}" for w, h in RUIN_SIZES]
         return tuple(offered)
 
     # ---- learning ----------------------------------------------------------------------------
@@ -108,20 +131,30 @@ class Terrain:
 
         t = cls(land=commonest(0) if commonest(0) is not None else _top(Counter(levels[0].tiles)), usual_flag=usual)
         t.land_tiles = {t.land}
+        t.ruins = RUIN_TILES[levels[0].tileset] if levels[0].tileset < len(RUIN_TILES) else None
         t._learn_water(levels, commonest(WATER_FLAG))
         t._learn_shades(levels)
+        t._learn_cave(levels)
+        if not t.rock:
+            t._learn_forest(levels)
         t._learn_shapes(levels)
-        t._learn_forest(levels)
         if t.forest and t.corners:
             # Trees are a layer of their own, standing on land: in the original maps no corner of a
             # tree cell is ever water. Saying so outright keeps the brush from mistaking woods for decoration.
             t.corners.update({tile: ALL_LAND for tile, flag in usual.items() if flag == FOREST_FLAG})
         t._learn_paths(levels)
         t._learn_bridges(levels)
+        if t.ruins is not None and t.corners:
+            # Burnt ground lies on plain land. Saying so lets a ground painted beside it nibble at the ruin
+            # with a proper border, instead of stopping dead at its edge.
+            t.corners.update({t.ruins + part: ALL_LAND for part in range(9)})
         return t
 
     def _learn_water(self, levels: list[Scenario], water: int | None) -> None:
         if water is None:
+            if not any(WATER_FLAG in s.flags for s in levels):  # a dry world: every open tile is ground of some sort
+                self.corners = {tile: ALL_LAND for tile, flag in self.usual_flag.items() if flag == 0}
+                self.grounds = {LAND: self.land}
             return
         meetings: Counter = Counter()
         for s in levels:
@@ -357,6 +390,73 @@ class Terrain:
             self.forest = {mask: _top(seen) for mask, seen in exact.items()}
             self.forest_rough = {mask: _top(seen) for mask, seen in rough.items()}
 
+    def _learn_cave(self, levels: list[Scenario]) -> None:
+        """Rock and the floor at its foot. What tells a cave from a wood: trees have no special ground beside them."""
+        use: Counter = Counter()
+        solid: Counter = Counter()
+        for s in levels:
+            for y in range(MAP):
+                for x in range(MAP):
+                    if s.flags[y * MAP + x] == FOREST_FLAG:
+                        use[s.tiles[y * MAP + x]] += 1
+                        solid[s.tiles[y * MAP + x]] += self._in_clump(s, x, y)
+        self.rock_tiles = {tile for tile in use if solid[tile] >= ROCK_SOLID * use[tile]}
+
+        def cave(s, x, y):
+            return not _inside(x, y) or (s.flags[y * MAP + x] == FOREST_FLAG and s.tiles[y * MAP + x] in self.rock_tiles)
+
+        rock: dict[int, Counter] = {}
+        rough: dict[int, Counter] = {}
+        foot: dict[tuple, Counter] = {}
+        seen: Counter = Counter()
+        beside: Counter = Counter()
+        at_wall: Counter = Counter()  # tiles of the open cells that touch rock with a side
+        for s in levels:
+            for y in range(MAP):
+                for x in range(MAP):
+                    tile = s.tiles[y * MAP + x]
+                    if cave(s, x, y):
+                        mask = self._around(s, x, y, False)
+                        rock.setdefault(mask, Counter())[tile] += 1
+                        rough.setdefault(mask & 15, Counter())[tile] += 1
+                    elif s.flags[y * MAP + x] == 0:
+                        seen[tile] += 1
+                        beside[tile] += any(cave(s, x + dx, y + dy) for dx, dy in AROUND)
+                        at_wall[tile] += any(cave(s, x + dx, y + dy) for dx, dy in ORTHOGONAL)
+                        for key in self._foot_keys(s, x, y):
+                            foot.setdefault(key, Counter())[tile] += 1
+        self.foot_tiles = {tile for tile, n in seen.items() if n >= FOOT_COMMON and beside[tile] >= FOOT_OF_ROCK * n}
+        if 0 not in rock or sum(at_wall[tile] for tile in self.foot_tiles) < FOOT_SHARE * sum(at_wall.values()):
+            self.rock_tiles, self.foot_tiles = set(), set()
+            return  # nothing here looks like a cave
+        self.rock = {mask: _top(tiles) for mask, tiles in rock.items()}
+        self.rock_rough = {mask: _top(tiles) for mask, tiles in rough.items()}
+        self.foot = {key: _top(tiles) for key, tiles in foot.items()}
+        for tile in self.foot_tiles:
+            self.corners.pop(tile, None)  # the foot of a wall is the wall's business, not the floor brush's
+
+    @staticmethod
+    def _in_clump(s: Scenario, x: int, y: int) -> bool:
+        """Is the cell part of a 2x2 block of cells that block the way (trees or rock)? Beyond the map all is blocked."""
+        def blocked(cx, cy):
+            return not _inside(cx, cy) or s.flags[cy * MAP + cx] == FOREST_FLAG
+        return any(all(blocked(ox + dx, oy + dy) for dx in (0, 1) for dy in (0, 1))
+                   for ox, oy in ((x - 1, y - 1), (x, y - 1), (x - 1, y), (x, y)))
+
+    @staticmethod
+    def _around(s: Scenario, x: int, y: int, rock: bool) -> int:
+        """Which of the eight neighbours are rock (or, with `rock` false, open)."""
+        return sum(1 << i for i, (dx, dy) in enumerate(AROUND)
+                   if (not _inside(x + dx, y + dy) or s.flags[(y + dy) * MAP + x + dx] == FOREST_FLAG) == rock)
+
+    def _foot_keys(self, s: Scenario, x: int, y: int) -> list[tuple]:
+        """What decides the tile of an open cell beside rock, from the most exact description to the roughest."""
+        mask = self._around(s, x, y, True)
+        if not mask:
+            return []
+        north = s.tiles[(y - 1) * MAP + x] if mask & N and y else None  # the wall above shows which foot fits it
+        return [(mask, north), (mask,), (mask & 15, "rough")]
+
     def _learn_bridges(self, levels: list[Scenario]) -> None:
         found: dict[bool, Counter] = {}
         for s in levels:
@@ -421,15 +521,26 @@ class Terrain:
             raise ValueError(f"this tileset has no smart brush for {kind!r}")
         if not _inside(x, y):
             return
-        if kind == "forest":
-            # The tilesets have no picture for a wood one cell wide, so the brush plants a 2x2 clump.
-            x, y = min(x, MAP - 2), min(y, MAP - 2)
-            clump = [(x, y), (x + 1, y), (x, y + 1), (x + 1, y + 1)]
+        if kind in ("forest", "rock"):
+            # The tilesets have no picture for a wood or a rock one cell wide, so the brush plants a 2x2 clump.
+            clump = self._clump(x, y)
             changed = set(clump)
             for cx, cy in clump:
                 changed |= self._set_corners(s, cx, cy, LAND)
             for cx, cy in clump:
                 s.flags[cy * MAP + cx] = FOREST_FLAG
+                if kind == "rock":
+                    s.tiles[cy * MAP + cx] = self.rock[0]
+        elif kind.startswith("ruin:"):
+            w, h = map(int, kind[5:].split("x"))
+            x, y = min(x, MAP - w), min(y, MAP - h)
+            cells = [(x + i, y + j) for j in range(h) for i in range(w)]
+            changed = set(cells)
+            for cx, cy in cells:
+                changed |= self._set_corners(s, cx, cy, LAND)  # burnt ground lies on plain land
+            for cx, cy in cells:
+                part = 3 * ((cy > y) + (cy == y + h - 1)) + (cx > x) + (cx == x + w - 1)
+                s.tiles[cy * MAP + cx], s.flags[cy * MAP + cx] = self.ruins + part, 0
         elif kind == "path":
             changed = self._set_corners(s, x, y, LAND)  # a path lies on plain land
             s.tiles[y * MAP + x] = self.paths[W | E]
@@ -438,9 +549,49 @@ class Terrain:
             ground = {"land": LAND, "water": WATER}.get(kind)
             if ground is None:
                 ground = self.corners[int(kind.partition(":")[2])][0]
-            changed = self._set_corners(s, x, y, ground)
+            # floor painted on rock digs a cave, and that is never narrower than two cells
+            cells = self._clump(x, y) if self.rock and s.flags[y * MAP + x] == FOREST_FLAG else [(x, y)]
+            changed = set()
+            for cx, cy in cells:
+                changed |= self._set_corners(s, cx, cy, ground)
         self._refit_woods(s, changed)
         self._refit_paths(s, changed)
+        self._refit_cave(s, changed)
+
+    @staticmethod
+    def _clump(x: int, y: int) -> list[tuple[int, int]]:
+        x, y = min(x, MAP - 2), min(y, MAP - 2)
+        return [(x, y), (x + 1, y), (x, y + 1), (x + 1, y + 1)]
+
+    def _refit_cave(self, s: Scenario, changed: set[tuple[int, int]]) -> None:
+        """After rock was dug out or filled in at `changed`: open what is too thin to draw, redraw the walls."""
+        if not self.rock:
+            return
+        changed = set(changed)
+        queue = list(changed)
+        while queue:
+            fx, fy = queue.pop()
+            for cx, cy in ((fx + dx, fy + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)):
+                if self._is_cave_rock(s, cx, cy) and not self._in_clump(s, cx, cy):
+                    s.tiles[cy * MAP + cx], s.flags[cy * MAP + cx] = self.land, self.usual_flag.get(self.land, 0)
+                    changed.add((cx, cy))
+                    queue.append((cx, cy))
+        near = {(fx + dx, fy + dy) for fx, fy in changed for dx in (-1, 0, 1) for dy in (-1, 0, 1)}
+        for cx, cy in near:
+            if self._is_cave_rock(s, cx, cy):
+                mask = self._around(s, cx, cy, False)
+                s.tiles[cy * MAP + cx] = self.rock.get(mask, self.rock_rough.get(mask & 15, self.rock[0]))
+        # the foot of a wall depends on the wall tile above it, hence one step further out and only now
+        for cx, cy in {(nx + dx, ny + dy) for nx, ny in near for dx in (-1, 0, 1) for dy in (-1, 0, 1)}:
+            if _inside(cx, cy) and s.flags[cy * MAP + cx] == 0:
+                wanted = next((self.foot[key] for key in self._foot_keys(s, cx, cy) if key in self.foot), None)
+                if wanted in self.foot_tiles:
+                    s.tiles[cy * MAP + cx] = wanted
+                elif s.tiles[cy * MAP + cx] in self.foot_tiles:
+                    s.tiles[cy * MAP + cx] = self.land
+
+    def _is_cave_rock(self, s: Scenario, x: int, y: int) -> bool:
+        return _inside(x, y) and s.flags[y * MAP + x] == FOREST_FLAG and s.tiles[y * MAP + x] in self.rock_tiles
 
     def _refit_paths(self, s: Scenario, changed: set[tuple[int, int]]) -> None:
         """Path pieces at and beside `changed` turn to where the path now goes on."""
@@ -463,18 +614,11 @@ class Terrain:
         if not self.forest:
             return  # no wood rules for this tileset: cells marked as wood are somebody's own business
 
-        def trees(cx, cy):  # beyond the map edge the wood goes on
-            return not _inside(cx, cy) or s.flags[cy * MAP + cx] == FOREST_FLAG
-
-        def in_clump(cx, cy):
-            return any(all(trees(ox + dx, oy + dy) for dx in (0, 1) for dy in (0, 1))
-                       for ox, oy in ((cx - 1, cy - 1), (cx, cy - 1), (cx - 1, cy), (cx, cy)))
-
         queue = list(changed)
         while queue:
             fx, fy = queue.pop()
             for cx, cy in ((fx + dx, fy + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)):
-                if _inside(cx, cy) and s.flags[cy * MAP + cx] == FOREST_FLAG and not in_clump(cx, cy):
+                if _inside(cx, cy) and s.flags[cy * MAP + cx] == FOREST_FLAG and not self._in_clump(s, cx, cy):
                     s.tiles[cy * MAP + cx], s.flags[cy * MAP + cx] = self.land, self.usual_flag.get(self.land, 0)
                     changed.add((cx, cy))
                     queue.append((cx, cy))

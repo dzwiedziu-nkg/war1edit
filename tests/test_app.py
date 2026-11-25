@@ -162,7 +162,7 @@ def test_smart_terrain_tool(app, game_dir):
     app.open_game(game_dir)
     app.new_scenario(117, False)
     s = lambda: app.editor.scenario
-    assert app.kinds == ("land", "water", "ground:119", "ground:122", "ground:168", "forest", "path", "bridge")
+    assert app.kinds[:8] == ("land", "water", "ground:119", "ground:122", "ground:168", "forest", "path", "bridge")
     assert app.tool.get() == "smart"
     app.kind = "water"
     app.click_map(10, 10)
@@ -181,7 +181,7 @@ def test_smart_terrain_tool(app, game_dir):
     assert s().tiles[30 * 64 + 30] == 109
     app.update()
     app.new_scenario(123, True)  # a dungeon has no lakes, woods or bridges
-    assert app.kinds == ("land",)
+    assert not {"water", "forest", "bridge", "path"} & set(app.kinds)
     app.set_tool("smart")
     app.kind = "water"
     before = list(s().tiles)
@@ -224,7 +224,7 @@ def test_grass_shades_and_paths_in_the_terrain_tool(app, game_dir):
     s = lambda: app.editor.scenario
     labels = list(app.kind_list.get(0, "end"))
     assert labels == ["water", "forest", "land", "darker grass", "lighter grass", "lighter grass 2",
-                      "path", "bridge (drag along it)"]
+                      "path", "bridge (drag along it)", "ruins 2×2", "ruins 2×3", "ruins 3×2", "ruins 3×3", "ruins 4×4"]
     assert app._offered[3:6] == ["ground:168", "ground:119", "ground:122"]  # by brightness, darkest first
     app.kind = "ground:168"
     app.click_map(10, 10)
@@ -240,3 +240,63 @@ def test_grass_shades_and_paths_in_the_terrain_tool(app, game_dir):
     assert sorted(beside) == [1, 1] + [2] * 7
     app.undo()
     assert not any(tile in pieces for tile in s().tiles)  # one gesture, one undo step
+
+
+def test_ruins_are_stamped_once_per_click(app, game_dir):
+    app.open_game(game_dir)
+    app.new_scenario(117, False)
+    app.kind = "ruin:3x3"
+    app._press(10, 10, 1, False)
+    app._drag(14, 10)  # the mouse slips on while the button is down: still one ruin
+    app._release(14, 10)
+    tiles = app.editor.scenario.tiles
+    assert [tiles[10 * 64 + x] for x in range(10, 16)] == [41, 42, 43, 109, 109, 109]
+    assert [tiles[y * 64 + 10] for y in range(10, 14)] == [41, 44, 47, 109]
+    app.undo()
+    assert set(app.editor.scenario.tiles) == {109}
+
+
+def test_dungeon_brushes_and_their_names(app, game_dir):
+    from war1edit.i18n import set_language
+    set_language("en")
+    app.open_game(game_dir)
+    app.new_scenario(123, False)
+    s = lambda: app.editor.scenario
+    assert list(app.kind_list.get(0, "end")) == ["earthen floor", "rock", "darker floor", "lighter floor",
+                                                 "paving", "red carpet"]
+    assert set(s().tiles) == {52} and set(s().flags) == {0x80}  # a new dungeon is solid rock to dig in
+    app.kind = "land"
+    app._press(10, 10, 1, False)
+    app._drag(16, 10)
+    app._release(16, 10)
+    assert [s().flags[y * 64 + 12] for y in (9, 10, 11, 12)] == [0x80, 0, 0, 0x80]  # dug two cells wide
+    assert s().tiles[9 * 64 + 12] in (54, 55) and s().tiles[10 * 64 + 12] in (69, 70)  # the wall and its foot
+    app.kind = app._offered[4]
+    app.click_map(13, 11)
+    assert s().tiles[11 * 64 + 13] == 75 and s().tiles[10 * 64 + 13] in (69, 70)
+    app.kind = "rock"
+    app.click_map(13, 10)
+    app.click_map(15, 10)
+    assert s().flags[11 * 64 + 13] == 0x80 and s().flags[11 * 64 + 16] == 0x80
+    app.undo()
+    app.undo()
+    assert s().flags[11 * 64 + 13] == 0
+
+
+def test_decorations_have_a_palette_of_their_own(app, game_dir):
+    from types import SimpleNamespace
+    from war1edit.gfx import DECORATIONS
+    app.open_game(game_dir)
+    app.new_scenario(117, False)
+    app.set_tool("decor")
+    assert app.decorations == list(DECORATIONS[0]) and 248 in app.decorations  # the signpost
+    at = app.decorations.index(248)
+    app._palette_click(SimpleNamespace(x=at % 8 * 32 + 5, y=at // 8 * 32 + 5), "decor")
+    assert app.tile == 248
+    app.click_map(5, 5)
+    assert app.editor.scenario.tiles[5 * 64 + 5] == 248
+    app.tile = 109
+    app.click_map(5, 5, button=3)  # the right button picks the tile up again
+    assert app.tile == 248
+    app.new_scenario(123, False)
+    assert app.decorations == list(DECORATIONS[2])

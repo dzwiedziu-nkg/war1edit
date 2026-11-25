@@ -37,14 +37,30 @@ STRINGS: dict[str, tuple[str, str]] = {
     "kind.lighter.0": ("jaśniejsza trawa", "lighter grass"),
     "kind.darker.1": ("ciemniejszy grunt", "darker ground"),
     "kind.lighter.1": ("jaśniejszy grunt", "lighter ground"),
-    "hint.smart": ("Maluj rodzaj terenu: brzegi wody, przejścia trawy, krawędzie lasu i zakręty ścieżek "
-                   "dobierają się same. Prawy przycisk przywraca ląd. Most: przeciągnij od brzegu do brzegu "
-                   "(co najmniej 4 pola).",
-                   "Paint a kind of terrain: shores, grass borders, wood edges and path bends take care of "
-                   "themselves. The right button gives land back. Bridge: drag from bank to bank "
-                   "(at least 4 cells)."),
-    "smart.unavailable": ("Ten zestaw kafelków (loch) nie ma wody, lasów ani mostów. Użyj narzędzia Kafelki.",
-                          "This tileset (dungeon) has no water, woods or bridges. Use the Tiles tool."),
+    "kind.darker.2": ("ciemniejsze klepisko", "darker floor"),
+    "kind.lighter.2": ("jaśniejsze klepisko", "lighter floor"),
+    "kind.floor": ("klepisko", "earthen floor"),
+    "kind.rock": ("skała", "rock"),
+    "kind.paved": ("bruk", "paving"),
+    "kind.carpet": ("czerwony dywan", "red carpet"),
+    "kind.ruin": ("zgliszcza {size}", "ruins {size}"),
+    "tool.decor": ("Dekoracje", "Decorations"),
+    "hint.decor": ("Kamienie, krzaki, kratery, drogowskaz, skrzynie, meble i inne ozdoby terenu. Lewy przycisk "
+                   "stawia wybrany kafelek, prawy pobiera kafelek z mapy.",
+                   "Stones, bushes, craters, the signpost, chests, furniture and other scenery. The left button "
+                   "places the chosen tile, the right one picks a tile up from the map."),
+    "hint.smart": ("Maluj rodzaj terenu: brzegi wody, przejścia trawy i bruku, krawędzie lasu, zakręty i "
+                   "rozwidlenia ścieżek, ściany jaskiń dobierają się same. Prawy przycisk przywraca ląd "
+                   "(w lochu: klepisko). Most: przeciągnij od brzegu do brzegu (co najmniej 4 pola). "
+                   "Zgliszcza: kliknij lewy górny róg.",
+                   "Paint a kind of terrain: shores, grass and paving borders, wood edges, path bends and "
+                   "junctions, cave walls take care of themselves. The right button gives land back (in a "
+                   "dungeon: earthen floor). Bridge: drag from bank to bank (at least 4 cells). "
+                   "Ruins: click where the top left corner goes."),
+    "smart.unavailable": ("W oryginalnych mapach z tym zestawem kafelków edytor nie znalazł reguł terenu. "
+                          "Użyj narzędzia Kafelki.",
+                          "The editor found no terrain rules in the original maps of this tileset. "
+                          "Use the Tiles tool."),
     "tool.units": ("Jednostki", "Units"),
     "tool.roads": ("Drogi", "Roads"),
     "tool.walls": ("Mury", "Walls"),
