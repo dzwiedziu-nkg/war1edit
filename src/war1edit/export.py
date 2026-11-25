@@ -30,6 +30,7 @@ ERAS = (pud.ERA_FOREST, pud.ERA_SWAMP, pud.ERA_WASTELAND)
 # When the cells around a corner disagree evenly, the first of these wins: a path or a ford must not break up.
 ON_A_TIE = (pud.LIGHT_COAST, pud.LIGHT_WATER, pud.DARK_COAST, pud.DARK_GRASS, pud.LIGHT_GRASS, pud.FOREST, pud.MOUNTAINS)
 GOLD_PER_UNIT = 2500
+NO_GOING = (pud.LIGHT_WATER, pud.DARK_WATER, pud.FOREST, pud.MOUNTAINS)
 
 
 def _ground_kinds(terrain: Terrain, tiles) -> dict[int, int]:
@@ -110,17 +111,24 @@ def export_pud(s: Scenario, terrain: Terrain, tiles, footprints: dict[int, tuple
     fixed: set[tuple[int, int]] = set()
     units: list[pud.PudUnit] = []
 
-    def place(kind: int, x: int, y: int, player: int, value: int = 0, count: bool = True) -> bool:
+    def nearby(reach: int) -> list[tuple[int, int]]:
+        return sorted(((dx, dy) for dx in range(-reach, reach + 1) for dy in range(-reach, reach + 1)),
+                      key=lambda d: (max(abs(d[0]), abs(d[1])), d))
+
+    def place(kind: int, x: int, y: int, player: int, value: int = 0, start: bool = False) -> bool:
+        """Puts a unit at the free spot nearest to x, y. A start location goes anywhere on the map, but on open ground."""
         w, h = pud.UNIT_SIZE.get(kind, (1, 1))
-        for dx, dy in sorted(((dx, dy) for dx in range(-3, 4) for dy in range(-3, 4)), key=lambda d: (max(abs(d[0]), abs(d[1])), d)):
-            px, py = min(max(x + dx, 0), size - w), min(max(y + dy, 0), size - h)
-            cells = {(px + i, py + j) for i in range(w) for j in range(h)}
-            if not cells & taken:
+        for on_open_ground in (True, False) if start else (False,):
+            for dx, dy in nearby(size if start else 3):
+                px, py = min(max(x + dx, 0), size - w), min(max(y + dy, 0), size - h)
+                cells = {(px + i, py + j) for i in range(w) for j in range(h)}
+                if cells & taken or (on_open_ground and any(grid[py + j][px + i] in NO_GOING for i in (0, 1) for j in (0, 1))):
+                    continue
                 taken.update(cells)
                 units.append(pud.PudUnit(px, py, kind, player, value))
                 if w > 1:  # a building needs ground one may build on, whatever was there
                     fixed.update((px + i, py + j) for i in range(w + 1) for j in range(h + 1))
-                notes["moved"] += count and (px, py) != (x, y)
+                notes["moved"] += not start and (px, py) != (x, y)
                 return True
         return False
 
@@ -147,7 +155,7 @@ def export_pud(s: Scenario, terrain: Terrain, tiles, footprints: dict[int, tuple
                                         s.gold[player], s.lumber[player], 0)
         home = next((u for u in mine if u.type in HALLS), mine[0] if mine else None)
         x, y = (home.x - 1, home.y) if home else ((s.camera[0] + 7) * scale, (s.camera[1] + 5) * scale)
-        place(pud.ORC_START if side == pud.SIDE_ORC else pud.HUMAN_START, x, y, player, count=False)
+        place(pud.ORC_START if side == pud.SIDE_ORC else pud.HUMAN_START, x, y, player, start=True)
 
     walls: dict[tuple[int, int], int] = {}
     for orc in (False, True):

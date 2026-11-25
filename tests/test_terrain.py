@@ -345,6 +345,8 @@ def test_three_paths_meet_in_a_junction_piece(terrain):
     assert s.tiles[10 * MAP + 10] == PATH + (N | W | E) and paths_drawn_right(s)
     terrain.paint(s, 9, 10, "land")
     assert s.tiles[10 * MAP + 10] == PATH + (N | E) and paths_drawn_right(s)
+    terrain.paint(s, 40, 40, "path")  # a piece all alone lies west-east
+    assert s.tiles[40 * MAP + 40] == PATH + (W | E)
 
 
 def test_a_signpost_in_the_bend_of_a_path_is_not_taken_for_a_piece_of_it(terrain):

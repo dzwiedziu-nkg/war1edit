@@ -48,6 +48,7 @@ ROCK_SOLID = 0.95     # share of a rock tile's cells that lie in rock at least t
 FOOT_OF_ROCK = 0.9    # share of a floor tile's cells that lie beside rock, for it to belong to the rock wall
 FOOT_COMMON = 3
 FOOT_SHARE = 0.1      # share of the open cells touching rock that such tiles must cover for the rock to be a cave
+USUAL_SEEN, USUAL_SHARE = 3, 0.15  # a wall tile is seen this often, and this large a part of the time, in some surroundings
 # First of the nine tiles of burnt ground per tileset (forest, swamp, dungeon), in reading order:
 # NW corner, N edge, NE corner, W edge, middle, E edge, SW corner, S edge, SE corner.
 RUIN_TILES = (41, 42, None)
@@ -425,12 +426,23 @@ class Terrain:
                         at_wall[tile] += any(cave(s, x + dx, y + dy) for dx, dy in ORTHOGONAL)
                         for key in self._foot_keys(s, x, y):
                             foot.setdefault(key, Counter())[tile] += 1
-        self.foot_tiles = {tile for tile, n in seen.items() if n >= FOOT_COMMON and beside[tile] >= FOOT_OF_ROCK * n}
+        def usual(tables, among):
+            """Tiles that are an everyday choice somewhere. A chest in a niche of the wall or a cobweb at its foot
+            sits as close to the rock as rock itself, but only ever as the odd one out among many."""
+            return {tile for key, tiles in tables.items() if len(key) == 1 for tile, n in tiles.items()
+                    if tile in among and n >= USUAL_SEEN and n >= USUAL_SHARE * sum(tiles.values())}
+
+        self.foot_tiles = usual(foot, {tile for tile, n in seen.items() if n >= FOOT_COMMON and beside[tile] >= FOOT_OF_ROCK * n})
+        self.rock_tiles = usual({(mask,): tiles for mask, tiles in rock.items()}, self.rock_tiles)
         if 0 not in rock or sum(at_wall[tile] for tile in self.foot_tiles) < FOOT_SHARE * sum(at_wall.values()):
             self.rock_tiles, self.foot_tiles = set(), set()
             return  # nothing here looks like a cave
-        self.rock = {mask: _top(tiles) for mask, tiles in rock.items()}
-        self.rock_rough = {mask: _top(tiles) for mask, tiles in rough.items()}
+
+        def tops(tables):
+            kept = {key: Counter({tile: n for tile, n in tiles.items() if tile in self.rock_tiles}) for key, tiles in tables.items()}
+            return {key: _top(tiles) for key, tiles in kept.items() if tiles}
+
+        self.rock, self.rock_rough = tops(rock), tops(rough)
         self.foot = {key: _top(tiles) for key, tiles in foot.items()}
         for tile in self.foot_tiles:
             self.corners.pop(tile, None)  # the foot of a wall is the wall's business, not the floor brush's
@@ -549,10 +561,17 @@ class Terrain:
             ground = {"land": LAND, "water": WATER}.get(kind)
             if ground is None:
                 ground = self.corners[int(kind.partition(":")[2])][0]
-            # floor painted on rock digs a cave, and that is never narrower than two cells
-            cells = self._clump(x, y) if self.rock and s.flags[y * MAP + x] == FOREST_FLAG else [(x, y)]
-            changed = set()
-            for cx, cy in cells:
+            # Floor painted on cave rock digs a cave, and that is never narrower than two cells. What is open
+            # already, or built by hand (a stone wall, a chest), is not dug up along with it.
+            cells = [(x, y)]
+            if self._is_cave_rock(s, x, y):
+                cells += [cell for cell in self._clump(x, y) if cell != (x, y) and self._is_cave_rock(s, *cell)]
+                for cx, cy in cells:  # dig first: the ground is then laid on open floor and gets its borders there
+                    s.tiles[cy * MAP + cx], s.flags[cy * MAP + cx] = self.land, self.usual_flag.get(self.land, 0)
+                self._refit_cave(s, set(cells))
+            changed = set(cells)
+            # a ground that only lies inside another (the carpet on paving) needs the cells around it for that other one
+            for cx, cy in cells if self.inside.get(ground, LAND) == LAND else cells[:1]:
                 changed |= self._set_corners(s, cx, cy, ground)
         self._refit_woods(s, changed)
         self._refit_paths(s, changed)
@@ -573,7 +592,7 @@ class Terrain:
             fx, fy = queue.pop()
             for cx, cy in ((fx + dx, fy + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)):
                 if self._is_cave_rock(s, cx, cy) and not self._in_clump(s, cx, cy):
-                    s.tiles[cy * MAP + cx], s.flags[cy * MAP + cx] = self.land, self.usual_flag.get(self.land, 0)
+                    self._blend(s, cx, cy)
                     changed.add((cx, cy))
                     queue.append((cx, cy))
         near = {(fx + dx, fy + dy) for fx, fy in changed for dx in (-1, 0, 1) for dy in (-1, 0, 1)}
@@ -584,11 +603,27 @@ class Terrain:
         # the foot of a wall depends on the wall tile above it, hence one step further out and only now
         for cx, cy in {(nx + dx, ny + dy) for nx, ny in near for dx in (-1, 0, 1) for dy in (-1, 0, 1)}:
             if _inside(cx, cy) and s.flags[cy * MAP + cx] == 0:
-                wanted = next((self.foot[key] for key in self._foot_keys(s, cx, cy) if key in self.foot), None)
+                keys = self._foot_keys(s, cx, cy)
+                if keys and keys[0][1] is not None and keys[0][1] not in self.rock_tiles:
+                    keys = keys[:1]  # under a built wall or a chest: only what the originals put under that very thing
+                wanted = next((self.foot[key] for key in keys if key in self.foot), None)
                 if wanted in self.foot_tiles:
                     s.tiles[cy * MAP + cx] = wanted
                 elif s.tiles[cy * MAP + cx] in self.foot_tiles:
-                    s.tiles[cy * MAP + cx] = self.land
+                    self._blend(s, cx, cy)  # no wall above it any more
+
+    def _blend(self, s: Scenario, x: int, y: int) -> None:
+        """Turns a cell that stops being rock or the foot of a wall into the floor its neighbours call for.
+
+        While it belonged to the wall, paving laid beside it had nothing to border on; now it does. Where the
+        neighbours ask for something no tile draws, the cell becomes plain floor and they are the ones to adapt.
+        """
+        shape = tuple(self._vertex(s, vx, vy) or LAND for vx, vy in ((x, y), (x + 1, y), (x, y + 1), (x + 1, y + 1)))
+        s.flags[y * MAP + x] = self.usual_flag.get(self.land, 0)
+        if shape in self.plain:
+            s.tiles[y * MAP + x] = self._pick(shape, self._neighbours(s, x, y))
+        else:
+            self._set_corners(s, x, y, LAND)
 
     def _is_cave_rock(self, s: Scenario, x: int, y: int) -> bool:
         return _inside(x, y) and s.flags[y * MAP + x] == FOREST_FLAG and s.tiles[y * MAP + x] in self.rock_tiles
@@ -713,7 +748,9 @@ class Terrain:
             around = tuple(final(cx + dx, cy + dy) for dx, dy in ORTHOGONAL)
             chosen[cx, cy] = self._pick(wanted, around)
         for (cx, cy), tile in chosen.items():
-            s.tiles[cy * MAP + cx], s.flags[cy * MAP + cx] = tile, self.usual_flag.get(tile, 0)
+            s.tiles[cy * MAP + cx] = tile
+            if (cx, cy) == (x, y) or s.flags[cy * MAP + cx] in (0, WATER_FLAG, FOREST_FLAG):
+                s.flags[cy * MAP + cx] = self.usual_flag.get(tile, 0)  # a mark of another kind on a neighbour stays
         # Open water beside the change may now be nearer to, or farther from, a shore: let it pick its shade
         # again -- but only where the originals show what belongs there; a guess would paint dark squares.
         for cx, cy in {(nx + dx, ny + dy) for nx, ny in new for dx, dy in ORTHOGONAL} - set(new):

@@ -78,7 +78,9 @@ def test_terrain_becomes_what_warcraft_2_has_nearest(forest):
     assert size == 64 and struct.unpack("<H", sections["ERA "])[0] == pud.ERA_FOREST
     assert kinds(tiles, size, 15, 6) == {pud.LIGHT_WATER} and kinds(tiles, size, 50, 20) == {pud.LIGHT_GRASS}
     assert kinds(tiles, size, 41, 5) == {pud.DARK_GRASS}
-    assert pud.FOREST in kinds(tiles, size, 30, 6) and pud.FOREST in kinds(tiles, size, 31, 7)
+    # a clump of trees keeps its size: its four cells are half wood, as they are drawn in Warcraft 1
+    assert all(kinds(tiles, size, x, y) == {pud.FOREST, pud.LIGHT_GRASS} for x in (30, 31) for y in (6, 7))
+    assert kinds(tiles, size, 29, 6) == kinds(tiles, size, 32, 7) == {pud.LIGHT_GRASS}
     # a path is a thin line of bare earth, drawn along the upper edge of its cells
     assert kinds(tiles, size, 5, 20) == kinds(tiles, size, 5, 19) == {pud.LIGHT_COAST, pud.LIGHT_GRASS}
     assert kinds(tiles, size, 5, 21) == kinds(tiles, size, 5, 18) == kinds(tiles, size, 9, 20) == {pud.LIGHT_GRASS}
@@ -110,6 +112,21 @@ def test_units_players_and_walls(forest):
     assert kinds(tiles, size, 34, 30) == {pud.LIGHT_GRASS}
 
 
+def test_what_does_not_fit_is_moved_and_counted(forest):
+    s = Scenario.blank(117, 0, test_terrain.LAND)
+    s.units = [Unit(12, 10, FOOTMAN, 0), Unit(10, 10, TOWN_HALL_1, 0), Unit(13, 13, TOWER_1, 1)]  # the hall is 4x4 there
+    s.walls = [Segment(8, 11, 16, 11, 0)]
+    s.objectives = "x" * 39
+    data, notes = export_pud(s, forest, FOREST_LOOKS, FOOTPRINTS)
+    sections, size, tiles, units = read(data)
+    assert (10, 10, pud.TOWN_HALL, 0, 0) in units            # buildings are placed first and stay where they stood
+    assert (12, 10, pud.FOOTMAN, 0, 0) not in units and notes == {"roads": 0, "bridges": 0, "dropped": 0, "moved": 2}
+    assert sum(kind == pud.FOOTMAN for _, _, kind, _, _ in units) == 1 and sum(kind == pud.MAGE_TOWER for _, _, kind, _, _ in units) == 1
+    # the wall runs up to the hall on both sides and does not go through it
+    assert [tiles[11 * size + x] >> 8 == 8 or tiles[11 * size + x] >> 4 == 9 for x in range(8, 17)] == [True, True] + [False] * 4 + [True] * 3
+    assert len(sections["DESC"]) == 32 and sections["DESC"].endswith(b"\0")
+
+
 def test_twice_the_size_keeps_every_place_and_gives_shores_room(forest):
     s = scenario(forest)
     data, _ = export_pud(s, forest, FOREST_LOOKS, FOOTPRINTS, scale=2)
@@ -138,7 +155,7 @@ def test_a_dungeon_becomes_wasteland_rock(cave):
     assert struct.unpack("<H", sections["ERA "])[0] == pud.ERA_WASTELAND
     assert kinds(tiles, size, 40, 40) == {pud.MOUNTAINS} and kinds(tiles, size, 17, 14) == {pud.LIGHT_COAST}
     assert kinds(tiles, size, 12, 12) == {pud.LIGHT_GRASS}
-    assert units == [(7, 5, pud.HUMAN_START, 0, 0)]  # nobody lives here yet: only the place where the player starts
+    assert units == [(8, 8, pud.HUMAN_START, 0, 0)]  # nobody lives here yet; the player starts on open floor, not in rock
 
 
 def test_anything_at_all_can_be_exported(forest):

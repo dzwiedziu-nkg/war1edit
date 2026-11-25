@@ -5,7 +5,8 @@ west 2, south 4, east 8, then the diagonals NW 16, NE 32, SW 64, SE 128); the fl
 of a rock wall to its north is 3000 + a mask of its rock neighbours; other floor is 100. Rock is
 never thinner than two cells. Thin walls are built of a stone tile (900) that throws a shadow
 (901) on the floor south of it. Paving borders the earthen floor the way dark grass borders land
-(500 + corner bits). The code under test is told none of this.
+(500 + corner bits). Here and there a chest (910) stands in a niche of the rock wall and a cobweb
+(920) hangs at the foot of one. The code under test is told none of this.
 """
 import random
 
@@ -14,7 +15,7 @@ import pytest
 from war1edit.scenario import MAP, Scenario
 from war1edit.terrain import Terrain
 
-FLOOR, ROCK, FOOT, PAVED, STONE, SHADOW = 100, 2000, 3000, 515, 900, 901
+FLOOR, ROCK, FOOT, PAVED, STONE, SHADOW, CHEST, COBWEB = 100, 2000, 3000, 515, 900, 901, 910, 920
 AROUND = ((0, -1), (-1, 0), (0, 1), (1, 0), (-1, -1), (1, -1), (-1, 1), (1, 1))
 
 
@@ -79,6 +80,10 @@ def original_level(seed):
             bits = [v in paved for v in ((x, y), (x + 1, y), (x, y + 1), (x + 1, y + 1))]
             if any(bits):
                 s.tiles[y * MAP + x] = 500 + bits[0] * 8 + bits[1] * 4 + bits[2] * 2 + bits[3]
+    for x, y in ((6, 2), (33, 29), (24, 3)):       # chests in the wall above a room: solid like rock, but no rock
+        s.tiles[y * MAP + x] = CHEST
+    for x, y in ((8, 3), (36, 30), (7, 40)):       # cobwebs where a wall meets the floor
+        s.tiles[y * MAP + x] = COBWEB
     for x0, y0, length in ((32, 37, 14), (5, 43, 6), (21, 12, 4)):  # stone walls across rooms
         for x in range(x0, x0 + length):
             s.tiles[y0 * MAP + x], s.flags[y0 * MAP + x] = STONE, 0x80
@@ -103,6 +108,7 @@ def test_learns_rock_floor_and_paving_without_any_water(terrain):
     paved = terrain.corners[PAVED][0]
     assert terrain.corners[500 + 0b0101] == (0, paved, 0, paved) and terrain.inside == {paved: 0}
     assert STONE not in terrain.rock_tiles and SHADOW not in terrain.foot_tiles
+    assert CHEST not in terrain.rock_tiles and COBWEB not in terrain.foot_tiles  # scenery, however close to the rock
     assert FOOT + 0b110001 not in terrain.corners  # the foot of a wall is no place for paving
 
 
@@ -152,6 +158,37 @@ def test_a_stone_wall_built_by_hand_is_not_cave_rock(terrain):
     terrain.paint(s, 9, 12, "land")
     terrain.paint(s, 14, 12, "land")
     assert s.tiles == before
+    terrain.paint(s, 11, 11, "land")  # floor painted on one piece of the wall takes that piece away, nothing more
+    assert [s.tiles[11 * MAP + x] for x in range(10, 14)] == [STONE, FLOOR, STONE, STONE]
+    assert sum(a != b for a, b in zip(s.tiles, before)) == 1 and s.flags[11 * MAP + 11] == 0
+
+
+def test_scenery_put_in_by_hand_survives_the_brush(terrain):
+    s = blank()
+    room(terrain, s, 8, 8, 9, 6)
+    s.tiles[11 * MAP + 12], s.flags[11 * MAP + 12] = CHEST, 0x80  # a chest in the middle of the room
+    s.tiles[11 * MAP + 14] = COBWEB                                  # a cobweb on the open floor
+    s.flags[12 * MAP + 9] = 0x20                                     # a cell somebody marked in the Passability tool
+    terrain.paint(s, 13, 12, "land")
+    terrain.paint(s, 10, 10, "rock")
+    terrain.paint(s, 15, 9, "land")
+    assert (s.tiles[11 * MAP + 12], s.flags[11 * MAP + 12]) == (CHEST, 0x80) and s.tiles[11 * MAP + 14] == COBWEB
+    terrain.paint(s, 10, 13, f"ground:{PAVED}")  # the marked cell gets a border tile and keeps its mark
+    assert s.tiles[12 * MAP + 9] == 500 + 0b0001 and s.flags[12 * MAP + 9] == 0x20
+
+
+def test_floor_freed_from_under_a_wall_borders_the_paving_beside_it(terrain):
+    s = blank()
+    terrain.paint(s, 30, 30, "land")
+    terrain.paint(s, 30, 28, f"ground:{PAVED}")  # dug right above: the old wall's foot is plain floor now
+    assert [s.tiles[30 * MAP + x] for x in (30, 31)] == [500 + 0b1100] * 2
+    assert [s.tiles[29 * MAP + x] for x in (30, 31)] == [PAVED] * 2
+    s = blank()
+    room(terrain, s, 8, 8, 6, 4)
+    room(terrain, s, 9, 9, 4, 2, f"ground:{PAVED}")  # paving up to the foot of the north wall
+    room(terrain, s, 8, 5, 6, 3)                      # then that wall is dug away
+    assert [s.tiles[8 * MAP + x] for x in range(8, 14)] == [501, 503, 503, 503, 503, 502]
+    assert [s.tiles[9 * MAP + x] for x in range(9, 13)] == [PAVED] * 4  # digging beside paving does not eat it
 
 
 def test_paving_stops_at_the_foot_of_a_wall(terrain):

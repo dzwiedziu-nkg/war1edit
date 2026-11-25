@@ -254,6 +254,9 @@ def test_export_to_warcraft_2(app, game_dir, tmp_path):
         assert len(sections["UNIT"]) // 8 == len(app.editor.scenario.units) - notes["dropped"] + 2  # and two start places
         assert notes["roads"] > 0 and notes["dropped"] == 0
     assert not app.editor.dirty  # exporting changes nothing in the scenario
+    with pytest.raises(OSError) as failure:
+        app.export_war2(tmp_path / "no such folder" / "map.pud", 1)
+    assert failure.value.filename.endswith("map.pud")  # the dialog names the file asked for, not a temporary one
 
 
 def test_ruins_are_stamped_once_per_click(app, game_dir):
@@ -304,6 +307,7 @@ def test_decorations_have_a_palette_of_their_own(app, game_dir):
     app.new_scenario(117, False)
     app.set_tool("decor")
     assert app.decorations == list(DECORATIONS[0]) and 248 in app.decorations  # the signpost
+    assert app.tile == app.decorations[0]  # something from this palette is chosen at once, not the tile used before
     at = app.decorations.index(248)
     app._palette_click(SimpleNamespace(x=at % 8 * 32 + 5, y=at // 8 * 32 + 5), "decor")
     assert app.tile == 248

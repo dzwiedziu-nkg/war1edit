@@ -69,6 +69,25 @@ def test_legalize_touches_only_the_cells_that_cannot_be_drawn():
     assert legalize(out) == out  # and what can be drawn is left alone
 
 
+def test_a_fixed_corner_makes_even_water_give_way():
+    g = flat(4, LIGHT_WATER)
+    g[2][2] = LIGHT_GRASS
+    out = legalize(g, {(2, 2)})
+    terrain_tiles(out)
+    assert out[2][2] == LIGHT_GRASS and all(out[y][x] == LIGHT_COAST for x in (1, 2, 3) for y in (1, 2, 3) if (x, y) != (2, 2))
+    assert out[0][0] == LIGHT_WATER
+    g = flat(2, LIGHT_GRASS)   # one cell with fixed grass, water and dark grass: both sit beside grass, one must go
+    g[0][1], g[1][0] = LIGHT_WATER, DARK_GRASS
+    out = legalize([row[:2] for row in g[:2]], {(0, 0)})
+    terrain_tiles(out)
+    assert out[0][0] == LIGHT_GRASS and LIGHT_WATER not in out[0] + out[1]
+
+
+def test_a_long_description_is_cut_to_fit():
+    data = build_pud(size=32, era=0, description="d" * 50, tiles=terrain_tiles(flat(32, LIGHT_GRASS)), units=[], players={})
+    assert parse_pud(data)["DESC"] == b"d" * 31 + b"\0"
+
+
 def test_legalize_random_grids_are_always_drawable():
     rng = random.Random(1)
     for _ in range(300):

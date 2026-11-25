@@ -54,6 +54,9 @@ def _save(path: Path, data: bytes) -> None:
     try:
         tmp.write_bytes(data)
         os.replace(tmp, path)
+    except OSError as e:
+        e.filename = str(path)  # the file the user asked for, not the helper beside it
+        raise
     finally:
         with contextlib.suppress(OSError):
             tmp.unlink(missing_ok=True)
@@ -437,6 +440,9 @@ class App(tk.Tk):
         else:
             hint = "" if name == "select" else t("hint.cells" if name in ("roads", "walls") else f"hint.{name}")
         self.hint.configure(text=hint)
+        if name == "decor" and self.decorations and self.tile not in self.decorations:
+            self.tile = self.decorations[0]  # or the first click would paint whatever the Tiles tool held
+            self._mark_tile()
         if name != "select":
             self.selected = None
         self._changed()

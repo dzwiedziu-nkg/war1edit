@@ -228,6 +228,7 @@ def test_tables_of_ruins_and_decorations_fit_the_tilesets(game_archive):
         assert len(set(chosen)) == len(chosen) > 10 and max(chosen) < len(tiles)
         terrain = terrains[tileset]
         assert not set(chosen) & (terrain.land_tiles | set(terrain.grounds.values()) | set(terrain.path_links))
+        assert not set(chosen) & (terrain.rock_tiles | terrain.foot_tiles)  # or the cave brush would sweep them away
         if RUIN_TILES[tileset] is not None:  # burnt ground is dark: every ruin tile is darker than plain land
             dark = lambda tile: ImageStat.Stat(tiles[tile].convert("L")).mean[0]
             assert all(dark(RUIN_TILES[tileset] + part) < dark(terrain.land) for part in range(9))
