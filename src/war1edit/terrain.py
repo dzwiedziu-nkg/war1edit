@@ -9,7 +9,8 @@ user's own game:
   Grounds form a tree: water and most grass shades border plain land, but a shade may also
   exist only inside another shade; the brush lays the grounds in between by itself.
 * Woods. A tree tile depends on which of the eight neighbouring cells hold trees.
-* Paths. A piece of path leaves its cell by two sides; which piece depends on where the path goes on.
+* Paths. A piece of path leaves its cell by two sides, a junction by three; which piece depends on
+  where the path goes on.
 * Bridges. Three cells wide, with two fixed lines at each end and a middle that stretches.
 """
 from collections import Counter, deque
@@ -35,7 +36,9 @@ GROUND_MUTUAL = 0.15  # two tiles are textures of one ground if each lies beside
 BORDER_SHAPES = 7     # of the 8 edge and outer-corner tiles a ground needs towards the ground around it
 PATH_COMMON = 6       # a path piece occurs at least this often ...
 PATH_LINK = 0.3       # ... and on the sides it leaves by, plain land lies beside it more rarely than this
+PATH_JOINED = 3       # ... and it leaves by a side if, at least one time in this many, a path leads in from there
 PATH_PIECES = (W | E, N | S, N | W, N | E, S | W, S | E)
+OPPOSITE = {N: S, S: N, W: E, E: W}
 
 
 def _inside(x: int, y: int) -> bool:
@@ -307,6 +310,28 @@ class Terrain:
         for _ in range(3):  # decoration (rocks, flowers) has plain land all around, so it counts as plain land too
             plain = {tile for tile in candidates if not links(tile, plain)} | self.land_tiles
         pieces = {tile: links(tile, plain) for tile in candidates if links(tile, plain)}
+        # That was a first guess from what is common. Now the pieces vouch for each other: a tile is a piece
+        # if paths lead into it. This finds the rare junctions and drops the signpost that only stands by a path.
+        for _ in range(4):
+            led_into: dict[int, Counter] = {}
+            for s in levels:
+                for y in range(MAP):
+                    for x in range(MAP):
+                        tile = s.tiles[y * MAP + x]
+                        if self._on_land(s, x, y) and tile not in self.land_tiles:
+                            for dx, dy, side in SIDES:
+                                if self._on_land(s, x + dx, y + dy) and pieces.get(s.tiles[(y + dy) * MAP + x + dx], 0) & OPPOSITE[side]:
+                                    led_into.setdefault(tile, Counter())[side] += 1
+            vouched = {}
+            for tile, seen in led_into.items():
+                sides = [side for side, n in seen.items() if PATH_JOINED * n >= use[tile]]
+                if len(sides) < 3:  # a junction seen even once is believed; anything less must show up twice
+                    sides = [side for side in sides if seen[side] >= 2]
+                if len(sides) >= 2:
+                    vouched[tile] = sum(sides)
+            if vouched == pieces:
+                break
+            pieces = vouched
         by_links: dict[int, Counter] = {}
         for tile, mask in pieces.items():
             by_links.setdefault(mask, Counter())[tile] += use[tile]
@@ -429,12 +454,9 @@ class Terrain:
                     s.tiles[cy * MAP + cx] = self._path_piece(goes_on)
 
     def _path_piece(self, goes_on: int) -> int:
-        if goes_on in self.paths:
-            return self.paths[goes_on]
-        # an end, a lone piece or a junction the tileset has no picture for: a straight piece does
-        if goes_on in (N, S) or (goes_on & (N | S) == N | S and goes_on & (W | E) != W | E):
-            return self.paths[N | S]
-        return self.paths[W | E]
+        # An end, a lone piece or a crossing the tileset has no picture for gets the piece that is
+        # wrong on the fewest sides; a straight one if there is a choice.
+        return self.paths[min(self.paths, key=lambda mask: (bin(mask ^ goes_on).count("1"), mask not in (N | S, W | E), -mask))]
 
     def _refit_woods(self, s: Scenario, changed: set[tuple[int, int]]) -> None:
         """After trees were planted or lost at `changed`: clear what is too thin to draw, redraw the rest."""

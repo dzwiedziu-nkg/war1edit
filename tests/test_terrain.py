@@ -4,7 +4,8 @@ Made-up rules: a shore tile is 100 + its corners read as bits (top-left 8, top-r
 bottom-left 2, bottom-right 1; 1 = water); a forest tile is 1000 + a mask of the forest
 neighbours that matter; a bridge tile is 300/400 + its position. Dark grass borders ordinary
 land the same way as water does (500 + bits); a glade exists only inside dark grass (600 + bits,
-0 = dark grass); a path piece is 700 + the sides it leaves by (north 1, west 2, south 4, east 8).
+0 = dark grass); a path piece is 700 + the sides it leaves by (north 1, west 2, south 4, east 8);
+there are pieces for three paths meeting, none for four. A signpost (950) often stands in the bend of a path.
 The code under test is told none of this: it must work it out from the "original levels" below,
 as it does for the real game.
 """
@@ -16,10 +17,11 @@ from war1edit.scenario import MAP, Scenario
 from war1edit.terrain import Terrain
 
 LAND, WATER, DARK, GLADE = 100, 115, 515, 615
-PATH = 700
+PATH, SIGNPOST = 700, 950
 N, W, S, E, NW, NE, SW, SE = 1, 2, 4, 8, 16, 32, 64, 128
 H_BRIDGE = [[300 + r * 10 + c for c in range(7)] for r in range(3)]   # 7 long, 3 wide
 V_BRIDGE = [[400 + r * 10 + c for c in range(3)] for r in range(7)]   # 3 wide, 7 long
+JUNCTIONS = (N | W | S, N | W | E, N | S | E, W | S | E)
 
 
 def shore(tl, tr, bl, br):
@@ -94,6 +96,11 @@ def original_level():
         cells += [(x0 + dx, y0 + 5) for dx in range(1, 6)] + [(x0 + 5, y0 + 5 - dy) for dy in range(1, 3)]
         cells += [(x0 + 5 + dx, y0 + 3) for dx in range(1, 3)]
         paths |= set(cells)
+        s.tiles[(y0 + 4) * MAP + x0 + 1] = SIGNPOST  # paths pass it on three sides, none leads into it
+    # each way three paths can meet occurs just once: the real maps are as stingy with junctions
+    paths |= {(x, 18) for x in range(30, 47)} | {(38, y) for y in range(19, 22)}
+    paths |= {(x, 26) for x in range(30, 47)} | {(38, y) for y in range(23, 26)}
+    paths |= {(38, y) for y in range(29, 37)} | {(x, 31) for x in range(39, 42)} | {(x, 34) for x in range(35, 38)}
     for x, y in paths:
         sides = path_tile(paths, x, y) - PATH
         if sides in (N, S, W, E):  # where a path ends, the mappers used an ordinary straight piece
@@ -253,11 +260,11 @@ def path_cells(s):
 
 
 def paths_drawn_right(s):
-    """Every piece leaves by exactly the sides where the path goes on; ends and junctions may be any piece."""
+    """Every piece leaves by exactly the sides where the path goes on; ends and crossings of four may be any piece."""
     cells = path_cells(s)
     for x, y in cells:
         wanted = path_tile(cells, x, y) - PATH
-        if bin(wanted).count("1") == 2 and s.tiles[y * MAP + x] != PATH + wanted:
+        if bin(wanted).count("1") in (2, 3) and s.tiles[y * MAP + x] != PATH + wanted:
             return False
     return True
 
@@ -320,6 +327,31 @@ def test_a_path_runs_on_plain_land_whatever_was_there(terrain):
     assert all(terrain.corners[s.tiles[10 * MAP + x]] == (0, 0, 0, 0) for x in range(8, 34))
     terrain.paint(s, 15, 10, "water")  # water takes a path cell away, the neighbours become ends
     assert (15, 10) not in path_cells(s) and paths_drawn_right(s) and seams_fit(terrain, s)
+
+
+def test_three_paths_meet_in_a_junction_piece(terrain):
+    s = blank()
+    for x in range(8, 13):
+        terrain.paint(s, x, 10, "path")
+    for y in range(11, 14):
+        terrain.paint(s, 10, y, "path")
+    assert s.tiles[10 * MAP + 10] == PATH + (W | S | E) and paths_drawn_right(s)
+    for y in range(7, 10):  # a fourth arm: no piece joins four paths, so three of them stay joined
+        terrain.paint(s, 10, y, "path")
+    assert s.tiles[10 * MAP + 10] - PATH in JUNCTIONS and paths_drawn_right(s)
+    terrain.paint(s, 10, 11, "land")
+    assert s.tiles[10 * MAP + 10] == PATH + (N | W | E) and paths_drawn_right(s)
+    terrain.paint(s, 9, 10, "land")
+    assert s.tiles[10 * MAP + 10] == PATH + (N | E) and paths_drawn_right(s)
+
+
+def test_a_signpost_in_the_bend_of_a_path_is_not_taken_for_a_piece_of_it(terrain):
+    assert SIGNPOST not in terrain.path_links and set(terrain.paths) == {N | S, W | E, N | W, N | E, W | S, S | E, *JUNCTIONS}
+    s = blank()
+    s.tiles[11 * MAP + 10] = SIGNPOST
+    for x in range(8, 13):
+        terrain.paint(s, x, 10, "path")
+    assert s.tiles[11 * MAP + 10] == SIGNPOST and s.tiles[10 * MAP + 10] == PATH + (W | E)
 
 
 def test_decoration_the_brush_does_not_understand_is_left_alone(terrain):
