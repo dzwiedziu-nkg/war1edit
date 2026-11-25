@@ -63,7 +63,7 @@ def english_after_each_test():
 
 def build_level_info(*, text_first=True, objectives=b"destroy\nall", units=b"", roads=b"", walls=b"",
                      ai=b"", tileset=0, terrain=63, passable=64) -> bytes:
-    """A level description laid out as docs/format-notes.md says, built without war1edit.level."""
+    """A level description laid out as the game stores it, built without war1edit.level."""
     head = bytearray(0xDC)
     struct.pack_into("<I", head, 0, 0x00200983)
     head[0x36:0x3A] = b"\xff" * 4

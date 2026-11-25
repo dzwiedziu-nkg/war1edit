@@ -1,4 +1,4 @@
-"""Writer for WarCraft II map files (.pud). Standard library only; see docs/pud-notes.md.
+"""Writer for WarCraft II map files (.pud). Standard library only.
 
 Terrain is described as a grid of corner kinds; WarCraft II "boundary tiles" mix at most
 two kinds, one per corner. Everything here is format knowledge or generated, no game data.
@@ -181,7 +181,7 @@ def _is_wall(tile: int) -> bool:
 
 
 def tile_movement_action(tile: int) -> tuple[int, int]:
-    """(SQM, REGM) value for a map tile; derived from terrain (see docs/pud-notes.md)."""
+    """(SQM, REGM) value for a map tile; derived from terrain."""
     if _is_wall(tile):
         orc = tile >> 8 == 9 or tile >> 4 in (0xA, 0xC)
         return (0x89 if orc else 0x8D), 0xFFFB

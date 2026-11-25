@@ -11,7 +11,7 @@ jako mapę WarCraft II.
 > wydania GOG), a nic z gry nie trafia ani do tego repozytorium, ani do plików zapisywanych
 > przez edytor.
 
-![Edytor ze scenariuszem w lesie](docs/screenshots/editor-terrain-pl.png)
+![Edytor ze scenariuszem w lesie](screenshots/editor-terrain-pl.png)
 
 ## Co potrafi
 
@@ -41,9 +41,9 @@ Trzy pokazane tu scenariusze powstały od zera w edytorze i leżą w katalogu
 
 | | |
 |---|---|
-| ![Loch i paleta Dekoracje](docs/screenshots/editor-dungeon-pl.png) | ![Jednostki](docs/screenshots/editor-units-pl.png) |
+| ![Loch i paleta Dekoracje](screenshots/editor-dungeon-pl.png) | ![Jednostki](screenshots/editor-units-pl.png) |
 | Loch wydrążony w skale, z brukiem, dywanem i ozdobami z palety Dekoracje | Jednostki i budynki w scenariuszu na bagnach |
-| ![Ustawienia scenariusza](docs/screenshots/editor-settings-pl.png) | ![Scenariusze w oryginalnej grze](docs/screenshots/in-game.png) |
+| ![Ustawienia scenariusza](screenshots/editor-settings-pl.png) | ![Scenariusze w oryginalnej grze](screenshots/in-game.png) |
 | Ustawienia scenariusza: zasoby, co gracz może budować, teksty | Te same scenariusze w oryginalnej grze (DOSBox) i odprawa z własnym tekstem |
 
 ### Eksport do WarCraft II
@@ -52,15 +52,15 @@ Po lewej: scenariusz tak, jak pokazuje go war1edit. Po prawej: wyeksportowana ma
 w edytorze map WarCraft II. Poniższe eksporty mają 128×128, więc jedna kratka Warcrafta 1 to
 2×2 pola.
 
-![Scenariusz leśny wyeksportowany do WarCraft II](docs/screenshots/export-forest.png)
-![Scenariusz bagienny wyeksportowany do WarCraft II](docs/screenshots/export-swamp.png)
-![Loch wyeksportowany do WarCraft II](docs/screenshots/export-dungeon.png)
+![Scenariusz leśny wyeksportowany do WarCraft II](screenshots/export-forest.png)
+![Scenariusz bagienny wyeksportowany do WarCraft II](screenshots/export-swamp.png)
+![Loch wyeksportowany do WarCraft II](screenshots/export-dungeon.png)
 
 Ten sam scenariusz leśny wyeksportowany w rozmiarze 64×64. WarCraft II nie pozwala wodzie stykać
 się z trawą, więc brzegi dostają pas wybrzeża; przy tym rozmiarze zabiera on sporą część wąskiej
 rzeki:
 
-![Scenariusz leśny wyeksportowany w rozmiarze 64x64](docs/screenshots/export-64.png)
+![Scenariusz leśny wyeksportowany w rozmiarze 64x64](screenshots/export-64.png)
 
 ## Wymagania
 
@@ -73,6 +73,10 @@ rzeki:
 - Tylko do eksportu: WarCraft II (Battle.net Edition), jeśli chcesz otworzyć wynik.
 
 ## Pierwsze kroki
+
+Na Windows można wziąć gotowy plik `war1edit.exe` z [wydań](../../releases); to jeden,
+niepodpisany plik, więc system może zapytać przed uruchomieniem. W pozostałych przypadkach,
+w tym na Linuksie, edytor uruchamia się ze źródeł:
 
 ```
 uv sync
@@ -159,16 +163,16 @@ uv run pyinstaller --onefile --windowed --name war1edit --paths src src/war1edit
 
 Wynik to `dist\war1edit.exe` — jeden plik, który nie potrzebuje niczego więcej (poza Twoją grą).
 
-## Jak to działa
-
-- [`docs/format-notes.md`](docs/format-notes.md): archiwum `DATA.WAR`, format poziomu i to,
-  z czego edytor uczy się reguł terenu.
-- [`docs/pud-notes.md`](docs/pud-notes.md) (po angielsku): format map WarCraft II w zakresie
-  używanym przez eksport, ze źródłami.
-
 ## Licencja i uwagi prawne
 
-Kod war1edit jest udostępniony na [licencji MIT](LICENSE).
+Copyright © 2026 Michał Niedźwiecki (nkg).
+
+war1edit jest wolnym oprogramowaniem: można go rozpowszechniać i modyfikować na warunkach
+[Powszechnej Licencji Publicznej GNU](LICENSE) (GNU GPL) wydanej przez Free Software Foundation,
+w wersji 2 tej licencji albo — według uznania — dowolnej późniejszej. Program jest
+rozpowszechniany w nadziei, że będzie użyteczny, ale BEZ ŻADNEJ GWARANCJI, nawet domyślnej
+gwarancji PRZYDATNOŚCI HANDLOWEJ albo PRZYDATNOŚCI DO OKREŚLONYCH ZASTOSOWAŃ. Wiążący jest
+angielski tekst licencji.
 
 war1edit to narzędzie fanowskie. Nie jest powiązane z firmą Blizzard Entertainment ani przez nią
 wspierane czy zatwierdzone. *Warcraft*, *Warcraft: Orcs & Humans* i *WarCraft II* są znakami
@@ -183,4 +187,5 @@ Formaty plików udało się rozpracować dzięki temu, co opublikowali inni:
 [war1gus](https://github.com/Wargus/war1gus) (`war1tool`) — archiwum `DATA.WAR` i układ poziomu,
 oraz [war2tools](https://github.com/war2/war2tools) i specyfikacja PUD Daniela Lemberga
 i Alexandra Cecha — mapy WarCraft II. war1edit jest niezależną implementacją; dwie małe tabele
-numerów kafelków (który kafelek rysuje który kawałek drogi lub muru) pochodzą z `war1tool`.
+numerów kafelków (który kafelek rysuje który kawałek drogi lub muru) pochodzą z `war1tool`,
+udostępnionego na licencji GNU GPL w wersji 2.

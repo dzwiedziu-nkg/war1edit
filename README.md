@@ -11,7 +11,7 @@ it as a WarCraft II map.
 > the GOG release), and nothing from the game is stored in this repository or in the files the
 > editor saves.
 
-![The editor with a forest scenario](docs/screenshots/editor-terrain-en.png)
+![The editor with a forest scenario](screenshots/editor-terrain-en.png)
 
 ## What it does
 
@@ -40,9 +40,9 @@ The three scenarios shown here were made from scratch with the editor and are in
 
 | | |
 |---|---|
-| ![Dungeon and the Decorations palette](docs/screenshots/editor-dungeon-en.png) | ![Units](docs/screenshots/editor-units-en.png) |
+| ![Dungeon and the Decorations palette](screenshots/editor-dungeon-en.png) | ![Units](screenshots/editor-units-en.png) |
 | A dungeon dug into rock, with paving, a carpet and scenery from the Decorations palette | Units and buildings in a swamp scenario |
-| ![Scenario settings](docs/screenshots/editor-settings-en.png) | ![The scenarios in the original game](docs/screenshots/in-game.png) |
+| ![Scenario settings](screenshots/editor-settings-en.png) | ![The scenarios in the original game](screenshots/in-game.png) |
 | Scenario settings: resources, what the player may build, texts | The same scenarios running in the original game (DOSBox), and a briefing with its own text |
 
 ### Export to WarCraft II
@@ -50,14 +50,14 @@ The three scenarios shown here were made from scratch with the editor and are in
 Left: the scenario as war1edit shows it. Right: the exported map opened in the WarCraft II Map
 Editor. The exports below are 128×128, so one Warcraft 1 cell becomes 2×2 tiles.
 
-![Forest scenario exported to WarCraft II](docs/screenshots/export-forest.png)
-![Swamp scenario exported to WarCraft II](docs/screenshots/export-swamp.png)
-![Dungeon scenario exported to WarCraft II](docs/screenshots/export-dungeon.png)
+![Forest scenario exported to WarCraft II](screenshots/export-forest.png)
+![Swamp scenario exported to WarCraft II](screenshots/export-swamp.png)
+![Dungeon scenario exported to WarCraft II](screenshots/export-dungeon.png)
 
 The same forest scenario exported at 64×64. WarCraft II never lets water touch grass, so shores
 get a band of coast; at this size the band takes a good part of a narrow river:
 
-![Forest scenario exported at 64x64](docs/screenshots/export-64.png)
+![Forest scenario exported at 64x64](screenshots/export-64.png)
 
 ## Requirements
 
@@ -70,6 +70,10 @@ get a band of coast; at this size the band takes a good part of a narrow river:
 - For the export only: WarCraft II (Battle.net Edition) if you want to open the result.
 
 ## Getting started
+
+On Windows you can take the ready-made `war1edit.exe` from the
+[releases](../../releases); it is a single unsigned file, so Windows may ask before running it.
+Otherwise, and on Linux, run it from the source:
 
 ```
 uv sync
@@ -156,16 +160,15 @@ uv run pyinstaller --onefile --windowed --name war1edit --paths src src/war1edit
 
 The result is `dist\war1edit.exe`, a single file that needs nothing else (besides your game).
 
-## How it works
-
-- [`docs/format-notes.md`](docs/format-notes.md) (in Polish): the `DATA.WAR` archive, the level
-  format, and what the terrain rules are learned from.
-- [`docs/pud-notes.md`](docs/pud-notes.md): the WarCraft II map format as used by the export,
-  with sources.
-
 ## Licence and legal notes
 
-The code of war1edit is released under the [MIT licence](LICENSE).
+Copyright © 2026 Michał Niedźwiecki (nkg).
+
+war1edit is free software: you can redistribute it and/or modify it under the terms of the
+[GNU General Public License](LICENSE) as published by the Free Software Foundation, either
+version 2 of the License, or (at your option) any later version. It is distributed in the hope
+that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
 
 war1edit is a fan-made tool. It is not affiliated with, endorsed by or supported by Blizzard
 Entertainment. *Warcraft*, *Warcraft: Orcs & Humans* and *WarCraft II* are trademarks or
@@ -180,4 +183,5 @@ The file formats were worked out with the help of what others have published:
 [war1gus](https://github.com/Wargus/war1gus) (`war1tool`) for the `DATA.WAR` archive and the level
 layout, and [war2tools](https://github.com/war2/war2tools) and the PUD specification by Daniel
 Lemberg and Alexander Cech for WarCraft II maps. war1edit is an independent implementation; two
-small tables of tile numbers (which tile draws which piece of road or wall) follow `war1tool`.
+small tables of tile numbers (which tile draws which piece of road or wall) follow `war1tool`,
+which is published under the GNU GPL version 2.

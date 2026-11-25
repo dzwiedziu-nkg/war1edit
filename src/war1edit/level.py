@@ -1,4 +1,4 @@
-"""A campaign level as stored in DATA.WAR <-> Scenario. The layout is in docs/format-notes.md."""
+"""A campaign level as stored in DATA.WAR <-> Scenario."""
 import struct
 from typing import NamedTuple
 
