@@ -79,7 +79,9 @@ def test_terrain_becomes_what_warcraft_2_has_nearest(forest):
     assert kinds(tiles, size, 15, 6) == {pud.LIGHT_WATER} and kinds(tiles, size, 50, 20) == {pud.LIGHT_GRASS}
     assert kinds(tiles, size, 41, 5) == {pud.DARK_GRASS}
     assert pud.FOREST in kinds(tiles, size, 30, 6) and pud.FOREST in kinds(tiles, size, 31, 7)
-    assert kinds(tiles, size, 5, 20) == {pud.LIGHT_COAST}           # a path is a strip of bare earth
+    # a path is a thin line of bare earth, drawn along the upper edge of its cells
+    assert kinds(tiles, size, 5, 20) == kinds(tiles, size, 5, 19) == {pud.LIGHT_COAST, pud.LIGHT_GRASS}
+    assert kinds(tiles, size, 5, 21) == kinds(tiles, size, 5, 18) == kinds(tiles, size, 9, 20) == {pud.LIGHT_GRASS}
     assert kinds(tiles, size, 24, 20) == {pud.LIGHT_COAST}          # no bridges there: a ford to walk across
     assert kinds(tiles, size, 24, 17) == {pud.LIGHT_WATER}
     # water never touches grass in WarCraft II: there is coast between them, and every tile can be drawn
@@ -117,6 +119,9 @@ def test_twice_the_size_keeps_every_place_and_gives_shores_room(forest):
     assert (41, 81, pud.GOLD_MINE, 15, 4) in units
     assert kinds(tiles, size, 29, 13) == {pud.LIGHT_WATER} and kinds(tiles, size, 100, 40) == {pud.LIGHT_GRASS}
     assert [tiles[60 * size + x] >> 8 for x in range(60, 67)] == [8] * 7 and kinds(tiles, size, 67, 60) == {pud.LIGHT_GRASS}
+    # the path (cells 2..8 of row 20) runs through the middle of its doubled cells, one corner wide
+    assert all(kinds(tiles, size, x, y) == {pud.LIGHT_COAST, pud.LIGHT_GRASS} for x in range(5, 17) for y in (40, 41))
+    assert all(kinds(tiles, size, x, y) == {pud.LIGHT_GRASS} for x in range(5, 17) for y in (39, 42))
     assert all(pud.tile_corners(tile) or pud.tile_movement_action(tile)[1] == 0xFFFB for tile in tiles)
     # the lake keeps its place and size: cells 12..16 became 24..33, the coast lies outside it
     small = read(export_pud(s, forest, FOREST_LOOKS, FOOTPRINTS)[0])[2]

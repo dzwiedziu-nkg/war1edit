@@ -1,7 +1,7 @@
 """Export of a scenario to a WarCraft II map (.pud). A translation, not a copy: the two games differ.
 
-What has no twin there becomes the nearest thing: a bridge is a ford of bare earth, a path a strip of
-it, roads are left out, a wolf raider is an ogre. WarCraft II draws terrain by tile corners and never
+What has no twin there becomes the nearest thing: a bridge is a ford of bare earth, a path a thin line
+of it, roads are left out, a wolf raider is an ogre. WarCraft II draws terrain by tile corners and never
 lets water touch grass, so shores get a band of coast; on a map twice the size (128x128) that band
 is as wide as one Warcraft 1 cell, and buildings, which are often bigger there, have room.
 """
@@ -11,7 +11,7 @@ from . import pud
 from .gfx import brightness, special_look
 from .level import slot_race
 from .scenario import GOLD_MINE, MAP, PLAYERS, Scenario, expand
-from .terrain import BRIDGE_FLAG, FOREST_FLAG, LAND, WATER, WATER_FLAG, Terrain
+from .terrain import BRIDGE_FLAG, FOREST_FLAG, LAND, SIDES, WATER, WATER_FLAG, Terrain
 
 NEUTRAL = PLAYERS - 1
 # Warcraft 1 unit type -> WarCraft II unit type. Types 0-13 and the buildings 32-49 are human when even, orc when odd.
@@ -57,7 +57,7 @@ def _corners(s: Scenario, terrain: Terrain, kinds: dict[int, int]) -> list[list[
         tile, flag = s.tiles[y * MAP + x], s.flags[y * MAP + x]
         if flag == FOREST_FLAG:
             return block
-        if flag == BRIDGE_FLAG or tile in terrain.path_links:
+        if flag == BRIDGE_FLAG:
             return pud.LIGHT_COAST
         shape = terrain.corners.get(tile)
         if shape is None:
@@ -96,6 +96,15 @@ def export_pud(s: Scenario, terrain: Terrain, tiles, footprints: dict[int, tuple
     grid = _corners(s, terrain, _ground_kinds(terrain, tiles))
     if scale == 2:  # every corner twice: places stay where they were, and the shore's coast gets a cell of its own
         grid = [[grid[(y + 1) // 2][(x + 1) // 2] for x in range(size + 1)] for y in range(size + 1)]
+    for cell, tile in enumerate(s.tiles):  # a path is a line of bare earth one corner wide, not a band
+        if tile in terrain.path_links and s.flags[cell] == 0:
+            x, y = cell % MAP, cell // MAP
+            if scale == 1:
+                grid[y][x] = pud.LIGHT_COAST  # no corner lies inside a cell: the line runs along its upper edge
+            else:
+                for dx, dy, side in ((0, 0, 0), *SIDES):  # the middle of the cell, and on towards where the path goes
+                    if not side or terrain.path_links[tile] & side:
+                        grid[2 * y + 1 + dy][2 * x + 1 + dx] = pud.LIGHT_COAST
 
     taken: set[tuple[int, int]] = set()
     fixed: set[tuple[int, int]] = set()
