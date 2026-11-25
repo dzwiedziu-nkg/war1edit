@@ -1,0 +1,186 @@
+# war1edit
+
+[English](README.md) · **Polski**
+
+Edytor scenariuszy do gry **Warcraft: Orcs & Humans** (1994, wersja DOS). Rysuje mapy grafiką
+samej gry, instaluje scenariusz w miejscu jednej z 24 misji kampanii i potrafi wyeksportować go
+jako mapę WarCraft II.
+
+> **Potrzebna jest własna kopia gry.** war1edit nie zawiera żadnych danych gry. Kafelki terenu,
+> obrazki jednostek i palety są czytane w trakcie działania z pliku `DATA.WAR` Twojej kopii (np.
+> wydania GOG), a nic z gry nie trafia ani do tego repozytorium, ani do plików zapisywanych
+> przez edytor.
+
+![Edytor ze scenariuszem w lesie](docs/screenshots/editor-terrain-pl.png)
+
+## Co potrafi
+
+- **Inteligentne malowanie terenu.** Maluje się wodę, las, ciemniejszą i jaśniejszą trawę,
+  ścieżki, mosty i zgliszcza; brzegi, przejścia, krawędzie lasu, zakręty i rozwidlenia ścieżek
+  oraz końce mostów dobierają się same. W lochach drąży się korytarze w litej skale i kładzie
+  bruk oraz dywany. Reguły nie są wpisane w program: edytor uczy się ich z oryginalnych map
+  Twojej kopii gry.
+- **Pojedyncze kafelki i ozdoby.** Cały zestaw kafelków jako paleta oraz krótka lista dekoracji
+  (kamienie, krzaki, kratery, drogowskaz, skrzynie, meble).
+- **Jednostki, budynki, drogi i mury** dla gracza, trzech graczy komputerowych i strony
+  neutralnej; kopalnie złota z ilością złota.
+- **Ustawienia scenariusza.** Początkowe złoto i drewno, to, co gracz może szkolić, budować
+  i rzucać, tekst celów misji, tekst odprawy, początkowa pozycja kamery.
+- **Warstwa przejezdności** na rzadkie przypadki, gdy chcesz ręcznie ustawić, co gra uzna za
+  zablokowane.
+- **Instalacja i przywracanie.** Scenariusz zastępuje jedną misję kampanii. Przy pierwszej
+  instalacji powstaje kopia zapasowa `DATA.WAR`, której edytor nigdy nie nadpisuje; w każdej
+  chwili można z niej przywrócić jedną misję albo całą grę.
+- **Eksport do WarCraft II** (`.pud`), w rozmiarze 64×64 albo przeskalowany do 128×128.
+- Cofanie i ponawianie, powiększenie, interfejs polski i angielski, Linux i Windows.
+
+## Zrzuty ekranu
+
+Trzy pokazane tu scenariusze powstały od zera w edytorze i leżą w katalogu
+[`examples/`](examples).
+
+| | |
+|---|---|
+| ![Loch i paleta Dekoracje](docs/screenshots/editor-dungeon-pl.png) | ![Jednostki](docs/screenshots/editor-units-pl.png) |
+| Loch wydrążony w skale, z brukiem, dywanem i ozdobami z palety Dekoracje | Jednostki i budynki w scenariuszu na bagnach |
+| ![Ustawienia scenariusza](docs/screenshots/editor-settings-pl.png) | ![Scenariusze w oryginalnej grze](docs/screenshots/in-game.png) |
+| Ustawienia scenariusza: zasoby, co gracz może budować, teksty | Te same scenariusze w oryginalnej grze (DOSBox) i odprawa z własnym tekstem |
+
+### Eksport do WarCraft II
+
+Po lewej: scenariusz tak, jak pokazuje go war1edit. Po prawej: wyeksportowana mapa otwarta
+w edytorze map WarCraft II. Poniższe eksporty mają 128×128, więc jedna kratka Warcrafta 1 to
+2×2 pola.
+
+![Scenariusz leśny wyeksportowany do WarCraft II](docs/screenshots/export-forest.png)
+![Scenariusz bagienny wyeksportowany do WarCraft II](docs/screenshots/export-swamp.png)
+![Loch wyeksportowany do WarCraft II](docs/screenshots/export-dungeon.png)
+
+Ten sam scenariusz leśny wyeksportowany w rozmiarze 64×64. WarCraft II nie pozwala wodzie stykać
+się z trawą, więc brzegi dostają pas wybrzeża; przy tym rozmiarze zabiera on sporą część wąskiej
+rzeki:
+
+![Scenariusz leśny wyeksportowany w rozmiarze 64x64](docs/screenshots/export-64.png)
+
+## Wymagania
+
+- **Warcraft: Orcs & Humans w wersji DOS**, nabyty legalnie. Edytor powstawał i był sprawdzany
+  na wydaniu GOG, uruchamianym w DOSBox-ie. Potrzebny jest katalog, w którym leży `WAR.EXE`
+  (plik `DATA.WAR` jest w podkatalogu `DATA`).
+- **Python 3.12 lub nowszy** z Tk oraz [uv](https://docs.astral.sh/uv/). Na Linuksie zainstaluj
+  pakiet `python3-tk`; edytor używa tam systemowego Pythona, bo tylko jego Tk rysuje wygładzone
+  czcionki z polskimi znakami. Na Windows `uv` sam ściąga Pythona.
+- Tylko do eksportu: WarCraft II (Battle.net Edition), jeśli chcesz otworzyć wynik.
+
+## Pierwsze kroki
+
+```
+uv sync
+uv run war1edit
+```
+
+1. **Gra → Wskaż katalog gry…** — katalog z plikiem `WAR.EXE`.
+2. **Plik → Nowy scenariusz…** — wybierz misję kampanii, którą scenariusz zastąpi. Zacznij od
+   pustej mapy albo od oryginalnej mapy tej misji. (Albo **Plik → Otwórz…** i jeden z plików
+   z `examples/`.)
+3. Maluj narzędziami z paska: **Teren**, **Kafelki**, **Dekoracje**, **Jednostki**, **Drogi**,
+   **Mury**, **Przejezdność**, **Zaznacz**. Prawy przycisk myszy wymazuje albo pobiera, zależnie
+   od narzędzia — mówi o tym podpowiedź w panelu bocznym. Cofanie: Ctrl+Z, ponawianie: Ctrl+Y.
+4. **Scenariusz → Ustawienia…** — zasoby, dozwolone jednostki i budynki, teksty.
+5. **Plik → Zapisz** — scenariusz to plik `.w1s` (JSON, bez grafik z gry).
+6. **Gra → Zainstaluj w slocie…**, potem uruchom grę i zagraj tę misję.
+7. **Gra → Przywróć slot…** albo **Przywróć oryginalną grę…** cofa zmiany.
+
+## Co trzeba wiedzieć
+
+- **Warunek zwycięstwa jest zaszyty w grze i należy do slotu misji.** Scenariusz dziedziczy cel
+  misji, którą zastępuje (edytor pokazuje go przy wyborze slotu). Większość slotów to „zniszcz
+  wszystkich wrogów”.
+- **Zachowanie przeciwnika też idzie za slotem.** Parametry AI i trasy ataków są kopiowane
+  z oryginalnej misji; edytor ich jeszcze nie zmienia.
+- Teksty mogą zawierać tylko znaki ASCII i nie mogą być dłuższe niż najdłuższe oryginalne:
+  cele 39 znaków, odprawa 629. Lektor odprawy zostaje oryginalny.
+- Scenariusz pasuje tylko do slotów z tym samym zestawem kafelków (las, bagno, loch) i tą samą rasą.
+- Budynek postawiony na drzewach albo wodzie gra po cichu pomija; edytor ostrzega przed instalacją.
+- Teren malowany później wypiera wcześniejszy (woda trawę, trawa ścieżkę).
+- Trzy ścieżki łączą się kafelkiem rozwidlenia; kafelka dla czterech gra nie ma.
+- **Lochy.** Nowy scenariusz w lochu to lita skała. „Klepisko” drąży korytarze, zawsze na dwie
+  kratki, bo węższych gra nie umie narysować; „skała” je zasypuje. Z tego samego powodu znika
+  skała o grubości jednej kratki: cienkie ściany oryginalne mapy budują z kamiennych murów —
+  stawia się je ręcznie z palety Kafelki, a pędzel ich nie rusza. Czerwony dywan leży tylko na
+  bruku, więc pędzel sam go podkłada.
+- **Zgliszcza** (las i bagno) to gotowe prostokąty; jedno kliknięcie wskazuje lewy górny róg.
+- **Droga na ścieżce.** Gra sama zamienia pole ścieżki pod drogą na zwykły kafelek drogi, więc
+  edytor pokazuje to tak samo.
+- Scenariusz zaczęty **od pustej mapy** zawiera wyłącznie Twoją pracę. Scenariusz zaczęty **od
+  oryginalnej mapy** zawiera tę mapę i teksty misji, których nie wolno Ci rozdawać dalej.
+
+## Eksport do WarCraft II
+
+**Plik → Eksportuj do WarCraft II…** zapisuje mapę `.pud` dla edytora map WarCraft II. To
+przekład, nie kopia:
+
+- Woda, trawa, ciemniejsza trawa i las mają odpowiedniki. Brzegi dostają pas wybrzeża: na mapie
+  128×128 ma on szerokość jednej kratki Warcrafta 1, a reszta zostaje na swoim miejscu; na 64×64
+  zabiera więcej lądu.
+- Ścieżki stają się cienkimi liniami gołej ziemi, mosty — brodami (mostów tam nie ma), drogi są
+  pomijane, mury zostają murami.
+- Loch staje się „pustkowiem”: skała to góry, klepisko to goła ziemia, bruk i dywan to jaśniejszy
+  i ciemniejszy grunt.
+- Jednostki i budynki dostają najbliższe odpowiedniki (jeździec na wilku → ogr, nekrolita →
+  ogr-mag, wieża → wieża magów, pająki i skorpiony → szkielety). Budynki bywają tam większe: na
+  64×64 edytor odsuwa to, co się nie mieści, na 128×128 wszystko stoi na środku dawnego miejsca.
+- Gracz 0 to człowiek przy komputerze, pozostali to gracze komputerowi; złoto i drewno są
+  przenoszone. Celów misji, zachowania przeciwnika i tekstów ten format nie ma.
+
+Po zapisie edytor podaje, ile pól dróg i mostów oraz ile jednostek nie dało się przenieść. Mapy
+były otwierane w prawdziwym edytorze map; rozgrywki na nich jeszcze nie próbowano.
+
+## Testy
+
+```
+uv run pytest
+```
+
+Testy na prawdziwych danych szukają gry w `./game` albo w katalogu ze zmiennej `WAR1EDIT_GAME`
+i są pomijane, gdy jej nie ma; nigdy nie zapisują do tego katalogu. Testy okna wymagają ekranu.
+Testy zapisu map WarCraft II porównują się z mapami z Twojej kopii tej gry, jeśli zmienna
+`WAR1EDIT_WAR2_MAPS` wskazuje jej katalog `Maps`.
+
+## Paczka dla Windows
+
+PyInstaller buduje paczkę tylko dla systemu, na którym działa, więc to polecenie trzeba
+uruchomić **na Windows**:
+
+```
+uv sync
+uv run pyinstaller --onefile --windowed --name war1edit --paths src src/war1edit/__main__.py
+```
+
+Wynik to `dist\war1edit.exe` — jeden plik, który nie potrzebuje niczego więcej (poza Twoją grą).
+
+## Jak to działa
+
+- [`docs/format-notes.md`](docs/format-notes.md): archiwum `DATA.WAR`, format poziomu i to,
+  z czego edytor uczy się reguł terenu.
+- [`docs/pud-notes.md`](docs/pud-notes.md) (po angielsku): format map WarCraft II w zakresie
+  używanym przez eksport, ze źródłami.
+
+## Licencja i uwagi prawne
+
+Kod war1edit jest udostępniony na [licencji MIT](LICENSE).
+
+war1edit to narzędzie fanowskie. Nie jest powiązane z firmą Blizzard Entertainment ani przez nią
+wspierane czy zatwierdzone. *Warcraft*, *Warcraft: Orcs & Humans* i *WarCraft II* są znakami
+towarowymi lub zastrzeżonymi znakami towarowymi Blizzard Entertainment, Inc. To repozytorium nie
+zawiera plików gry; grafika i dane gry pozostają własnością ich właściciela, a do korzystania
+z edytora potrzebna jest legalnie nabyta kopia gry. Zrzuty ekranu pokazują grafikę z własnej
+kopii autora, wyłącznie dla ilustracji.
+
+## Podziękowania
+
+Formaty plików udało się rozpracować dzięki temu, co opublikowali inni:
+[war1gus](https://github.com/Wargus/war1gus) (`war1tool`) — archiwum `DATA.WAR` i układ poziomu,
+oraz [war2tools](https://github.com/war2/war2tools) i specyfikacja PUD Daniela Lemberga
+i Alexandra Cecha — mapy WarCraft II. war1edit jest niezależną implementacją; dwie małe tabele
+numerów kafelków (który kafelek rysuje który kawałek drogi lub muru) pochodzą z `war1tool`.
