@@ -261,6 +261,29 @@ def test_export_to_warcraft_2(app, game_dir, tmp_path):
     assert failure.value.filename.endswith("map.pud")  # the dialog names the file asked for, not a temporary one
 
 
+def test_import_from_warcraft_2(app, game_dir, tmp_path, monkeypatch):
+    from war1edit import pud
+    app.open_game(game_dir)
+    app.new_scenario(117, True)
+    source = tmp_path / "winter.pud"
+    source.write_bytes(pud.build_pud(size=32, era=pud.ERA_WINTER, description="", tiles=[0x50] * 32 ** 2,
+                                     units=[pud.PudUnit(3, 5, pud.FOOTMAN, 6)],
+                                     players={6: pud.PudPlayer(pud.OWNR_PERSON, pud.SIDE_HUMAN)}))
+
+    def choose(title, hint, slots):
+        assert slots == [info for info in app.slots if info.tileset == 0]
+        return slots[-1], False
+
+    monkeypatch.setattr(app, "_choose_slot", choose)
+    assert app.import_war2(source)["dropped"] == 0
+    s = app.editor.scenario
+    assert s.slot == [info.slot for info in app.slots if info.tileset == 0][-1]
+    assert s.units == [Unit(19, 21, 0, 0)] and app.path is None and app.editor.dirty
+    assert (s.objectives, s.briefing) == ("", "")
+    app.save_scenario(tmp_path / "imported.w1s")
+    assert not app.editor.dirty
+
+
 def test_ruins_are_stamped_once_per_click(app, game_dir):
     app.open_game(game_dir)
     app.new_scenario(117, False)

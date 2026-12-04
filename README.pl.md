@@ -34,6 +34,12 @@ jako mapę WarCraft II.
   instalacji powstaje kopia zapasowa `DATA.WAR`, której edytor nigdy nie nadpisuje; w każdej
   chwili można z niej przywrócić jedną misję albo całą grę.
 - **Eksport do WarCraft II** (`.pud`), w rozmiarze 64×64 albo przeskalowany do 128×128.
+- **Plik → Importuj z WarCraft II…** otwiera mapę `.pud` jako niezapisany scenariusz.
+  Dla map leśnych i zimowych wybierz slot leśny, dla bagien — bagienny, a dla pustkowi — loch.
+  Mapa 32×32 trafia na środek, 64×64 zachowuje rozmiar, a 96×96 i 128×128 są zmniejszane
+  do 64×64. Import przenosi teren, mury, jednostki mające odpowiednik oraz początkowe złoto
+  i drewno. W lochach woda zamienia się w nieprzechodnią skałę. Po imporcie edytor podaje
+  liczbę pominiętych graczy i jednostek. Teksty celu misji i odprawy pozostają puste.
 - Cofanie i ponawianie, powiększenie, interfejs polski i angielski, Linux i Windows.
 
 ## Zrzuty ekranu
