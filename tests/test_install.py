@@ -144,3 +144,17 @@ def test_restore_refuses_damaged_backup(game):
     with pytest.raises(InstallError):
         restore_all(game)
     assert game.read_bytes() == orig
+
+
+def test_bringing_heroes_out_needs_heroes_and_an_exit():
+    from war1edit.install import check
+    from war1edit.scenario import Scenario, Unit
+    s = Scenario.blank(117, 0, 0)
+    s.units = [Unit(5, 5, 0, 0)]
+    s.victory = 4
+    keys = [key for key, _ in check(s, {})]
+    assert "warn.no_exit" in keys and "warn.no_heroes" in keys
+    s.units.append(Unit(6, 6, 15, 0))  # Lothar
+    s.flags[10 * 64 + 10] = 0x20
+    keys = [key for key, _ in check(s, {})]
+    assert "warn.no_exit" not in keys and "warn.no_heroes" not in keys

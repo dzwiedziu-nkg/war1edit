@@ -103,7 +103,7 @@ uv run war1edit
    je w tej kolejności. Kliknij lub przeciągnij na minimapie, aby przewinąć widok. Prawy przycisk myszy
    wymazuje albo pobiera, zależnie od narzędzia — mówi o tym podpowiedź w panelu bocznym. Cofanie: Ctrl+Z,
    ponawianie: Ctrl+Y.
-4. **Scenariusz → Ustawienia…** — zasoby, dozwolone jednostki i budynki, teksty.
+4. **Scenariusz → Ustawienia…** — warunek zwycięstwa, zasoby, dozwolone jednostki i budynki, teksty.
 5. **Plik → Zapisz** — scenariusz to plik `.w1s` (JSON, bez grafik z gry).
 6. **Gra → Zainstaluj w slocie…**, potem uruchom grę i zagraj tę misję. Albo **Gra → Zagraj teraz**:
    edytor instaluje scenariusz, uruchamia grę w DOSBox-ie i sam przechodzi do tej misji, wpisując to,
@@ -120,9 +120,14 @@ Każde wklejenie, wyczyszczenie lub odbicie można cofnąć jednym krokiem.
 
 ## Co trzeba wiedzieć
 
-- **Warunek zwycięstwa jest zaszyty w grze i należy do slotu misji.** Scenariusz dziedziczy cel
-  misji, którą zastępuje (edytor pokazuje go przy wyborze slotu). Większość slotów to „zniszcz
-  wszystkich wrogów”.
+- **Warunek zwycięstwa.** Domyślnie scenariusz zachowuje cel misji, którą zastępuje (edytor
+  pokazuje go przy wyborze slotu). W **Scenariusz → Ustawienia…** można wybrać inny cel, który zna
+  gra: zniszcz wszystkie jednostki i budynki graczy 1–3; zbuduj sześć farm i dwa inne budynki;
+  doprowadź określoną liczbę bohaterów (Lothara albo Garonę gracza 0) do pól wyjścia, zaznaczonych
+  narzędziem Przejezdność; albo dwa ostatnie naraz. Gra czyta to z danych poziomu, co pokazuje jej
+  kod, a scenariusz „zniszcz wszystkich” w slocie pierwszej misji został w ten sposób wygrany
+  w grze. Dwie zasady zostają w grze niezależnie od wyboru: śmierć Lothara albo Garony to porażka,
+  a w slocie Orkowie 6 także utrata wieży ludzi. Tekst celów napisz zgodnie z wyborem.
 - **Trasy AI.** Kod gry potwierdza, że w pierwszym punkcie przeciwnik zbiera oddział do ataku,
   a przez kolejne punkty prowadzi go do celu. W panelu bocznym możesz dodawać i usuwać trasy
   oraz ustawiać ich wagi. Kliknij mapę, żeby dopisać punkt, przeciągnij go, żeby go przesunąć,

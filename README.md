@@ -98,7 +98,7 @@ uv run war1edit
    **Roads**, **Walls**, **Passability**, **AI routes**, **Select**, **Area**. Keys **1–9** and **0**
    select them in that order. Click or drag on the minimap to scroll. The right mouse button erases
    or picks up, depending on the tool; the hint in the side panel says which. Undo is Ctrl+Z, redo Ctrl+Y.
-4. **Scenario → Settings…** for resources, allowed units and buildings, and the texts.
+4. **Scenario → Settings…** for the victory condition, resources, allowed units and buildings, and the texts.
 5. **File → Save** writes a `.w1s` file (JSON, no game graphics in it).
 6. **Game → Install into slot…**, then start the game and play that mission. Or **Game → Play now**:
    the editor installs the scenario, starts the game in DOSBox and takes it to that mission by typing
@@ -114,9 +114,14 @@ original side back. Each paste, clear or mirror takes one undo step.
 
 ## Good to know
 
-- **The win condition is built into the game and belongs to the mission slot.** A scenario
-  inherits the goal of the mission it replaces (the editor shows it when you choose a slot).
-  Most slots are "destroy every enemy".
+- **Victory condition.** By default a scenario keeps the goal of the mission it replaces (the
+  editor shows it when you choose a slot). In **Scenario → Settings…** you can choose another one
+  the game knows: destroy every unit and building of players 1–3; build six farms and two more
+  buildings; bring a number of heroes (player 0's Lothar or Garona) to exit cells, marked with the
+  Passability tool; or both of the last two. The game reads this from the level data, as its own
+  code shows, and a destroy-all scenario in the first mission slot was won in the game this way.
+  Two rules stay in the game whatever you choose: the death of Lothar or Garona loses the mission,
+  and in the Orcs 6 slot so does the loss of a human tower. Write the objectives text to match.
 - **AI routes.** The game code confirms that the first point is a rally point for an enemy
   attack and the rest are waypoints. Add or remove routes and set their weights in the side
   panel. Click the map to append a point, drag to move it, or right-click to remove it.

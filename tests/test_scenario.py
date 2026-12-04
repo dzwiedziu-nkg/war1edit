@@ -96,3 +96,14 @@ def test_segments():
     assert compress(expand([Segment(1, 2, 4, 2, 0)])) == [Segment(1, 2, 4, 2, 0)]
     assert compress({(5, 5): 0, (6, 5): 1}) == [Segment(5, 5, 5, 5, 0), Segment(6, 5, 6, 5, 1)]
     assert compress({(1, 3): 0, (1, 2): 0}) == [Segment(1, 2, 1, 2, 0), Segment(1, 3, 1, 3, 0)]
+
+
+def test_victory_is_kept_in_the_file_and_checked():
+    s = Scenario.blank(117, 0, 1)
+    assert s.victory is None and "victory" not in s.to_json()  # older files and the default: the slot's goal
+    s.victory, s.heroes = 4, 2
+    assert Scenario.from_bytes(s.to_json().encode()) == s
+    for victory, heroes in ((3, 1), (2, 0), (4, 300)):
+        s.victory, s.heroes = victory, heroes
+        with pytest.raises(ScenarioError):
+            s.validate()

@@ -10,6 +10,10 @@ GOLD_MINE = 50
 GOLD_STEP, GOLD_MAX = 250, 255 * 250  # the game stores a mine's gold as one byte of 250s
 SLOTS = range(117, 141)  # archive entries of the 24 campaign levels
 FORMAT, VERSION = "war1edit-scenario", 1
+# How a mission is won (the game's own goal bits): build 6 farms and 2 more buildings, destroy players 1-3,
+# bring the heroes out (Lothar, Garona onto exit cells), or both of the last two. None: as in the slot.
+VICTORIES = (1, 2, 4, 6)
+HEROES_MAX = 20
 
 
 class ScenarioError(ValueError):
@@ -82,6 +86,8 @@ class Scenario:
     objectives: str
     briefing: str
     routes: Routes | None = None  # inherit the mission slot's lists until edited
+    victory: int | None = None    # one of VICTORIES, or the slot's own goal
+    heroes: int = 1               # how many heroes must reach the exit, when that is part of the victory
 
     @classmethod
     def blank(cls, slot: int, tileset: int, tile: int, flag: int = 0) -> "Scenario":
@@ -118,14 +124,18 @@ class Scenario:
                 raise ScenarioError(t("err.routes"))
             for route in self.routes:
                 route.validate()
+        if self.victory is not None and self.victory not in VICTORIES:
+            raise ScenarioError(f"victory: expected one of {VICTORIES}")
+        _int(self.heroes, 1, HEROES_MAX, "heroes")
         for name in ("objectives", "briefing"):
             if not isinstance(getattr(self, name), str):
                 raise ScenarioError(f"{name}: expected text")
 
     def to_json(self) -> str:
         fields = asdict(self)
-        if self.routes is None:
-            del fields["routes"]
+        for name, default in (("routes", None), ("victory", None), ("heroes", 1)):
+            if fields[name] == default:  # files without them stay as older versions wrote them
+                del fields[name]
         return json.dumps({"format": FORMAT, "version": VERSION, **fields})
 
     @classmethod
@@ -151,7 +161,8 @@ class Scenario:
                     walls=[Segment(**w) for w in d["walls"]],
                     gold=d["gold"], lumber=d["lumber"], allowed=d["allowed"],
                     camera=tuple(d["camera"]), objectives=d["objectives"], briefing=d["briefing"],
-                    routes=None if routes is None else [Route(**r) for r in routes])
+                    routes=None if routes is None else [Route(**r) for r in routes],
+                    victory=d.get("victory"), heroes=d.get("heroes", 1))
         except ScenarioError:
             raise
         except (ValueError, KeyError, TypeError, AttributeError) as e:

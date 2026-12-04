@@ -23,7 +23,7 @@ from .install import (InstallError, SlotInfo, backup_path, check, find_data_war,
 from .level import BRIEFING_MAX, OBJECTIVES_MAX, LevelError, encode_text, read_level, slot_number, slot_race
 from .play import PlayError, play
 from .pud import PudError
-from .scenario import GOLD_MAX, GOLD_MINE, GOLD_STEP, MAP, PLAYERS, Scenario, ScenarioError
+from .scenario import GOLD_MAX, GOLD_MINE, GOLD_STEP, HEROES_MAX, MAP, PLAYERS, VICTORIES, Scenario, ScenarioError
 from .terrain import Terrain
 
 TOOLS = ("smart", "terrain", "decor", "units", "roads", "walls", "flags", "routes", "select", "area")
@@ -933,8 +933,7 @@ class App(tk.Tk):
             s, (x, y) = self.editor.scenario, self._hover
             info = self._slot_info(s.slot)
             tile = s.tiles[y * MAP + x] if 0 <= x < MAP and 0 <= y < MAP else "-"
-            text = t("status.map", slot=self._slot_name(info), goal=info.objectives.replace("\n", " "),
-                     x=x, y=y, tile=tile)
+            text = t("status.map", slot=self._slot_name(info), goal=self._goal(s), x=x, y=y, tile=tile)
         self.status.configure(text=f"{self._play_note}   ·   {text}" if self._play_note else text)
 
     def _refresh(self) -> None:
@@ -1196,10 +1195,17 @@ class App(tk.Tk):
             raise ScenarioError(t("err.number", what=what, lo=lo, hi=hi))
         return int(text)
 
+    def _goal(self, s: Scenario) -> str:
+        """How the scenario's mission is won, in words."""
+        if s.victory is None:
+            return self._slot_info(s.slot).objectives.replace("\n", " ")
+        return t(f"victory.{s.victory}")
+
     def _cmd_settings(self) -> None:
         editor = self._need_scenario()
         s = editor.scenario
         window = self._modal(t("dialog.settings.title"))
+        victories = (None, *VICTORIES)
 
         def accept():
             try:
@@ -1216,7 +1222,10 @@ class App(tk.Tk):
                 return
             known = (1 << len(FEATURES)) - 1  # bits beyond the known features stay as they were
             allowed = s.allowed & ~known | sum(var.get() << bit for bit, var in enumerate(feature_vars))
-            editor.update(gold=gold, lumber=lumber, camera=camera, allowed=allowed, objectives=goal, briefing=story)
+            victory = victories[victory_box.current()]
+            heroes = self._number(heroes_var.get(), t("settings.heroes"), 1, HEROES_MAX) if victory and victory & 4 else s.heroes
+            editor.update(gold=gold, lumber=lumber, camera=camera, allowed=allowed, objectives=goal, briefing=story,
+                          victory=victory, heroes=heroes)
             window.destroy()
             self._changed()
 
@@ -1246,6 +1255,27 @@ class App(tk.Tk):
             ttk.Checkbutton(box, text=names[slot_race(s.slot)], variable=feature_vars[-1]).grid(
                 row=bit % 6, column=bit // 6, sticky="w", padx=6)
 
+        goal_box = ttk.Frame(body)
+        goal_box.pack(fill="x", pady=(0, 8))
+        ttk.Label(goal_box, text=t("settings.victory")).grid(row=0, column=0, sticky="w")
+        slot_goal = self._slot_info(s.slot).objectives.replace("\n", " ")
+        victory_box = ttk.Combobox(goal_box, state="readonly", width=60, values=[
+            t("victory.none", goal=slot_goal) if v is None else t(f"victory.{v}") for v in victories])
+        victory_box.current(victories.index(s.victory))
+        victory_box.grid(row=0, column=1, sticky="w", padx=4)
+        ttk.Label(goal_box, text=t("settings.heroes")).grid(row=1, column=0, sticky="w")
+        heroes_var = tk.StringVar(window, str(s.heroes))
+        heroes_spin = ttk.Spinbox(goal_box, from_=1, to=HEROES_MAX, textvariable=heroes_var, width=4)
+        heroes_spin.grid(row=1, column=1, sticky="w", padx=4)
+
+        def victory_chosen(event=None):
+            choice = victories[victory_box.current()]
+            heroes_spin.configure(state="normal" if choice and choice & 4 else "disabled")
+
+        victory_box.bind("<<ComboboxSelected>>", victory_chosen)
+        victory_chosen()
+        ttk.Label(goal_box, text=t("settings.victory_note"), wraplength=700, justify="left").grid(
+            row=2, column=0, columnspan=2, sticky="w", pady=(4, 0))
         ttk.Label(body, text=t("settings.objectives", limit=OBJECTIVES_MAX)).pack(anchor="w")
         objectives = tk.Text(body, width=30, height=5)
         objectives.insert("1.0", s.objectives)

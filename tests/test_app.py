@@ -490,3 +490,14 @@ def test_minimap_tracks_scroll_and_zoom_without_redrawing_map(app, game_dir):
     app._scroll_minimap(0, 0)
     app.update()
     assert app.canvas.xview()[0] == app.canvas.yview()[0] == 0
+
+
+def test_the_chosen_victory_shows_in_the_status_bar(app, game_dir):
+    from war1edit.i18n import set_language, t
+    set_language("en")
+    app.open_game(game_dir)
+    app.new_scenario(117, False)
+    assert "build:" in app.status.cget("text")  # the slot's own goal
+    app.editor.update(victory=2)
+    app._changed()
+    assert t("victory.2") in app.status.cget("text")

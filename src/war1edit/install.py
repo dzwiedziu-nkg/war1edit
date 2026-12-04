@@ -16,6 +16,7 @@ from .level import (LevelError, briefing_entry, build_briefing, build_info, buil
 from .scenario import GOLD_MINE, MAP, SLOTS, Routes, Scenario
 
 BACKUP_SUFFIX = ".war1edit-orig"
+EXIT_FLAG, HEROES = 0x20, (15, 18)  # cells the heroes must reach; Lothar and Garona
 
 
 class InstallError(Exception):
@@ -200,6 +201,11 @@ def check(s: Scenario, footprints: dict[int, tuple[int, int]]) -> list[tuple[str
         taken |= inside
     if not any(u.player == 0 for u in s.units):
         found.append(("warn.no_player_units", {}))
+    if s.victory is not None and s.victory & 4:  # bringing heroes out needs heroes and somewhere to bring them
+        if EXIT_FLAG not in s.flags:
+            found.append(("warn.no_exit", {}))
+        if sum(u.player == 0 and u.type in HEROES for u in s.units) < s.heroes:
+            found.append(("warn.no_heroes", {"n": s.heroes}))
     return found
 
 

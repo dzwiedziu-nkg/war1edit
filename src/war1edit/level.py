@@ -7,6 +7,8 @@ from .archive import Archive, ArchiveError
 from .i18n import t
 from .scenario import GOLD_MINE, GOLD_STEP, MAP, SLOTS, Route, Routes, Scenario, ScenarioError, Segment, Unit
 
+VICTORY_BITS = 0x97  # build 0x01, destroy 0x02, heroes out 0x04, "one building left" 0x10, "anyone out" 0x80
+
 # The game's own text limits are unknown, so the longest original texts are the safe bound.
 OBJECTIVES_MAX = 39
 BRIEFING_MAX = 629
@@ -227,6 +229,11 @@ def build_info(template: bytes, s: Scenario) -> bytes:
     layout = _parse(template)[0]
     head = bytearray(template[:layout.head_end])
     struct.pack_into("<I", head, 0, s.allowed)
+    if s.victory is not None:  # the goal bits only: 0x40 (and the rest) belong to the slot's AI
+        goal = struct.unpack_from("<H", head, 0x8E)[0] & ~VICTORY_BITS | s.victory
+        struct.pack_into("<H", head, 0x8E, goal)
+        if s.victory & 4:
+            struct.pack_into("<H", head, 0x92, s.heroes)
     struct.pack_into("<5I", head, 0x5C, *s.lumber)
     struct.pack_into("<5I", head, 0x70, *s.gold)
     struct.pack_into("<2H", head, 0xCC, s.camera[0] * 2, s.camera[1] * 2)

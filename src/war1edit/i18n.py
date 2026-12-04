@@ -179,7 +179,25 @@ STRINGS: dict[str, tuple[str, str]] = {
     "flag.64": ("woda", "water"),
     "flag.16": ("most", "bridge"),
     "flag.12": ("drzwi (loch)", "door (dungeon)"),
-    "flag.32": ("strefa 0x20 (loch)", "zone 0x20 (dungeon)"),
+    "flag.32": ("wyjście dla bohaterów (0x20)", "exit for heroes (0x20)"),
+    "settings.victory": ("Warunek zwycięstwa:", "Victory condition:"),
+    "settings.heroes": ("Ilu bohaterów musi dojść do wyjścia:", "Heroes who must reach the exit:"),
+    "victory.none": ("jak w slocie: „{goal}”", "as in the slot: “{goal}”"),
+    "victory.1": ("zbuduj 6 farm i 2 inne budynki (ratusz, koszary, kościół, wieża)",
+                  "build 6 farms and 2 more buildings (town hall, barracks, church, tower)"),
+    "victory.2": ("zniszcz wszystkie jednostki i budynki graczy 1–3", "destroy every unit and building of players 1–3"),
+    "victory.4": ("doprowadź bohaterów do wyjścia", "bring the heroes to the exit"),
+    "victory.6": ("zniszcz wrogów i doprowadź bohaterów do wyjścia", "destroy the enemies and bring the heroes out"),
+    "settings.victory_note": ("Bohaterowie to Lothar i Garona gracza 0; wyjście zaznacz narzędziem Przejezdność. "
+                              "Śmierć Lothara albo Garony to zawsze porażka. W misji Orkowie 6 gra dodatkowo "
+                              "przegrywa, gdy padnie wieża ludzi.",
+                              "Heroes are player 0's Lothar and Garona; mark the exit with the Passability tool. "
+                              "If Lothar or Garona dies, the mission is lost. In the Orcs 6 slot the game also "
+                              "counts the loss of a human tower as a defeat."),
+    "warn.no_exit": ("Cel to wyprowadzenie bohaterów, a na mapie nie ma pól wyjścia (Przejezdność → wyjście).",
+                     "The goal is to bring heroes out, but the map has no exit cells (Passability → exit)."),
+    "warn.no_heroes": ("Cel to wyprowadzenie {n} bohaterów, a gracz 0 nie ma tylu (Lothar, Garona).",
+                       "The goal is to bring {n} heroes out, but player 0 has fewer (Lothar, Garona)."),
     "status.none": ("Wskaż katalog gry (menu Gra), a potem utwórz scenariusz (menu Plik).",
                     "Choose the game folder (Game menu), then create a scenario (File menu)."),
     "status.game": ("Gra: {path}. Utwórz albo otwórz scenariusz (menu Plik).",

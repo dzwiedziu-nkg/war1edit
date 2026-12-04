@@ -276,3 +276,18 @@ def test_every_original_level_exports_to_warcraft_2(game_archive):
             if tileset < 2:  # the land of every outdoor level is mostly grass, with water and woods where they were
                 kinds = Counter(kind for tile in tiles for kind in (pud.tile_corners(tile) or ()))
                 assert kinds[pud.LIGHT_GRASS] > kinds[pud.LIGHT_COAST] > 0 and kinds[pud.FOREST] > 0, (slot, kinds)
+
+
+def test_a_scenario_can_choose_its_own_victory(game_archive):
+    """The game reads the mission's goal from the level description (word 0x8E; 0x92 counts heroes to bring out)."""
+    import struct
+    from dataclasses import replace
+    from war1edit.level import build_info, read_level
+    template = game_archive.get(119)  # Humans 2: "destroy every enemy" plus the AI timing bit, 0x42
+    s = read_level(game_archive, 119)
+    assert struct.unpack_from("<H", template, 0x8E)[0] == 0x42
+    word = lambda info: struct.unpack_from("<2H", info, 0x8E)[0]
+    assert build_info(template, s) == template  # None: the slot's own goal, byte for byte
+    assert word(build_info(template, replace(s, victory=1))) == 0x41  # build: the AI bit stays
+    rescue = build_info(template, replace(s, victory=6, heroes=2))
+    assert word(rescue) == 0x46 and struct.unpack_from("<H", rescue, 0x92)[0] == 2
