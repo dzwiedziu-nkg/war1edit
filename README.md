@@ -25,20 +25,27 @@ it as a WarCraft II map.
   (stones, bushes, craters, the signpost, chests, furniture).
 - **Units, buildings, roads and walls** for the player, three computer players and the neutral
   side; gold mines with the amount of gold in them.
-- **Scenario settings.** Starting gold and lumber, what the player may train, build and cast,
-  the objectives text, the briefing text, the starting camera position.
+- **Scenario settings.** The victory condition (the slot's own, or another one the game knows),
+  starting gold and lumber, what the player may train, build and cast, the objectives text, the
+  briefing text, the starting camera position.
+- **The enemy's attack routes**: where its groups gather and which way they march, with the weight
+  of each route.
+- **Play now** installs the scenario and takes the game in DOSBox straight to its mission.
+- **For map makers:** a minimap, keys 1–9 and 0 for the tools, copy and paste of an area, and the
+  whole map mirrored left to right or top to bottom.
 - **Passability layer** for the rare cases where you want to set by hand what the game treats
   as blocked.
 - **Install and restore.** A scenario replaces one campaign mission. The first install makes a
   backup of `DATA.WAR` that is never overwritten; one mission or the whole game can be restored
   from it at any time.
-- **Export to WarCraft II** (`.pud`), at 64×64 or scaled to 128×128.
-- **File → Import from WarCraft II…** opens a `.pud` as an unsaved scenario. Choose a forest
-  slot for forest or winter maps, a swamp slot for swamp, or a dungeon slot for wasteland.
-  A 32×32 map is centered, a 64×64 map keeps its size, and 96×96 and 128×128 maps are scaled
-  to fit. Terrain, walls, matching units and starting gold and lumber carry over. In dungeons,
-  water becomes rock so it stays impassable. The import reports omitted players and units.
-  Objectives and briefing start empty.
+- **Export to WarCraft II** (`.pud`), at 64×64 or scaled to 128×128, with bases kept at their
+  own size if you like; the maps play in WarCraft II itself.
+- **Import from WarCraft II**: File → Import from WarCraft II… opens a `.pud` as an unsaved scenario.
+  Choose a forest slot for forest or winter maps, a swamp slot for swamp, or a dungeon slot for
+  wasteland. A 32×32 map is centered, a 64×64 map keeps its size, and 96×96 and 128×128 maps are
+  scaled to fit. Terrain, walls, matching units and starting gold and lumber carry over. In
+  dungeons, water becomes rock so it stays impassable. The import reports omitted players and
+  units. Objectives and briefing start empty.
 - Undo and redo, zoom, Polish and English interface, Linux and Windows.
 
 ## Screenshots
@@ -52,6 +59,10 @@ The three scenarios shown here were made from scratch with the editor and are in
 | A dungeon dug into rock, with paving, a carpet and scenery from the Decorations palette | Units and buildings in a swamp scenario |
 | ![Scenario settings](screenshots/editor-settings-en.png) | ![The scenarios in the original game](screenshots/in-game.png) |
 | Scenario settings: resources, what the player may build, texts | The same scenarios running in the original game (DOSBox), and a briefing with its own text |
+| ![The enemy's attack routes](screenshots/editor-routes-en.png) | ![Choosing the victory condition](screenshots/editor-victory-en.png) |
+| The enemy's attack routes of an original mission, each with its weight | Choosing the victory condition |
+| ![A WarCraft II map imported](screenshots/editor-import-en.png) | ![Won at once](screenshots/in-game-victory.png) |
+| A WarCraft II map imported into a forest slot | A scenario whose goal is to destroy every enemy, with no enemies on the map, started with Play now |
 
 ### Export to WarCraft II
 
@@ -66,6 +77,16 @@ The same forest scenario exported at 64×64. WarCraft II never lets water touch 
 get a band of coast; at this size the band takes a good part of a narrow river:
 
 ![Forest scenario exported at 64x64](screenshots/export-64.png)
+
+At 128×128 every base also moves twice as far apart. The command that keeps bases at their own
+size draws each base together, with its wall and the units inside it (the last orc mission):
+
+![Bases kept at their own size](screenshots/export-compact-bases.png)
+
+The exported maps play in WarCraft II itself: the same mission, started as a custom scenario, and
+a minute later, when the enemy attacks.
+
+![An exported map in WarCraft II](screenshots/warcraft2-game.png)
 
 ## Requirements
 
@@ -174,8 +195,7 @@ translation, not a copy:
   over. Mission goals, enemy behaviour and texts do not exist in this format.
 
 After saving, the editor says how many road and bridge cells and how many units could not be
-carried over. The maps have been opened in the real Map Editor; starting a game on them has not
-been tried yet.
+carried over. The maps open in the real Map Editor and play in the game itself.
 
 ## Tests
 

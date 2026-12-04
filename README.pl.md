@@ -26,15 +26,21 @@ jako mapę WarCraft II.
   (kamienie, krzaki, kratery, drogowskaz, skrzynie, meble).
 - **Jednostki, budynki, drogi i mury** dla gracza, trzech graczy komputerowych i strony
   neutralnej; kopalnie złota z ilością złota.
-- **Ustawienia scenariusza.** Początkowe złoto i drewno, to, co gracz może szkolić, budować
-  i rzucać, tekst celów misji, tekst odprawy, początkowa pozycja kamery.
+- **Ustawienia scenariusza.** Warunek zwycięstwa (ten ze slotu albo inny, który zna gra),
+  początkowe złoto i drewno, to, co gracz może szkolić, budować i rzucać, tekst celów misji,
+  tekst odprawy, początkowa pozycja kamery.
+- **Trasy ataków przeciwnika**: gdzie zbiera oddziały i którędy maszeruje, z wagą każdej trasy.
+- **Zagraj teraz** instaluje scenariusz i od razu przenosi grę w DOSBox-ie do jego misji.
+- **Dla twórców map:** minimapa, klawisze 1–9 i 0 dla narzędzi, kopiowanie i wklejanie obszaru
+  oraz odbicie całej mapy w poziomie albo w pionie.
 - **Warstwa przejezdności** na rzadkie przypadki, gdy chcesz ręcznie ustawić, co gra uzna za
   zablokowane.
 - **Instalacja i przywracanie.** Scenariusz zastępuje jedną misję kampanii. Przy pierwszej
   instalacji powstaje kopia zapasowa `DATA.WAR`, której edytor nigdy nie nadpisuje; w każdej
   chwili można z niej przywrócić jedną misję albo całą grę.
-- **Eksport do WarCraft II** (`.pud`), w rozmiarze 64×64 albo przeskalowany do 128×128.
-- **Plik → Importuj z WarCraft II…** otwiera mapę `.pud` jako niezapisany scenariusz.
+- **Eksport do WarCraft II** (`.pud`), w rozmiarze 64×64 albo przeskalowany do 128×128, także
+  z bazami w dawnym rozmiarze; na wyeksportowanych mapach da się grać w samym WarCraft II.
+- **Import z WarCraft II**: Plik → Importuj z WarCraft II… otwiera mapę `.pud` jako niezapisany scenariusz.
   Dla map leśnych i zimowych wybierz slot leśny, dla bagien — bagienny, a dla pustkowi — loch.
   Mapa 32×32 trafia na środek, 64×64 zachowuje rozmiar, a 96×96 i 128×128 są zmniejszane
   do 64×64. Import przenosi teren, mury, jednostki mające odpowiednik oraz początkowe złoto
@@ -53,6 +59,10 @@ Trzy pokazane tu scenariusze powstały od zera w edytorze i leżą w katalogu
 | Loch wydrążony w skale, z brukiem, dywanem i ozdobami z palety Dekoracje | Jednostki i budynki w scenariuszu na bagnach |
 | ![Ustawienia scenariusza](screenshots/editor-settings-pl.png) | ![Scenariusze w oryginalnej grze](screenshots/in-game.png) |
 | Ustawienia scenariusza: zasoby, co gracz może budować, teksty | Te same scenariusze w oryginalnej grze (DOSBox) i odprawa z własnym tekstem |
+| ![Trasy ataków przeciwnika](screenshots/editor-routes-pl.png) | ![Wybór warunku zwycięstwa](screenshots/editor-victory-pl.png) |
+| Trasy ataków przeciwnika w oryginalnej misji, każda ze swoją wagą | Wybór warunku zwycięstwa |
+| ![Zaimportowana mapa WarCraft II](screenshots/editor-import-pl.png) | ![Zwycięstwo od razu](screenshots/in-game-victory.png) |
+| Mapa WarCraft II zaimportowana do slotu leśnego | Scenariusz z celem „zniszcz wszystkich wrogów” bez wrogów na mapie, uruchomiony przez Zagraj teraz |
 
 ### Eksport do WarCraft II
 
@@ -69,6 +79,16 @@ się z trawą, więc brzegi dostają pas wybrzeża; przy tym rozmiarze zabiera o
 rzeki:
 
 ![Scenariusz leśny wyeksportowany w rozmiarze 64x64](screenshots/export-64.png)
+
+Na 128×128 także bazy oddalają się dwukrotnie. Polecenie z bazami w dawnym rozmiarze rysuje każdą
+bazę razem, z jej murem i jednostkami w środku (ostatnia misja orków):
+
+![Bazy w dawnym rozmiarze](screenshots/export-compact-bases.png)
+
+Na wyeksportowanych mapach gra się w samym WarCraft II: ta sama misja uruchomiona jako własny
+scenariusz i minutę później, gdy atakuje przeciwnik.
+
+![Wyeksportowana mapa w WarCraft II](screenshots/warcraft2-game.png)
 
 ## Wymagania
 
@@ -181,7 +201,7 @@ przekład, nie kopia:
   przenoszone. Celów misji, zachowania przeciwnika i tekstów ten format nie ma.
 
 Po zapisie edytor podaje, ile pól dróg i mostów oraz ile jednostek nie dało się przenieść. Mapy
-były otwierane w prawdziwym edytorze map; rozgrywki na nich jeszcze nie próbowano.
+otwierają się w prawdziwym edytorze map i działają w samej grze.
 
 ## Testy
 
