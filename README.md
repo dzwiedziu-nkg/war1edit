@@ -2,6 +2,8 @@
 
 **English** · [Polski](README.pl.md)
 
+[![Tests](https://github.com/dzwiedziu-nkg/war1edit/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/dzwiedziu-nkg/war1edit/actions/workflows/tests.yml)
+
 A scenario editor for **Warcraft: Orcs & Humans** (1994, DOS version). It draws maps with the
 game's own graphics, installs your scenario into one of the 24 campaign missions, and can export
 it as a WarCraft II map.
@@ -71,9 +73,10 @@ get a band of coast; at this size the band takes a good part of a narrow river:
 
 ## Getting started
 
-On Windows you can take the ready-made `war1edit.exe` from the
-[releases](../../releases); it is a single unsigned file, so Windows may ask before running it.
-Otherwise, and on Linux, run it from the source:
+Pushing a `v<version>` tag that matches `pyproject.toml` automatically builds and publishes the
+Windows and Linux x86_64 binaries. Download the file for your system from the [releases](../../releases).
+Windows may ask before running the unsigned `.exe`. On Linux, run `chmod +x` on the downloaded file.
+To run from source:
 
 ```
 uv sync

@@ -1,0 +1,28 @@
+name: Tests
+
+"on":
+  push:
+    branches: ['**']
+    # The release workflow calls these tests for version tags.
+    tags-ignore: ['v*']
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - name: Test under Xvfb
+        if: runner.os == 'Linux'
+        run: xvfb-run -a uv run --locked pytest -q
+      - name: Test on Windows
+        if: runner.os == 'Windows'
+        run: uv run --locked pytest -q

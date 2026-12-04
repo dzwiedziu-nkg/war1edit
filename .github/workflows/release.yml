@@ -1,0 +1,89 @@
+name: Release
+
+"on":
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.project.outputs.version }}
+      notes: ${{ steps.project.outputs.notes }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check tag against pyproject.toml
+        id: project
+        run: /usr/bin/python3.12 .github/release-metadata.py "$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+
+  tests:
+    needs: version
+    uses: ./.github/workflows/tests.yml
+
+  build:
+    needs: [version, tests]
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            suffix: linux-x86_64
+          - os: windows-latest
+            suffix: windows.exe
+    runs-on: ${{ matrix.os }}
+    env:
+      ASSET: war1edit-${{ needs.version.outputs.version }}-${{ matrix.suffix }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - name: Build Windows executable
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          uv run pyinstaller --onefile --windowed --name war1edit --paths src src/war1edit/__main__.py
+          mv dist/war1edit.exe "dist/$ASSET"
+      - name: Build Linux executable
+        if: runner.os == 'Linux'
+        env:
+          # PyInstaller collects these scripts and sets TK_LIBRARY to their extracted location at startup.
+          TK_LIBRARY: /usr/share/tcltk/tk8.6
+        run: uv run pyinstaller --onefile --name "$ASSET" --paths src src/war1edit/__main__.py
+      - name: Check the packaged Linux window
+        if: runner.os == 'Linux'
+        shell: xvfb-run -a bash -e {0}
+        run: |
+          "dist/$ASSET" &
+          pid=$!
+          trap 'kill "$pid"' EXIT
+          timeout 30s xdotool search --sync --onlyvisible --name '^war1edit'
+          sleep 3
+          kill -0 "$pid"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.ASSET }}
+          path: dist/${{ env.ASSET }}
+          if-no-files-found: error
+
+  publish:
+    needs: [version, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish both binaries
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+          NOTES: ${{ needs.version.outputs.notes }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "war1edit $GITHUB_REF_NAME" \
+            --notes-file "$NOTES" "dist/war1edit-$VERSION-windows.exe" "dist/war1edit-$VERSION-linux-x86_64"
