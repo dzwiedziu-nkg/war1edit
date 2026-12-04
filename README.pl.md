@@ -99,9 +99,10 @@ uv run war1edit
    pustej mapy albo od oryginalnej mapy tej misji. (Albo **Plik → Otwórz…** i jeden z plików
    z `examples/`.)
 3. Maluj narzędziami z paska: **Teren**, **Kafelki**, **Dekoracje**, **Jednostki**, **Drogi**,
-   **Mury**, **Przejezdność**, **Zaznacz**, **Obszar**. Klawisze **1–9** wybierają je w tej kolejności.
-   Kliknij lub przeciągnij na minimapie, aby przewinąć widok. Prawy przycisk myszy wymazuje albo pobiera, zależnie
-   od narzędzia — mówi o tym podpowiedź w panelu bocznym. Cofanie: Ctrl+Z, ponawianie: Ctrl+Y.
+   **Mury**, **Przejezdność**, **Trasy AI**, **Zaznacz**, **Obszar**. Klawisze **1–9** i **0** wybierają
+   je w tej kolejności. Kliknij lub przeciągnij na minimapie, aby przewinąć widok. Prawy przycisk myszy
+   wymazuje albo pobiera, zależnie od narzędzia — mówi o tym podpowiedź w panelu bocznym. Cofanie: Ctrl+Z,
+   ponawianie: Ctrl+Y.
 4. **Scenariusz → Ustawienia…** — zasoby, dozwolone jednostki i budynki, teksty.
 5. **Plik → Zapisz** — scenariusz to plik `.w1s` (JSON, bez grafik z gry).
 6. **Gra → Zainstaluj w slocie…**, potem uruchom grę i zagraj tę misję. Albo **Gra → Zagraj teraz**:
@@ -122,8 +123,15 @@ Każde wklejenie, wyczyszczenie lub odbicie można cofnąć jednym krokiem.
 - **Warunek zwycięstwa jest zaszyty w grze i należy do slotu misji.** Scenariusz dziedziczy cel
   misji, którą zastępuje (edytor pokazuje go przy wyborze slotu). Większość slotów to „zniszcz
   wszystkich wrogów”.
-- **Zachowanie przeciwnika też idzie za slotem.** Parametry AI i trasy ataków są kopiowane
-  z oryginalnej misji; edytor ich jeszcze nie zmienia.
+- **Trasy AI.** Kod gry potwierdza, że w pierwszym punkcie przeciwnik zbiera oddział do ataku,
+  a przez kolejne punkty prowadzi go do celu. W panelu bocznym możesz dodawać i usuwać trasy
+  oraz ustawiać ich wagi. Kliknij mapę, żeby dopisać punkt, przeciągnij go, żeby go przesunąć,
+  albo kliknij prawym przyciskiem, żeby go usunąć. Gra losuje liczbę od 0 do 99 i sprawdza
+  trasy po kolei. Jeśli liczba jest mniejsza lub równa wadze, gra wybiera trasę. W przeciwnym
+  razie odejmuje wagę i sprawdza następną trasę. Po dojściu do końca listy wydaje rozkaz
+  zastępczy. Zmienionych tras jeszcze nie sprawdzono w pełnej rozgrywce.
+- Przy instalacji edytor pomija trasy bez punktów. Cały rozpakowany opis poziomu, łącznie
+  z trasami, jednostkami, drogami, murami i tekstem celów, musi się zmieścić w 3000 bajtach.
 - Czcionka gry nie ma polskich liter, więc przy instalacji tracą one ogonki (ą → a, Ł → L);
   w pliku scenariusza tekst zostaje taki, jak go wpisano. Teksty nie mogą być dłuższe niż
   najdłuższe oryginalne: cele 39 znaków, odprawa 629. Lektor odprawy zostaje oryginalny.
@@ -139,8 +147,9 @@ Każde wklejenie, wyczyszczenie lub odbicie można cofnąć jednym krokiem.
 - **Zgliszcza** (las i bagno) to gotowe prostokąty; jedno kliknięcie wskazuje lewy górny róg.
 - **Droga na ścieżce.** Gra sama zamienia pole ścieżki pod drogą na zwykły kafelek drogi, więc
   edytor pokazuje to tak samo.
-- Scenariusz zaczęty **od pustej mapy** zawiera wyłącznie Twoją pracę. Scenariusz zaczęty **od
-  oryginalnej mapy** zawiera tę mapę i teksty misji, których nie wolno Ci rozdawać dalej.
+- Scenariusz zaczęty **od pustej mapy** zapisuje współrzędne tras w pliku `.w1s` dopiero po
+  edycji trasy. Scenariusz zaczęty **od oryginalnej mapy** zawiera tę mapę i teksty misji,
+  których nie wolno Ci rozdawać dalej.
 
 ## Eksport do WarCraft II
 

@@ -95,9 +95,9 @@ uv run war1edit
 2. **File → New scenario…** and choose a campaign mission to replace. Start from an empty map or
    from the mission's original map. (Or **File → Open…** one of the files in `examples/`.)
 3. Paint with the tools on the toolbar: **Terrain**, **Tiles**, **Decorations**, **Units**,
-   **Roads**, **Walls**, **Passability**, **Select**, **Area**. Keys **1–9** select them in that order.
-   Click or drag on the minimap to scroll. The right mouse button erases or picks up,
-   depending on the tool; the hint in the side panel says which. Undo is Ctrl+Z, redo Ctrl+Y.
+   **Roads**, **Walls**, **Passability**, **AI routes**, **Select**, **Area**. Keys **1–9** and **0**
+   select them in that order. Click or drag on the minimap to scroll. The right mouse button erases
+   or picks up, depending on the tool; the hint in the side panel says which. Undo is Ctrl+Z, redo Ctrl+Y.
 4. **Scenario → Settings…** for resources, allowed units and buildings, and the texts.
 5. **File → Save** writes a `.w1s` file (JSON, no game graphics in it).
 6. **Game → Install into slot…**, then start the game and play that mission. Or **Game → Play now**:
@@ -117,8 +117,14 @@ original side back. Each paste, clear or mirror takes one undo step.
 - **The win condition is built into the game and belongs to the mission slot.** A scenario
   inherits the goal of the mission it replaces (the editor shows it when you choose a slot).
   Most slots are "destroy every enemy".
-- **Enemy behaviour follows the slot too.** AI parameters and attack routes are copied from the
-  original mission; the editor does not change them yet.
+- **AI routes.** The game code confirms that the first point is a rally point for an enemy
+  attack and the rest are waypoints. Add or remove routes and set their weights in the side
+  panel. Click the map to append a point, drag to move it, or right-click to remove it.
+  The game rolls 0–99 and checks routes in order. If the remaining roll is at most the weight,
+  it picks that route. Otherwise it subtracts the weight and continues, using a fallback order
+  if it reaches the end. Edited routes have yet to be tried in a full game.
+- Installation omits routes with no points. The whole decoded level description, including
+  routes, units, roads, walls and objective text, must fit in 3,000 bytes.
 - The game's font has plain letters only, so accented letters in the texts lose their marks when
   the scenario is installed (ą → a, Ł → L). Texts are no longer than the longest originals: 39
   characters for objectives, 629 for the briefing. The briefing voice-over stays the original one.
@@ -134,8 +140,9 @@ original side back. Each paste, clear or mirror takes one undo step.
 - **Ruins** (forest and swamp) are ready-made rectangles; one click sets the top left corner.
 - **A road on a path.** The game itself turns a path cell under a road into an ordinary road tile,
   so the editor shows the same.
-- A scenario started **from an empty map** holds nothing but your own work. One started **from an
-  original map** contains that map and the mission's texts, which are not yours to pass on.
+- A scenario started **from an empty map** saves the slot's route coordinates in the `.w1s` file
+  only after you edit a route. One started **from an original map** contains that map and the
+  mission's texts, which are not yours to pass on.
 
 ## Export to WarCraft II
 

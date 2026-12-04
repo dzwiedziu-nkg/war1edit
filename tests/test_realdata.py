@@ -10,16 +10,24 @@ def test_archive_decodes_everything(game_blob, game_archive):
 
 
 def test_all_levels_roundtrip(game_archive):
+    from dataclasses import replace
     from war1edit.level import (briefing_entry, build_briefing, build_info, build_passable,
                                 build_terrain, read_level, refs)
     from war1edit.scenario import SLOTS
+    sizes = {slot: len(game_archive.get(slot)) for slot in SLOTS}
+    assert max(sizes.values()) < 3000, sizes
+    counts = []
     for slot in SLOTS:
         s = read_level(game_archive, slot)
         info = game_archive.get(slot)
         assert build_info(info, s) == info, slot
+        assert build_info(info, replace(s, routes=None)) == info, slot
+        counts.append([len(route.points) for route in s.routes])
         assert build_terrain(s) == game_archive.get(refs(info).terrain), slot
         assert build_passable(s) == game_archive.get(refs(info).passable), slot
         assert build_briefing(s) == game_archive.get(briefing_entry(slot)), slot
+    assert [slot for slot, routes in zip(SLOTS, counts) if not routes] == [117, 119, 123, 131]
+    assert sum(map(len, counts)) == 48 and sum(map(sum, counts)) == 198
 
 
 def test_tilesets_match_notes(game_archive):
@@ -58,6 +66,8 @@ def test_install_into_a_copy_of_the_real_game(game_dir, game_blob, tmp_path):
     path.write_bytes(game_blob)
     before = Archive.from_bytes(game_blob)
     s = read_level(before, 121)
+    s.routes[-1].points[-1] = (13, 37)
+    s.routes[-1].points.append((9, 21))
     s.units.append(Unit(1, 1, 0, 0))
     s.objectives, s.allowed = "a new goal", 0x3
     install(path, s)

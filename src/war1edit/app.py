@@ -3,6 +3,7 @@ import contextlib
 import locale
 import os
 import tkinter as tk
+from colorsys import hsv_to_rgb
 from dataclasses import replace
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
@@ -25,7 +26,7 @@ from .pud import PudError
 from .scenario import GOLD_MAX, GOLD_MINE, GOLD_STEP, MAP, PLAYERS, Scenario, ScenarioError
 from .terrain import Terrain
 
-TOOLS = ("smart", "terrain", "decor", "units", "roads", "walls", "flags", "select", "area")
+TOOLS = ("smart", "terrain", "decor", "units", "roads", "walls", "flags", "routes", "select", "area")
 MINIMAP_SIZE = MAP * 2
 PALETTES = ("terrain", "decor")  # tools that paint single tiles chosen from a palette: all of them, or the scenery
 FLAGS = (0x00, 0x80, 0x40, 0x10, 0x0C, 0x20)
@@ -43,6 +44,11 @@ NEUTRAL = PLAYERS - 1
 EXTENSION = ".w1s"
 ERRORS = (InstallError, ScenarioError, LevelError, GfxError, ArchiveError, PlayError, PudError, OSError)
 TEXT_WIDGETS = ("Entry", "TEntry", "Spinbox", "TSpinbox", "Text", "TCombobox")
+
+
+def _route_color(index: int, count: int) -> str:
+    rgb = hsv_to_rgb((0.1 + index / count) % 1, 0.6, 1)
+    return "#%02x%02x%02x" % tuple(round(channel * 255) for channel in rgb)
 
 
 def _system_language() -> str:
@@ -97,6 +103,7 @@ class App(tk.Tk):
         self._play_note = ""                   # what "Play now" is doing, shown in the status bar
         self._area: tuple[int, int, int, int] | None = None
         self._clipboard: MapArea | None = None
+        self._route_drag: tuple[int, int] | None = None
         self._button = 0
         self._hover = self._last = (0, 0)
         self._build_menu()
@@ -107,8 +114,8 @@ class App(tk.Tk):
                              ("<Control-s>", self._guard(self._cmd_save)), ("<Delete>", self._delete_selected),
                              ("<Control-c>", self._copy_area), ("<Control-v>", self._paste_area)):
             self.bind(keys, lambda event, action=action: action())
-        for key in range(1, len(TOOLS) + 1):
-            self.bind(f"<KeyPress-{key}>", lambda event, key=key: self._tool_shortcut(key))
+        for number in range(1, len(TOOLS) + 1):  # 1-9, then 0 for the tenth
+            self.bind(f"<KeyPress-{number % 10}>", lambda event, number=number: self._tool_shortcut(number))
         if self.cfg["game_dir"]:
             with contextlib.suppress(*ERRORS):  # a remembered folder that is gone is not worth a dialog
                 self.open_game(Path(self.cfg["game_dir"]))
@@ -240,6 +247,26 @@ class App(tk.Tk):
         self.flag_list.selection_set(FLAGS.index(self.flag))
         self.flag_list.bind("<<ListboxSelect>>", self._flag_chosen)
         self.flag_list.pack(fill="x", padx=6)
+
+        panel = self._panels["routes"] = ttk.Frame(left, padding=6)
+        route_box = ttk.Frame(panel)
+        route_box.pack(fill="x")
+        self.route_list = tk.Listbox(route_box, exportselection=False, activestyle="none", height=6)
+        bar = ttk.Scrollbar(route_box, orient="vertical", command=self.route_list.yview)
+        self.route_list.configure(yscrollcommand=bar.set)
+        bar.pack(side="right", fill="y")
+        self.route_list.pack(side="left", fill="x", expand=True)
+        self.route_list.bind("<<ListboxSelect>>", self._route_chosen)
+        buttons = ttk.Frame(panel)
+        buttons.pack(fill="x", pady=4)
+        self.route_add = ttk.Button(buttons, text=t("routes.add"), command=self._add_route)
+        self.route_add.pack(side="left")
+        self.route_remove = ttk.Button(buttons, text=t("routes.remove"), command=self._remove_route)
+        self.route_remove.pack(side="left", padx=4)
+        ttk.Label(panel, text=t("routes.weight")).pack(side="left", anchor="n")
+        self.route_weight = ttk.Combobox(panel, state="disabled", width=5, values=list(range(101)))
+        self.route_weight.pack(side="left", anchor="n", padx=4)
+        self.route_weight.bind("<<ComboboxSelected>>", self._route_weight_chosen)
 
         panel = self._panels["select"] = ttk.Frame(left, padding=8)
         self.props_title = ttk.Label(panel, wraplength=PALETTE_COLUMNS * PALETTE_CELL, justify="left")
@@ -384,6 +411,8 @@ class App(tk.Tk):
         backup = backup_path(data_war)
         original = Archive.from_bytes((backup if backup.exists() else data_war).read_bytes())
         self.data_war, self.slots, self.original = data_war, slots, original
+        if self.editor:
+            self.editor.slot_routes = {info.slot: info.routes for info in slots}
         self._tilesets.clear()
         self.cfg["game_dir"] = str(game_dir)
         with contextlib.suppress(OSError):  # an unwritable settings folder must not stop the editor
@@ -400,7 +429,7 @@ class App(tk.Tk):
             flag = terrain.usual_flag.get(ground, 0)
             level = replace(level, tiles=[ground] * (MAP * MAP), flags=[flag] * (MAP * MAP),
                             units=[], roads=[], walls=[], camera=(0, 0), objectives="", briefing="")
-        self._set_scenario(level, None)
+        self._set_scenario(replace(level, routes=None), None)
 
     def load_scenario(self, path: Path) -> None:
         self._need_game()
@@ -443,7 +472,7 @@ class App(tk.Tk):
 
     def _set_scenario(self, s: Scenario, path: Path | None) -> None:
         self.assets, terrain = self._tileset(s.tileset)
-        self.editor = Editor(s, terrain=terrain)
+        self.editor = Editor(s, terrain=terrain, slot_routes={info.slot: info.routes for info in self.slots})
         self.path, self.selected = path, None
         self._area = None
         self.tile = s.tiles[0]
@@ -469,6 +498,7 @@ class App(tk.Tk):
 
     def set_tool(self, name: str) -> None:
         self.tool.set(name)
+        self._route_drag = None
         for panel in set(self._panels.values()):
             panel.pack_forget()
         self._panels[name].pack(side="top", fill="both", expand=True)
@@ -476,7 +506,7 @@ class App(tk.Tk):
             hint = t("smart.unavailable")
         else:
             hint = "" if name == "select" else t("hint.cells" if name in ("roads", "walls") else f"hint.{name}")
-        self.hint.configure(text=(hint + " " + t("hint.tool_key", number=TOOLS.index(name) + 1)).strip())
+        self.hint.configure(text=(hint + " " + t("hint.tool_key", number=(TOOLS.index(name) + 1) % 10)).strip())
         if name == "decor" and self.decorations and self.tile not in self.decorations:
             self.tile = self.decorations[0]  # or the first click would paint whatever the Tiles tool held
             self._mark_tile()
@@ -499,11 +529,13 @@ class App(tk.Tk):
     def undo(self) -> None:
         if self.editor and self.editor.undo():
             self.selected = None
+            self._route_drag = None
             self._changed()
 
     def redo(self) -> None:
         if self.editor and self.editor.redo():
             self.selected = None
+            self._route_drag = None
             self._changed()
 
     def click_map(self, x: int, y: int, button: int = 1) -> None:
@@ -564,6 +596,19 @@ class App(tk.Tk):
                 self.flag_list.selection_set(FLAGS.index(self.flag))
         elif tool == "select":
             self.selected = self._unit_at(x, y)
+        elif tool == "routes" and inside and self.route_list.curselection():
+            route = self.route_list.curselection()[0]
+            points = editor.routes[route].points
+            self._route_drag = None
+            point = next((i for i in reversed(range(len(points))) if points[i] == (x, y)), None)
+            if point is not None:
+                if button == 3:
+                    editor.remove_route_point(route, point)
+                else:
+                    self._route_drag = (route, point)
+            elif button == 1:
+                self._route_drag = (route, len(points))
+                editor.add_route_point(route, x, y)
         else:
             self._apply(x, y)
         self._changed()
@@ -594,6 +639,11 @@ class App(tk.Tk):
         if self.tool.get() == "area":
             self._extend_area(x, y)
             self._update_status()
+            return
+        if self.tool.get() == "routes":
+            if self._route_drag is not None:
+                self.editor.move_route_point(*self._route_drag, x, y)
+                self._changed()
             return
         if self._fill_from is not None:
             size = TILE * self.zoom.get()
@@ -626,6 +676,9 @@ class App(tk.Tk):
             self._extend_area(x, y)
             self.editor.end()
             return
+        if self._route_drag is not None:
+            self.editor.move_route_point(*self._route_drag, x, y)
+            self._route_drag = None
         if self._fill_from is not None:
             if self.tool.get() == "smart":
                 self.editor.bridge(*self._fill_from, x, y)
@@ -784,6 +837,45 @@ class App(tk.Tk):
             self.selected = None
             self._changed()
 
+    def _add_route(self) -> None:
+        self._route_panel(self.editor.add_route())
+        self._changed()
+
+    def _remove_route(self) -> None:
+        self.editor.remove_route(self.route_list.curselection()[0])
+        self._changed()
+
+    def _route_weight_chosen(self, event=None) -> None:
+        self.editor.set_route_weight(self.route_list.curselection()[0], int(self.route_weight.get()))
+        self._changed()
+
+    def _route_chosen(self, event=None) -> None:
+        selected = self.route_list.curselection()
+        self.route_remove.configure(state="normal" if selected else "disabled")
+        self.route_weight.configure(state="readonly" if selected else "disabled")
+        self.route_weight.set(self.editor.routes[selected[0]].weight if selected else "")
+        if event is not None:
+            self._draw_routes()
+
+    def _route_panel(self, select: int | None = None) -> None:
+        routes = self.editor.routes if self.editor else []
+        labels = tuple(t("routes.name", n=i, weight=r.weight) for i, r in enumerate(routes, 1))
+        if labels != self.route_list.get(0, "end"):
+            selected = self.route_list.curselection()
+            if select is None:
+                select = min(selected[0] if selected else 0, len(routes) - 1)
+            self.route_list.delete(0, "end")
+            for i, label in enumerate(labels):
+                self.route_list.insert("end", label)
+                self.route_list.itemconfigure(i, background=_route_color(i, len(routes)), foreground="black")
+            if routes:
+                self.route_list.selection_set(select)
+                self.route_list.see(select)
+        self.route_add.configure(state="normal" if self.editor else "disabled")
+        self._route_chosen()
+        shortcut = t("hint.tool_key", number=(TOOLS.index("routes") + 1) % 10)
+        self.hint.configure(text=t("hint.routes" if routes else "routes.none") + " " + shortcut)
+
     # ---- drawing ---------------------------------------------------------------------------
 
     def _build_minimap(self, parent) -> None:
@@ -804,6 +896,23 @@ class App(tk.Tk):
             top, bottom = self.canvas.yview()
             self.canvas.xview_moveto(x / MINIMAP_SIZE - (right - left) / 2)
             self.canvas.yview_moveto(y / MINIMAP_SIZE - (bottom - top) / 2)
+    def _draw_routes(self) -> None:
+        self.canvas.delete("routes")
+        if self.tool.get() != "routes" or self.editor is None:
+            return
+        size = TILE * self.zoom.get()
+        selected = self.route_list.curselection()
+        routes = self.editor.routes
+        for i in sorted(range(len(routes)), key=lambda n: n in selected):  # shared points: selected route on top
+            color = _route_color(i, len(routes))
+            points = [(x * size + size // 2, y * size + size // 2) for x, y in routes[i].points]
+            if len(points) > 1:
+                self.canvas.create_line(points, fill=color, width=3, tags="routes")
+            radius = min(size // 2, 12)
+            for n, (x, y) in enumerate(points, 1):
+                self.canvas.create_oval(x - radius, y - radius, x + radius, y + radius,
+                                        fill=color, outline="white" if i in selected else "black", tags="routes")
+                self.canvas.create_text(x, y, text=str(n), fill="black", tags="routes")
 
     def _changed(self) -> None:
         """Something the window shows may have changed: update the cheap parts now, redraw when idle."""
@@ -812,6 +921,8 @@ class App(tk.Tk):
         self.title(f"{t('app.title')} — {name}{mark}" if self.editor else t("app.title"))
         self._update_status()
         self._show_properties()
+        if self.tool.get() == "routes":
+            self._route_panel()
         if self._redraw is None:
             self._redraw = self.after_idle(self._refresh)
 
@@ -840,6 +951,7 @@ class App(tk.Tk):
             small = self._base.resize((MINIMAP_SIZE, MINIMAP_SIZE), Image.Resampling.BOX)
             self._mini_photo = ImageTk.PhotoImage(small, master=self)
             self.minimap.itemconfigure(self._mini_image, image=self._mini_photo)
+        self._draw_routes()
         self._show()
 
     def _show_soon(self) -> None:
@@ -960,7 +1072,7 @@ class App(tk.Tk):
         fitting = [info for info in self.slots if info.tileset == s.tileset and info.race == slot_race(s.slot)]
         info, _ = self._choose_slot(t("dialog.slot.title"), t("dialog.slot.hint"), fitting)
         if info and info.slot != s.slot:
-            editor.update(slot=info.slot)
+            editor.update(slot=info.slot, routes=None)
             self._changed()
             self._info(t("slot.changed", slot=self._slot_label(info)))
 

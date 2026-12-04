@@ -4,7 +4,7 @@ from war1edit.archive import Archive
 from war1edit.install import (InstallError, backup_path, check, install, original_levels, restore_all,
                               restore_slot, slot_infos)
 from war1edit.level import read_level
-from war1edit.scenario import GOLD_MINE, Scenario, ScenarioError, Segment, Unit
+from war1edit.scenario import GOLD_MINE, Route, Scenario, ScenarioError, Segment, Unit
 
 
 def disk(path):
@@ -70,9 +70,11 @@ def test_two_installs_coexist_and_restore_slot(fake_game):
 
 def test_install_into_another_slot_of_the_same_kind(fake_game):
     s = edited(fake_game, 117)
+    s.routes = [Route(100, [(4, 9)])]
     install(fake_game, s, slot=119)
     moved = read_level(disk(fake_game), 119)
     assert moved.slot == 119 and moved.units == s.units and moved.objectives == s.objectives
+    assert moved.routes == [] and s.routes == [Route(100, [(4, 9)])]
     assert not slot_infos(fake_game)[0].modified
 
 
@@ -91,6 +93,16 @@ def test_install_with_unusable_text_changes_nothing(fake_game):
     with pytest.raises(ScenarioError):
         install(fake_game, s)
     assert fake_game.read_bytes() == original and not backup_path(fake_game).exists()
+
+
+def test_install_refuses_oversized_level_before_writing(fake_game):
+    original = fake_game.read_bytes()
+    s = edited(fake_game)
+    s.routes = None
+    s.units = [Unit(1, 2, 0, 0)] * 750
+    with pytest.raises(ScenarioError, match="3000"):
+        install(fake_game, s)
+    assert fake_game.read_bytes() == original and list(fake_game.parent.iterdir()) == [fake_game]
 
 
 def test_install_refuses_tiles_the_tileset_lacks(fake_game):

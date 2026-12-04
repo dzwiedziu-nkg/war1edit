@@ -13,7 +13,7 @@ from .gfx import UNIT_NAMES
 from .i18n import t
 from .level import (LevelError, briefing_entry, build_briefing, build_info, build_passable, build_terrain,
                     read_level, refs, slot_number, slot_race, tileset_of)
-from .scenario import GOLD_MINE, MAP, SLOTS, Scenario
+from .scenario import GOLD_MINE, MAP, SLOTS, Routes, Scenario
 
 BACKUP_SUFFIX = ".war1edit-orig"
 
@@ -133,6 +133,7 @@ class SlotInfo:
     tileset: int
     objectives: str    # the ORIGINAL mission's goal text: a reminder of the slot's built-in win condition
     modified: bool     # the slot currently holds something else than the original
+    routes: Routes     # routes inherited by scenarios without their own edits
 
 
 def _archives(data_war: Path) -> tuple[Archive, Archive]:
@@ -167,7 +168,8 @@ def slot_infos(data_war: Path) -> list[SlotInfo]:
         for slot in SLOTS:
             level = read_level(original, slot)
             modified = any(original.get(i) != current.get(i) for i in _slot_entries(original, slot))
-            infos.append(SlotInfo(slot, slot_race(slot), slot_number(slot), level.tileset, level.objectives, modified))
+            infos.append(SlotInfo(slot, slot_race(slot), slot_number(slot), level.tileset, level.objectives,
+                                  modified, level.routes))
         return infos
     except (LevelError, ArchiveError, IndexError) as e:
         raise InstallError("err.bad_game_data", path=data_war, reason=e) from None
@@ -218,7 +220,8 @@ def install(data_war: Path, s: Scenario, slot: int | None = None) -> None:
         raise InstallError("err.slot_mismatch")
     if max(s.tiles) >= tile_count:  # 2. a damaged or hand-edited scenario must not put nonsense into the game
         raise InstallError("err.bad_tile", tile=max(s.tiles), count=tile_count)
-    s = replace(s, slot=slot)
+    if slot != s.slot:
+        s = replace(s, slot=slot, routes=None)  # changing slots loads the new slot's routes
     contents = [build_info(template, s), build_terrain(s), build_passable(s), build_briefing(s)]
     ensure_backup(data_war)
     changed = set()

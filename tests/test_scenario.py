@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from war1edit.scenario import GOLD_MINE, Scenario, ScenarioError, Segment, Unit, compress, expand
+from war1edit.scenario import GOLD_MINE, Route, Scenario, ScenarioError, Segment, Unit, compress, expand
 
 
 def sample():
@@ -29,6 +29,15 @@ def test_json_roundtrip():
     assert json.loads(s.to_json())["format"] == "war1edit-scenario"
 
 
+def test_optional_routes_roundtrip():
+    s = sample()
+    assert "routes" not in json.loads(s.to_json())
+    assert Scenario.from_json(s.to_json()).routes is None
+    for routes in ([], [Route(100, []), Route(0, [(0, 0), (63, 63)])]):
+        s.routes = routes
+        assert Scenario.from_json(s.to_json()) == s
+
+
 @pytest.mark.parametrize("mutate", [
     lambda d: d.update(version=2),
     lambda d: d.update(format="x"),
@@ -42,6 +51,11 @@ def test_json_roundtrip():
     lambda d: d.update(allowed=2**32),
     lambda d: d.update(objectives=5),
     lambda d: d.update(camera=[64, 0]),
+    lambda d: d.update(routes=[{"weight": 100, "points": [[64, 0]]}]),
+    lambda d: d.update(routes=[{"weight": 101, "points": []}]),
+    lambda d: d.update(routes=[{"weight": True, "points": []}]),
+    lambda d: d.update(routes=[{"weight": 100, "points": [[5]]}]),
+    lambda d: d.update(routes=[""]),
     lambda d: d.update(tileset=3),
     lambda d: d.update(slot=5),
     lambda d: d["roads"][0].update(x2=99),

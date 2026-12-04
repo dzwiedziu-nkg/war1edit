@@ -110,6 +110,59 @@ def test_fast_drag_leaves_no_gaps(app, game_dir):
     assert app.editor.scenario.roads == []  # still one undo step
 
 
+def test_routes_on_an_empty_map(app, game_dir, tmp_path, monkeypatch):
+    app.open_game(game_dir)
+    app.new_scenario(121, False)
+    app.set_tool("routes")
+    app.update()
+    assert app.route_list.size() == 4 and app.editor.scenario.routes is None
+    lines = [i for i in app.canvas.find_withtag("routes") if app.canvas.type(i) == "line"]
+    assert len({app.canvas.itemcget(i, "fill") for i in lines}) == 4
+    labels = [app.canvas.itemcget(i, "text") for i in app.canvas.find_withtag("routes")
+              if app.canvas.type(i) == "text"]
+    assert labels.count("1") == 4 and len(labels) == sum(len(r.points) for r in app.editor.routes)
+    app.route_list.selection_clear(0, "end")
+    app.route_list.selection_set(1)
+    before = app.editor.routes[1].points.copy()
+    app.click_map(2, 4)
+    app._press(2, 4, 1, False)
+    app._drag(7, 9)
+    app._release(7, 9)
+    assert app.editor.routes[1].points == before + [(7, 9)]
+    app.undo()
+    assert app.editor.routes[1].points == before + [(2, 4)]
+    app.click_map(2, 4, button=3)
+    assert app.editor.routes[1].points == before
+    app.undo()
+    path = tmp_path / "routes.w1s"
+    app.save_scenario(path)
+    app.new_scenario(117, True)
+    assert app.route_list.size() == 0
+    app.click_map(1, 1)
+    assert not app.editor.dirty
+    app.route_add.invoke()
+    assert app.route_list.curselection() == (0,) and app.route_weight.get() == "100"
+    app.click_map(3, 5)
+    app.route_weight.current(24)
+    app._route_weight_chosen()
+    assert "24" in app.route_list.get(0) and app.editor.routes[0].weight == 24
+    app.route_remove.invoke()
+    assert app.editor.routes == [] and app.route_remove.instate(["disabled"])
+    app.undo()
+    assert app.route_weight.get() == "24" and app.editor.routes[0].points == [(3, 5)]
+    app.load_scenario(path)
+    assert app.editor.routes[1].points == before + [(2, 4)]
+    monkeypatch.setattr(app, "_choose_slot", lambda *args: (app._slot_info(133), False))
+    monkeypatch.setattr(app, "_info", lambda message: None)
+    app._cmd_change_slot()
+    assert app.editor.scenario.routes is None and app.route_list.size() == 1
+    app.undo()
+    assert app.route_list.size() == 4 and app.editor.routes[1].points == before + [(2, 4)]
+    app.set_tool("terrain")
+    app.update()
+    assert not app.canvas.find_withtag("routes")
+
+
 def test_unreadable_scenario_file_is_reported(app, game_dir, tmp_path, monkeypatch):
     seen = []
     monkeypatch.setattr(app, "_error", seen.append)
@@ -371,7 +424,7 @@ def test_number_shortcuts_follow_toolbar_and_respect_text_focus(app, monkeypatch
     from war1edit.app import TOOLS
     for key, tool in enumerate(TOOLS, 1):
         app._tool_shortcut(key)
-        assert app.tool.get() == tool and str(key) in app.hint.cget("text")
+        assert app.tool.get() == tool and str(key % 10) in app.hint.cget("text")
     assert app.tool.get() == "area"
     monkeypatch.setattr(app, "focus_get", lambda: app.props_gold)
     app._tool_shortcut(1)

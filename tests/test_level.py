@@ -6,11 +6,11 @@ from war1edit.i18n import set_language
 from war1edit.level import (BRIEFING_MAX, OBJECTIVES_MAX, LevelError, briefing_entry, build_briefing,
                             build_info, build_passable, build_terrain, decode_level, encode_text, refs,
                             slot_number, slot_race, tileset_of)
-from war1edit.scenario import GOLD_MINE, ScenarioError, Segment, Unit
+from war1edit.scenario import GOLD_MINE, Route, ScenarioError, Segment, Unit
 
 UNITS = bytes.fromhex("62283204fe0c" "522c2800" "46140101")  # mine 3000 gold, human town hall, grunt
 ROADS = bytes.fromhex("502a582a00")
-AI = bytes.fromhex("460005001e000c00ffff000033000900")
+AI = struct.pack("<12H", 70, 5, 30, 9, 0xffff, 0, 51, 9, 0xffff, 0, 5, 7)
 TERRAIN = struct.pack("<4096H", *range(4096))
 PASSABLE = struct.pack("<4096H", *([0x80] * 4096))
 
@@ -69,6 +69,58 @@ def test_text_unencodable():
     set_language("pl")
     with pytest.raises(ScenarioError, match="Cele misji.*Ж"):
         encode_text("Жуть", 100, "text.objectives")
+
+
+@pytest.mark.parametrize("text_first", [False, True])
+def test_route_edit_moves_both_pointers(fake_level, text_first):
+    info = fake_level(units=UNITS, roads=ROADS, text_first=text_first, ai=AI)
+    s = decode(info)
+    assert s.routes == [Route(70, [(51, 9)]), Route(30, [(5, 7)])]
+    s.routes[0].points.append((3, 62))
+    s.routes[1] = Route(17, [(63, 1)])
+    rebuilt = build_info(info, s)
+    start = info.index(AI, 0xDC)
+    marker = start + len(AI)
+    assert rebuilt[start:marker + 6] == struct.pack(
+        "<15H", 70, 5, 17, 12, 0xffff, 0, 51, 9, 0, 3, 62, 0xffff, 0, 63, 1)
+    for old, new in [(0x94, 0x94), (marker + 4, marker + 10)]:
+        assert struct.unpack_from("<H", rebuilt, new)[0] == struct.unpack_from("<H", info, old)[0] + 6
+    assert decode(rebuilt) == s
+
+
+def test_add_routes_to_empty_table_and_drop_empty_routes(fake_level):
+    info = fake_level()
+    s = decode(info)
+    path = Route(0, [(3, 2)])
+    s.routes = [Route(25, []), path, Route(100, [])]
+    rebuilt = build_info(info, s)
+    start = info.index(b"\xff" * 4, 0xDC)
+    assert rebuilt[start:start + 16] == struct.pack("<8H", 0, 3, 0xffff, 0, 3, 2, 0xffff, 0xffff)
+    assert decode(rebuilt).routes == [path]
+    s.routes = [Route(100, [])]
+    assert build_info(rebuilt, s) == info
+
+
+def test_route_index_must_point_to_a_route_start(fake_level):
+    damaged = bytearray(AI)
+    struct.pack_into("<H", damaged, 6, 8)
+    with pytest.raises(LevelError):
+        decode(fake_level(ai=damaged))
+
+
+@pytest.mark.parametrize("routes", [None, [Route(20, [(37, 12)] * n) for n in (82, 8, 1, 1, 1)]])
+def test_level_size_limit_includes_text_and_lists(fake_level, routes):
+    info = fake_level(objectives=b"")
+    s = decode(info)
+    s.routes = routes
+    space = 3000 - len(build_info(info, s))
+    s.units = [Unit(0, 0, 0, 0)] * (space // 4)
+    s.objectives = "x" * (space % 4)
+    built = build_info(info, s)
+    assert len(built) == 3000 and decode(built).routes == (routes or [])
+    s.objectives += "x"
+    with pytest.raises(ScenarioError, match="3000"):
+        build_info(info, s)
 
 
 def test_text_length_and_newlines():

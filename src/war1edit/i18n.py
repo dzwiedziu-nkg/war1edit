@@ -135,6 +135,20 @@ STRINGS: dict[str, tuple[str, str]] = {
     "minimap.title": ("Minimapa · przeciągnij, aby przewinąć", "Minimap · drag to scroll"),
     "menu.scenario.mirror_lr": ("Odbij mapę lewo–prawo", "Mirror map left–right"),
     "menu.scenario.mirror_tb": ("Odbij mapę góra–dół", "Mirror map top–bottom"),
+    "tool.routes": ("Trasy AI", "AI routes"),
+    "routes.name": ("Trasa {n} (waga {weight})", "Route {n} (weight {weight})"),
+    "routes.none": ("Dodaj trasę, a potem klikaj pola mapy, aby wyznaczyć jej przebieg.",
+                    "Add a route, then click map cells to place its points."),
+    "routes.add": ("Dodaj trasę", "Add route"),
+    "routes.remove": ("Usuń trasę", "Remove route"),
+    "routes.weight": ("Waga", "Weight"),
+    "hint.routes": ("Wybierz trasę z listy. Kliknij pole, żeby dopisać punkt na końcu trasy. "
+                    "Przeciągnij punkt, żeby go przesunąć, lub kliknij go prawym przyciskiem, żeby go usunąć.",
+                    "Choose a route from the list. Click a cell to append a point. "
+                    "Drag a point to move it, or right-click it to remove it."),
+    "err.routes": ("Nieprawidłowe dane trasy AI.", "Invalid AI route data."),
+    "err.route_weight": ("Waga trasy musi być liczbą całkowitą od 0 do 100.",
+                         "The route weight must be a whole number from 0 to 100."),
     "hint.terrain": ("Pojedyncze kafelki: lewy przycisk maluje, prawy pobiera kafelek z mapy, "
                      "Shift+przeciągnięcie wypełnia prostokąt.",
                      "Single tiles: left button paints, right button picks a tile from the map, "
@@ -194,9 +208,9 @@ STRINGS: dict[str, tuple[str, str]] = {
                                  "Start from this slot's original map (untick to start from an empty one)"),
     "dialog.slot.title": ("Zmień slot", "Change slot"),
     "dialog.slot.hint": ("Do wyboru są tylko sloty o tym samym zestawie kafelków i tej samej rasie gracza. "
-                         "Uwaga: razem ze slotem zmienia się warunek zwycięstwa.",
+                         "Zmiana slotu wczytuje jego warunek zwycięstwa i trasy AI.",
                          "Only slots with the same tileset and player race are offered. "
-                         "Note: the win condition changes with the slot."),
+                         "Changing slots loads the new slot’s win condition and AI routes."),
     "dialog.restore.title": ("Przywróć slot", "Restore slot"),
     "dialog.restore.hint": ("Wybierz zmieniony slot, w którym ma wrócić oryginalna misja.",
                             "Choose a modified slot to put the original mission back into."),
@@ -246,8 +260,8 @@ STRINGS: dict[str, tuple[str, str]] = {
                       "digits and basic punctuation are available."),
     "err.text_long": ("{what}: tekst ma {length} znaków, a najdłuższy w oryginalnej grze ma {limit}.",
                       "{what}: the text has {length} characters; the longest one in the original game has {limit}."),
-    "err.level_too_big": ("Na mapie jest za dużo jednostek, dróg i murów, żeby zmieścić je w opisie poziomu.",
-                          "The map has too many units, roads and walls to fit in a level description."),
+    "err.level_too_big": ("Opis poziomu zajmuje {size} bajtów. Gra wczytuje najwyżej {limit} bajtów.",
+                          "The level description is {size} bytes. The game can load at most {limit} bytes."),
     "err.bad_game_data": ("Nie udało się odczytać poziomów z {path}: {reason}. "
                           "Czy to pełna wersja Warcraft: Orcs & Humans?",
                           "Could not read the levels from {path}: {reason}. "
