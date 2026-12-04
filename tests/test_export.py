@@ -88,9 +88,35 @@ def test_terrain_becomes_what_warcraft_2_has_nearest(forest):
     assert kinds(tiles, size, 24, 20) == {pud.LIGHT_COAST}          # no bridges there: a ford to walk across
     assert kinds(tiles, size, 24, 17) == {pud.LIGHT_WATER}
     # water never touches grass in WarCraft II: there is coast between them, and every tile can be drawn
-    assert all(pud.tile_corners(tile) or pud.tile_movement_action(tile)[1] == 0xFFFB for tile in tiles)
+    assert all(pud.tile_corners(tile) or tile in pud.RUBBLE_TILES or pud.tile_movement_action(tile)[1] == 0xFFFB for tile in tiles)
     assert pud.LIGHT_COAST in kinds(tiles, size, 17, 6) | kinds(tiles, size, 18, 6)
-    assert notes == {"roads": 5, "bridges": 18, "dropped": 1, "moved": 0}
+    assert notes == {"roads": 0, "bridges": 18, "dropped": 1, "moved": 0}
+
+
+@pytest.mark.parametrize("scale", [1, 2])
+def test_roads_become_walkable_wall_rubble(forest, scale):
+    s = scenario(forest)
+    s.roads.extend([Segment(9, 40, 9, 40, 1), Segment(5, 5, 5, 5, 0), Segment(30, 30, 30, 30, 0),
+                    Segment(15, 6, 15, 6, 0), Segment(10, 5, 10, 5, 0), Segment(9, 4, 9, 4, 0)])
+    data, notes = export_pud(s, forest, FOREST_LOOKS, FOOTPRINTS, scale)
+    sections, size, tiles, units = read(data)
+    open_cells = {(5, 5)} | {(x, 40) for x in range(5, 10)}
+    expected = {(x * scale + dx, y * scale + dy) for x, y in open_cells for dy in range(scale) for dx in range(scale)}
+    if scale == 2:  # (9,4) becomes a square with just one corner under the town hall
+        expected.update({(18, 8), (19, 8), (18, 9)})
+    assert {(i % size, i // size) for i, t in enumerate(tiles) if t in pud.RUBBLE_TILES} == expected
+    for x, y in expected:
+        i = y * size + x
+        assert struct.unpack_from("<H", sections["SQM "], 2 * i) == (0x0001,)
+        assert struct.unpack_from("<H", sections["REGM"], 2 * i) == (0x4000,)
+        assert pud.wall_side(tiles[i]) is None
+    assert (5 * scale, 5 * scale, pud.FOOTMAN, 0, 0) in units
+    assert notes["roads"] == (4 if scale == 1 else 3)  # only wholly hidden original cells count
+    if scale == 1:
+        assert tiles[5 * size + 5] == 0x0094
+        road = tiles[40 * size + 5:40 * size + 10]
+        assert road[0] == 0x0814 and road[-1] == 0x0874
+        assert set(road[1:-1]) <= {0x0896, 0x0897}
 
 
 def test_units_players_and_walls(forest):
@@ -140,7 +166,7 @@ def test_twice_the_size_keeps_every_place_and_gives_shores_room(forest):
     # the path (cells 2..8 of row 20) runs through the middle of its doubled cells, one corner wide
     assert all(kinds(tiles, size, x, y) == {pud.LIGHT_COAST, pud.LIGHT_GRASS} for x in range(5, 17) for y in (40, 41))
     assert all(kinds(tiles, size, x, y) == {pud.LIGHT_GRASS} for x in range(5, 17) for y in (39, 42))
-    assert all(pud.tile_corners(tile) or pud.tile_movement_action(tile)[1] == 0xFFFB for tile in tiles)
+    assert all(pud.tile_corners(tile) or tile in pud.RUBBLE_TILES or pud.tile_movement_action(tile)[1] == 0xFFFB for tile in tiles)
     # the lake keeps its place and size: cells 12..16 became 24..33, the coast lies outside it
     small = read(export_pud(s, forest, FOREST_LOOKS, FOOTPRINTS)[0])[2]
     water = lambda tiles, size: sum(pud.tile_corners(tile) == (pud.LIGHT_WATER,) * 4 for tile in tiles) / size ** 2
@@ -165,7 +191,7 @@ def test_touching_walls_stay_with_their_owners_bases():
     s.units = [Unit(10, 10, FARM_1, 0), Unit(13, 10, FARM_1, 0),
                Unit(17, 10, PIG_FARM_1, 1), Unit(20, 10, PIG_FARM_1, 1)]
     s.walls = [Segment(10, 9, 15, 9, 0), Segment(16, 9, 21, 9, 1)]
-    walls = {s.units[base[0]].player: cells for base, cells in _bases(s, FOOTPRINTS)}
+    walls = {s.units[base[0]].player: cells for base, cells, _ in _bases(s, FOOTPRINTS, set())}
     assert walls == {0: {(x, 9) for x in range(10, 16)}, 1: {(x, 9) for x in range(16, 22)}}
 
 
@@ -215,10 +241,12 @@ def overlap_free(units):
 def test_buildings_touching_each_other_get_just_enough_room(forest):
     s = Scenario.blank(117, 0, test_terrain.LAND)
     s.units = [Unit(10 + 2 * k, 10, TOWER_1, 0) for k in range(4)]  # four towers wall to wall; mage towers are bigger
-    (_, _, _, units), notes, (_, _, _, spread) = compact_and_spread(forest, s)
+    s.roads = [Segment(10, 9, 17, 9, 0)]
+    (_, size, tiles, units), notes, (_, _, _, spread) = compact_and_spread(forest, s)
     xs = sorted(x for x, _, kind, _, _ in units if kind == pud.MAGE_TOWER)
     assert overlap_free(units) and notes["moved"] == 0
     assert all(b - a == 3 for a, b in zip(xs, xs[1:]))  # side by side, no gaps
+    assert {(i % size, i // size) for i, t in enumerate(tiles) if t in pud.RUBBLE_TILES} == {(x, 19) for x in range(22, 34)}
     assert xs[-1] - xs[0] < max(x for x, _, k, _, _ in spread if k == pud.MAGE_TOWER) - min(x for x, _, k, _, _ in spread if k == pud.MAGE_TOWER)
 
 
@@ -278,6 +306,32 @@ def test_the_wall_around_a_base_and_the_soldiers_inside_come_along(forest):
     assert all((x, y0) in wall for x in range(x0, x1 + 1)) and all((x0, y) in wall and (x1, y) in wall for y in range(y0, y1 + 1))
     assert 1 <= sum((x, y1) not in wall for x in range(x0, x1 + 1)) <= 3
     assert notes["dropped"] == 0 and overlap_free(units)
+
+
+def test_roads_follow_the_compacted_base_and_stop_at_buildings(forest):
+    s = walled_base()
+    s.roads = [Segment(16, 19, 23, 19, 0), Segment(20, 20, 21, 20, 0), Segment(45, 50, 45, 50, 0)]
+    data, notes = export_pud(s, forest, FOREST_LOOKS, FOOTPRINTS, 2, compact_bases=True)
+    _, size, tiles, units = read(data)
+    # The road starts at the west wall, passes under a footman, then runs just north of the town hall.
+    expected = {(x, 42) for x in range(40, 47)} | {(x, y) for x in (90, 91) for y in (100, 101)}
+    assert {(i % size, i // size) for i, t in enumerate(tiles) if t in pud.RUBBLE_TILES} == expected
+    assert (41, 42, pud.FOOTMAN, 0, 0) in units and pud.wall_side(tiles[42 * size + 39]) == pud.SIDE_HUMAN
+    assert notes["roads"] == 3  # one original cell in the wall and two under the hall
+
+
+def test_compacting_a_road_onto_water_preserves_the_lake(forest):
+    s = Scenario.blank(117, 0, test_terrain.LAND)
+    s.units = [Unit(20, 20, FARM_1, 0), Unit(24, 20, FARM_1, 0)]
+    s.walls = [Segment(5, 18, 26, 18, 0)]
+    s.roads = [Segment(6, 21, 6, 21, 0)]
+    for y in range(19, 25):
+        for x in range(12, 17):
+            forest.paint(s, x, y, "water")
+    data, notes = export_pud(s, forest, FOREST_LOOKS, FOOTPRINTS, 2, compact_bases=True)
+    _, size, tiles, _ = read(data)
+    assert kinds(tiles, size, 29, 42) == {pud.LIGHT_WATER}
+    assert pud.RUBBLE_TILES.isdisjoint(tiles) and notes["roads"] == 1
 
 
 def test_a_dungeon_becomes_wasteland_rock(cave):

@@ -191,8 +191,8 @@ przekład, nie kopia:
 - Woda, trawa, ciemniejsza trawa i las mają odpowiedniki. Brzegi dostają pas wybrzeża: na mapie
   128×128 ma on szerokość jednej kratki Warcrafta 1, a reszta zostaje na swoim miejscu; na 64×64
   zabiera więcej lądu.
-- Ścieżki stają się cienkimi liniami gołej ziemi, mosty — brodami (mostów tam nie ma), drogi są
-  pomijane, mury zostają murami.
+- Ścieżki stają się cienkimi liniami gołej ziemi, a mosty brodami. Drogi wyglądają jak gruz po
+  zburzonym murze i można po nich chodzić. Mury zostają murami.
 - Loch staje się „pustkowiem”: skała to góry, klepisko to goła ziemia, bruk i dywan to jaśniejszy
   i ciemniejszy grunt.
 - Jednostki i budynki dostają najbliższe odpowiedniki (jeździec na wilku → ogr, nekrolita →
@@ -207,8 +207,9 @@ przekład, nie kopia:
 - Gracz 0 to człowiek przy komputerze, pozostali to gracze komputerowi; złoto i drewno są
   przenoszone. Celów misji, zachowania przeciwnika i tekstów ten format nie ma.
 
-Po zapisie edytor podaje, ile pól dróg i mostów oraz ile jednostek nie dało się przenieść. Mapy
-otwierają się w prawdziwym edytorze map i działają w samej grze.
+Po zapisie edytor podaje, ile pól dróg pominięto, ile pól mostów zamieniono na brody oraz ile
+jednostek przesunięto lub pominięto. Mapy otwierają się w prawdziwym edytorze map i działają
+w samej grze.
 
 ## Testy
 

@@ -41,7 +41,7 @@ STRINGS: dict[str, tuple[str, str]] = {
     "file.type.pud": ("Mapa WarCraft II", "WarCraft II map"),
     "export.done": ("Zapisano mapę WarCraft II:\n{path}\n\n"
                     "To przekład, nie kopia — tych rzeczy WarCraft II nie ma albo ma inaczej:\n"
-                    "• drogi: pominięto {roads} pól\n"
+                    "• drogi przedstawiono jako gruz po murach (pominięte pola: {roads})\n"
                     "• mosty: {bridges} pól zamieniono na bród z gołej ziemi\n"
                     "• jednostki bez odpowiednika albo bez miejsca: pominięto {dropped}\n"
                     "• jednostki przesunięte (budynki bywają tam większe): {moved}\n\n"
@@ -49,7 +49,7 @@ STRINGS: dict[str, tuple[str, str]] = {
                     "przeciwnika i tekstów ten format nie przenosi — ustaw je w edytorze map WarCraft II.",
                     "WarCraft II map saved:\n{path}\n\n"
                     "It is a translation, not a copy -- these things WarCraft II lacks or does differently:\n"
-                    "• roads: {roads} cells left out\n"
+                    "• roads are drawn as wall rubble ({roads} cells skipped)\n"
                     "• bridges: {bridges} cells turned into a ford of bare earth\n"
                     "• units with no counterpart or no room: {dropped} left out\n"
                     "• units moved aside (buildings are often bigger there): {moved}\n\n"
