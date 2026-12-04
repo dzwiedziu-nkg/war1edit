@@ -163,6 +163,11 @@ def terrain_tiles(corners: list[list[int]], strict: bool = True) -> list[int]:
 # ---------------------------------------------------------------- walls
 # neighbour bits up 8, right 4, down 2, left 1 -> shape nibble of 0x08S0 (human) / 0x09S0 (orc)
 _WALL_SHAPE = {2: 0, 4: 1, 6: 2, 8: 3, 10: 4, 12: 5, 14: 6, 1: 7, 3: 8, 5: 9, 7: 10, 9: 11, 11: 12, 13: 13}
+# In every tileset, rubble is the third group of variants after intact and damaged walls.
+_RUBBLE = {t: t + 4 for t in (0x90, 0xA0, 0xB0, 0xC0, *range(0x800, 0x8E0, 16), *range(0x900, 0x9E0, 16))}
+for _t in (0x840, 0x890, 0x940, 0x990):  # straight walls have two variants in each group
+    _RUBBLE.update({_t: _t + 6, _t + 1: _t + 7})
+RUBBLE_TILES = frozenset(_RUBBLE.values())
 
 
 def wall_tiles(cells: set[tuple[int, int]], orc: bool) -> dict[tuple[int, int], int]:
@@ -176,8 +181,15 @@ def wall_tiles(cells: set[tuple[int, int]], orc: bool) -> dict[tuple[int, int], 
     return out
 
 
+def rubble_tiles(cells: set[tuple[int, int]]) -> dict[tuple[int, int], int]:
+    """Destroyed walls of the same shapes. Both races share the rubble artwork."""
+    return {cell: _RUBBLE[tile] for cell, tile in wall_tiles(cells, orc=False).items()}
+
+
 def wall_side(tile: int) -> int | None:
     """The race drawn by an MTXM wall tile."""
+    if tile in RUBBLE_TILES:
+        return None
     if tile >> 8 in (8, 9) or 0x90 <= tile <= 0xCF:
         return SIDE_ORC if tile >> 8 == 9 or tile >> 4 in (0xA, 0xC) else SIDE_HUMAN
     return None
@@ -185,6 +197,8 @@ def wall_side(tile: int) -> int | None:
 
 def tile_movement_action(tile: int) -> tuple[int, int]:
     """(SQM, REGM) value for a map tile; derived from terrain."""
+    if tile in RUBBLE_TILES:
+        return 0x01, 0x4000
     side = wall_side(tile)
     if side is not None:
         return (0x89 if side == SIDE_ORC else 0x8D), 0xFFFB

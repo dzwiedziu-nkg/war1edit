@@ -266,7 +266,17 @@ def test_every_original_level_exports_to_warcraft_2(game_archive):
             data, notes = export_pud(s, terrains[tileset], assets[tileset].tiles, assets[tileset].footprints, scale, compact)
             sections = pud.parse_pud(data)
             tiles = struct.unpack(f"<{(64 * scale) ** 2}H", sections["MTXM"])
-            assert all(pud.tile_corners(tile) or pud.tile_movement_action(tile)[1] == 0xFFFB for tile in tiles), slot
+            assert all(pud.tile_corners(tile) or tile in pud.RUBBLE_TILES or pud.tile_movement_action(tile)[1] == 0xFFFB for tile in tiles), slot
+            if slot == 117:  # Humans 1 has a road junction beside its farm and town hall
+                roads = expand(s.roads)
+                assert len(roads) == 11
+                if compact:  # the hall covers the four cells of the east branch
+                    expected = {(82, y) for y in range(40, 47)}
+                else:
+                    expected = {(x * scale + dx, y * scale + dy) for x, y in roads for dy in range(scale) for dx in range(scale)}
+                assert notes["roads"] == (4 if compact else 0)
+                size = 64 * scale
+                assert {(i % size, i // size) for i, t in enumerate(tiles) if t in pud.RUBBLE_TILES} == expected
             if scale == 2 and not compact:
                 spread = (sections["UNIT"], sum(pud.tile_movement_action(tile)[1] == 0xFFFB for tile in tiles))
             elif compact:  # bases move closer together with their walls, and no piece of wall is lost on the way

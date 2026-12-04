@@ -185,7 +185,7 @@ translation, not a copy:
   128×128 map it is one Warcraft 1 cell wide and everything else stays where it was; on 64×64
   it takes more land.
 - Paths become thin lines of bare earth, bridges become fords (there are no bridges there),
-  roads are left out, walls stay walls.
+  roads become walkable wall rubble, and walls stay walls.
 - A dungeon becomes "wasteland": rock is mountains, earthen floor is bare earth, paving and
   carpet are the lighter and darker ground.
 - Units and buildings get their nearest counterparts (wolf raider → ogre, necrolyte → ogre-mage,
@@ -201,8 +201,8 @@ translation, not a copy:
 - Player 0 is the person at the computer, the others are computer players; gold and lumber carry
   over. Mission goals, enemy behaviour and texts do not exist in this format.
 
-After saving, the editor says how many road and bridge cells and how many units could not be
-carried over. The maps open in the real Map Editor and play in the game itself.
+After saving, the editor reports skipped road cells, bridge cells turned into fords, and units
+moved or left out. The maps open in the real Map Editor and play in the game itself.
 
 ## Tests
 

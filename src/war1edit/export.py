@@ -1,11 +1,12 @@
 """Export of a scenario to a WarCraft II map (.pud). A translation, not a copy: the two games differ.
 
 What has no twin there becomes the nearest thing: a bridge is a ford of bare earth, a path a thin line
-of it, roads are left out, a wolf raider is an ogre. WarCraft II draws terrain by tile corners and never
-lets water touch grass, so shores get a band of coast; on a map twice the size (128x128) that band
+of it, a road is a strip of wall rubble, a wolf raider is an ogre. WarCraft II draws terrain by tile
+corners and never lets water touch grass, so shores get a band of coast; on a map twice the size (128x128) that band
 is as wide as one Warcraft 1 cell, and buildings, which are often bigger there, have room.
 """
 from collections import Counter
+from collections.abc import Iterable
 
 from . import pud
 from .gfx import FIRST_BUILDING, brightness, special_look
@@ -37,6 +38,8 @@ BASE_GAP, MINE_GAP = 3, 4
 WALL_GAP = 4  # a wall of the base's owner this close to its buildings is its wall (in the originals 0-3 cells out)
 STRETCH = (1, 1.25, 1.5, 1.75, 2)  # how much a base kept compact may still grow, to give its bigger buildings room
 
+Cell = tuple[int, int]
+
 
 def _spot(u, footprints: dict[int, tuple[int, int]], scale: int) -> tuple[int, int]:
     """Where a unit goes on the new map: where it stood, and on the bigger map in the middle of its old site."""
@@ -50,10 +53,9 @@ def _cells(x: int, y: int, kind: int) -> set[tuple[int, int]]:
     return {(x + dx, y + dy) for dx in range(w) for dy in range(h)}
 
 
-def _bases(s: Scenario, footprints: dict[int, tuple[int, int]]) -> list[tuple[list[int], set[tuple[int, int]]]]:
+def _bases(s: Scenario, footprints: dict[int, tuple[int, int]], road_cells: Iterable[Cell]) -> list[tuple[list[int], set[Cell], set[Cell]]]:
     """Tight groups of one player's buildings, with the mine they use, the wall around them and the units on and
-    around them, inside the wall included: (unit indices, wall cells). Each unit and each wall belongs to one base
-    at most; one standing between two bases goes with the nearer."""
+    around them, inside the wall included: (unit indices, wall cells, road cells). Each belongs to at most one base."""
     rect = {i: (u.x, u.y, *footprints.get(u.type, (1, 1))) for i, u in enumerate(s.units)
             if u.type in UNITS and FIRST_BUILDING <= u.type <= GOLD_MINE}
 
@@ -108,17 +110,26 @@ def _bases(s: Scenario, footprints: dict[int, tuple[int, int]]) -> list[tuple[li
             x0, y0, x1, y1 = boxes[k]  # what stands inside the wall belongs to the base too
             boxes[k] = (min(x0, *(x for x, _ in piece)), min(y0, *(y for _, y in piece)),
                         max(x1, *(x for x, _ in piece)), max(y1, *(y for _, y in piece)))
+
+    def nearest(x, y):
+        inside = [(abs(2 * x + 1 - x0 - x1) + abs(2 * y + 1 - y0 - y1), k)
+                  for k, (x0, y0, x1, y1) in enumerate(boxes) if x0 <= x <= x1 and y0 <= y <= y1]
+        return min(inside)[1] if inside else None
+
     for i, u in enumerate(s.units):
-        inside = [k for k, (x0, y0, x1, y1) in enumerate(boxes) if i not in rect and u.type in UNITS and x0 <= u.x <= x1 and y0 <= u.y <= y1]
-        if inside:
-            bases[min(inside, key=lambda k: (abs(2 * u.x + 1 - boxes[k][0] - boxes[k][2]) + abs(2 * u.y + 1 - boxes[k][1] - boxes[k][3]), k))].append(i)
-    return list(zip(bases, walls))
+        if i not in rect and u.type in UNITS and (k := nearest(u.x, u.y)) is not None:
+            bases[k].append(i)
+    roads = [set() for _ in bases]
+    for cell in road_cells:
+        if (k := nearest(*cell)) is not None:
+            roads[k].add(cell)
+    return list(zip(bases, walls, roads))
 
 
-def _compact(s: Scenario, footprints: dict[int, tuple[int, int]], base: list[int], walls: set[tuple[int, int]],
-             blocked: set[tuple[int, int]]) -> tuple[dict[int, tuple[int, int]], dict[tuple[int, int], set]]:
+def _compact(s: Scenario, footprints: dict[int, tuple[int, int]], base: list[int], walls: set[Cell],
+             roads: set[Cell], blocked: set[Cell]) -> tuple[dict[int, Cell], dict[Cell, set[Cell]], dict[Cell, set[Cell]]]:
     """Places on the doubled map for a base kept at its own size, around where it stood and no further apart than
-    needed, and the cells its wall then takes (per wall cell of the original). Its buildings and its wall must not
+    needed, and the cells its walls and roads then take (per original cell). Its buildings and its wall must not
     land on each other or on anything in `blocked` (other walls, other buildings).
     Empty when no stretch fits: the base is then spread out like everything else."""
     def centre(i):
@@ -155,8 +166,14 @@ def _compact(s: Scenario, footprints: dict[int, tuple[int, int]], base: list[int
                     break
                 cells |= footprint
         else:
-            return spot, wall
-    return {}, {}
+            road = {}
+            for x, y in roads:
+                # Tile up to each mapped centre, so a stretch from 1 to 2 leaves no gaps in the paving.
+                left, top = at(x - 1, y - 1)
+                right, bottom = at(x, y)
+                road[x, y] = {(u, v) for u in range(left + 1, right + 1) for v in range(top + 1, bottom + 1)}
+            return spot, wall, road
+    return {}, {}, {}
 
 
 def _ground_kinds(terrain: Terrain, tiles) -> dict[int, int]:
@@ -222,7 +239,8 @@ def export_pud(s: Scenario, terrain: Terrain, tiles, footprints: dict[int, tuple
     With compact_bases, on the bigger map a base keeps its own size instead of spreading out with the land around it.
     """
     size = MAP * scale
-    notes = {"roads": len(expand(s.roads)), "bridges": s.flags.count(BRIDGE_FLAG), "dropped": 0, "moved": 0}
+    roads = expand(s.roads)
+    notes = {"roads": len(roads), "bridges": s.flags.count(BRIDGE_FLAG), "dropped": 0, "moved": 0}
     grid = _corners(s, terrain, _ground_kinds(terrain, tiles))
     if scale == 2:  # every corner twice: places stay where they were, and the shore's coast gets a cell of its own
         grid = [[grid[(y + 1) // 2][(x + 1) // 2] for x in range(size + 1)] for y in range(size + 1)]
@@ -237,6 +255,7 @@ def export_pud(s: Scenario, terrain: Terrain, tiles, footprints: dict[int, tuple
                         grid[2 * y + 1 + dy][2 * x + 1 + dx] = pud.LIGHT_COAST
 
     taken: set[tuple[int, int]] = set()
+    buildings: set[Cell] = set()
     fixed: set[tuple[int, int]] = set()
     units: list[pud.PudUnit] = []
 
@@ -248,6 +267,8 @@ def export_pud(s: Scenario, terrain: Terrain, tiles, footprints: dict[int, tuple
         return all(grid[y + j][x + i] not in NO_GOING for i in (0, 1) for j in (0, 1))
 
     wall_owner = expand(s.walls)
+    road_at = {(x, y): {(x * scale + dx, y * scale + dy) for dx in range(scale) for dy in range(scale)}
+               for x, y in roads if (x, y) not in wall_owner and s.flags[y * MAP + x] != WATER_FLAG}
     wall_at = {}  # wall cell of the original -> the cells it takes on the new map
     for x, y in wall_owner:
         wall_at[x, y] = {(x * scale, y * scale)}
@@ -270,6 +291,7 @@ def export_pud(s: Scenario, terrain: Terrain, tiles, footprints: dict[int, tuple
                 taken.update(cells)
                 units.append(pud.PudUnit(px, py, kind, player, value))
                 if w > 1:  # a building needs ground one may build on, whatever was there
+                    buildings.update(cells)
                     fixed.update((px + i, py + j) for i in range(w + 1) for j in range(h + 1))
                 notes["moved"] += not start and (px, py) != (x, y)
                 return True
@@ -280,13 +302,14 @@ def export_pud(s: Scenario, terrain: Terrain, tiles, footprints: dict[int, tuple
         # Every building keeps its place on the doubled map until its base is drawn together, so a base never
         # takes the ground another base will need if it cannot be drawn together itself.
         where = {i: _spot(u, footprints, scale) for i, u in enumerate(s.units) if u.type in UNITS and u.type >= FIRST_BUILDING}
-        for base, walls in _bases(s, footprints):
+        for base, walls, base_roads in _bases(s, footprints, road_at):
             blocked = set().union(*(_cells(*where[i], UNITS[s.units[i].type]) for i in where if i not in base),
                                   *(cells for at, cells in wall_at.items() if at not in walls))
-            spots, wall = _compact(s, footprints, base, walls, blocked)
+            spots, wall, road = _compact(s, footprints, base, walls, base_roads, blocked)
             kept.update(spots)
             where.update({i: spot for i, spot in spots.items() if i in where})
             wall_at.update(wall)
+            road_at.update(road)
     wall_cells = set(walled())
     for i, u in sorted(enumerate(s.units), key=lambda item: item[1].type < FIRST_BUILDING):  # buildings first: hardest to fit
         kind = UNITS.get(u.type)
@@ -323,7 +346,16 @@ def export_pud(s: Scenario, terrain: Terrain, tiles, footprints: dict[int, tuple
         grid[vy][vx] = pud.LIGHT_GRASS
 
     drawn = pud.terrain_tiles(pud.legalize(grid, fixed), strict=False)
-    for (x, y), tile in walls.items():
+    blocked = buildings | walls.keys()
+    water = {pud.LIGHT_WATER, pud.DARK_WATER}
+    paving = set()
+    for cells in road_at.values():
+        free = {(x, y) for x, y in cells - blocked if 0 <= x < size and 0 <= y < size
+                and water.isdisjoint(pud.tile_corners(drawn[y * size + x]))}
+        if free:
+            paving.update(free)
+            notes["roads"] -= 1
+    for (x, y), tile in (walls | pud.rubble_tiles(paving)).items():
         drawn[y * size + x] = tile
     race = "Orcs" if slot_race(s.slot) else "Humans"
     data = pud.build_pud(size=size, era=ERAS[s.tileset], description=f"Warcraft 1 {race} (war1edit)", tiles=drawn,
