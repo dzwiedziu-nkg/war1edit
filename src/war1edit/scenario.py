@@ -2,6 +2,8 @@
 import json
 from dataclasses import asdict, dataclass
 
+from .i18n import t
+
 MAP = 64
 PLAYERS = 5
 GOLD_MINE = 50
@@ -12,6 +14,25 @@ FORMAT, VERSION = "war1edit-scenario", 1
 
 class ScenarioError(ValueError):
     pass
+
+
+@dataclass
+class Route:
+    weight: int
+    points: list[tuple[int, int]]
+
+    def validate(self) -> None:
+        if type(self.weight) is not int or not 0 <= self.weight <= 100:
+            raise ScenarioError(t("err.route_weight"))
+        if not isinstance(self.points, list):
+            raise ScenarioError(t("err.routes"))
+        for point in self.points:
+            if (not isinstance(point, (tuple, list)) or len(point) != 2 or
+                    any(type(v) is not int or not 0 <= v < MAP for v in point)):
+                raise ScenarioError(t("err.routes"))
+
+
+Routes = list[Route]
 
 
 @dataclass
@@ -60,6 +81,7 @@ class Scenario:
     camera: tuple[int, int]
     objectives: str
     briefing: str
+    routes: Routes | None = None  # inherit the mission slot's lists until edited
 
     @classmethod
     def blank(cls, slot: int, tileset: int, tile: int, flag: int = 0) -> "Scenario":
@@ -91,12 +113,20 @@ class Scenario:
         _ints(self.lumber, PLAYERS, 2**32 - 1, "lumber")
         _int(self.allowed, 0, 2**32 - 1, "allowed")
         _ints(list(self.camera), 2, MAP - 1, "camera")
+        if self.routes is not None:
+            if not isinstance(self.routes, list) or not all(isinstance(route, Route) for route in self.routes):
+                raise ScenarioError(t("err.routes"))
+            for route in self.routes:
+                route.validate()
         for name in ("objectives", "briefing"):
             if not isinstance(getattr(self, name), str):
                 raise ScenarioError(f"{name}: expected text")
 
     def to_json(self) -> str:
-        return json.dumps({"format": FORMAT, "version": VERSION, **asdict(self)})
+        fields = asdict(self)
+        if self.routes is None:
+            del fields["routes"]
+        return json.dumps({"format": FORMAT, "version": VERSION, **fields})
 
     @classmethod
     def from_bytes(cls, data: bytes) -> "Scenario":
@@ -112,17 +142,23 @@ class Scenario:
             d = json.loads(text)
             if d.get("format") != FORMAT or d.get("version") != VERSION:
                 raise ScenarioError(f"not a {FORMAT} file of version {VERSION}")
+            routes = d.get("routes")
+            if routes is not None and not isinstance(routes, list):
+                raise ScenarioError(t("err.routes"))
             s = cls(slot=d["slot"], tileset=d["tileset"], tiles=d["tiles"], flags=d["flags"],
                     units=[Unit(**u) for u in d["units"]],
                     roads=[Segment(**r) for r in d["roads"]],
                     walls=[Segment(**w) for w in d["walls"]],
                     gold=d["gold"], lumber=d["lumber"], allowed=d["allowed"],
-                    camera=tuple(d["camera"]), objectives=d["objectives"], briefing=d["briefing"])
+                    camera=tuple(d["camera"]), objectives=d["objectives"], briefing=d["briefing"],
+                    routes=None if routes is None else [Route(**r) for r in routes])
         except ScenarioError:
             raise
         except (ValueError, KeyError, TypeError, AttributeError) as e:
             raise ScenarioError(f"damaged scenario file: {e!r}") from None
         s.validate()
+        for route in s.routes or []:
+            route.points = [tuple(point) for point in route.points]
         return s
 
 

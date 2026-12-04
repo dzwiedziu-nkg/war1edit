@@ -4,11 +4,12 @@ from typing import NamedTuple
 
 from .archive import Archive, ArchiveError
 from .i18n import t
-from .scenario import GOLD_MINE, GOLD_STEP, MAP, SLOTS, Scenario, ScenarioError, Segment, Unit
+from .scenario import GOLD_MINE, GOLD_STEP, MAP, SLOTS, Route, Routes, Scenario, ScenarioError, Segment, Unit
 
 # The game's own text limits are unknown, so the longest original texts are the safe bound.
 OBJECTIVES_MAX = 39
 BRIEFING_MAX = 629
+LEVEL_MAX = 3000  # decoded level description, including the header
 TILESET_ENTRIES = (189, 192, 195)  # forest, swamp, dungeon
 MARK = b"\xff\xff\xff\xff"
 END = b"\xff\xff"
@@ -29,6 +30,7 @@ class Refs(NamedTuple):
 
 
 class _Layout(NamedTuple):
+    routes: int    # first weight word; route indices count words from here
     marker: int    # first FFFFFFFF of the pair that frames the unit-list pointer
     head_end: int
     lists: int
@@ -77,11 +79,12 @@ def _take(info: bytes, pos: int, count: int) -> bytes:
 
 def _parse(info: bytes) -> tuple[_Layout, list[Unit], list[Segment], list[Segment]]:
     try:
-        marker = info.index(MARK, 0xDC)
+        (text,) = struct.unpack_from("<H", info, 0x94)
+        routes = info.index(b"\0", 0xDC, text) + 1  # skip the palette animation ranges
+        marker = info.index(MARK, routes, text)
         if info[marker + 6:marker + 10] != MARK:
             raise LevelError("unit list pointer is not framed by markers")
         (lists,) = struct.unpack_from("<H", info, marker + 4)
-        (text,) = struct.unpack_from("<H", info, 0x94)
         pos = lists
         units = []
         while info[pos:pos + 2] != END:
@@ -110,7 +113,44 @@ def _parse(info: bytes) -> tuple[_Layout, list[Unit], list[Segment], list[Segmen
     head_end = marker + 10
     if (blocks[0][0], blocks[0][1], blocks[1][1]) != (head_end, blocks[1][0], len(info)):
         raise LevelError("level description has parts this editor does not know")
-    return _Layout(marker, head_end, lists, text), units, segments[0], segments[1]
+    return _Layout(routes, marker, head_end, lists, text), units, segments[0], segments[1]
+
+
+def _decode_routes(data: bytes) -> Routes:
+    if not data:
+        return []
+    pairs, *records = data.split(END)
+    if not pairs or len(pairs) != 4 * len(records):
+        raise LevelError(t("err.routes"))
+    points_at = {}
+    start = len(pairs) // 2 + 1
+    for record in records:
+        if not record or len(record) % 6:
+            raise LevelError(t("err.routes"))
+        points = []
+        for counter, x, y in struct.iter_unpack("<3H", record):
+            if counter != 0:
+                raise LevelError(t("err.routes"))
+            points.append((x, y))
+        points_at[start] = points
+        start += len(record) // 2 + 1
+    routes = []
+    for weight, index in struct.iter_unpack("<2H", pairs):
+        if index not in points_at:
+            raise LevelError(t("err.routes"))
+        routes.append(Route(weight, points_at[index].copy()))
+    return routes
+
+
+def _encode_routes(routes: Routes) -> bytes:
+    pairs = bytearray()
+    paths = []
+    start = 2 * len(routes) + 1  # two words per pair, then FFFF
+    for route in routes:
+        pairs.extend(struct.pack("<2H", route.weight, start))
+        paths.append(b"".join(struct.pack("<3H", 0, x, y) for x, y in route.points))
+        start += 3 * len(route.points) + 1
+    return END.join([pairs, *paths])  # the header already holds the final double terminator
 
 
 def decode_text(data: bytes) -> str:
@@ -138,7 +178,7 @@ def decode_level(slot: int, info: bytes, terrain: bytes, passable: bytes, briefi
     s = Scenario(
         slot=slot, tileset=tileset_of(info),
         tiles=list(struct.unpack(f"<{CELLS}H", terrain)), flags=list(struct.unpack(f"<{CELLS}H", passable)),
-        units=units, roads=roads, walls=walls,
+        units=units, roads=roads, walls=walls, routes=_decode_routes(info[layout.routes:layout.marker]),
         gold=list(struct.unpack_from("<5I", info, 0x70)), lumber=list(struct.unpack_from("<5I", info, 0x5C)),
         allowed=struct.unpack_from("<I", info)[0], camera=(camera[0], camera[1]),
         objectives=decode_text(info[layout.text:]), briefing=decode_text(briefing))
@@ -170,7 +210,7 @@ def _segment(s: Segment) -> bytes:
 def build_info(template: bytes, s: Scenario) -> bytes:
     """The slot's original description with the scenario's data in place of its own.
 
-    Everything the editor does not understand (AI tables and routes, upgrades, race,
+    Everything the editor does not understand (AI parameters, upgrades, race,
     references to other entries) is carried over from the template untouched.
     """
     s.validate()
@@ -182,13 +222,20 @@ def build_info(template: bytes, s: Scenario) -> bytes:
     struct.pack_into("<2H", head, 0xCC, s.camera[0] * 2, s.camera[1] * 2)
     text = encode_text(s.objectives, OBJECTIVES_MAX, "text.objectives") + b"\0"
     lists = b"".join([*map(_unit, s.units), END, *map(_segment, s.roads), END, *map(_segment, s.walls), END])
+    size = len(head) + len(text) + len(lists)
+    routes = None if s.routes is None else [r for r in s.routes if r.points]
+    if routes is not None:
+        # Six bytes per route (pair and separator) and six per point. Check before packing u16 indices.
+        size += 6 * sum(1 + len(r.points) for r in routes) - (layout.marker - layout.routes)
+    if size > LEVEL_MAX:
+        raise ScenarioError(t("err.level_too_big", size=size, limit=LEVEL_MAX))
+    if routes is not None:
+        head[layout.routes:layout.marker] = _encode_routes(routes)
     text_first = layout.text < layout.lists  # keep the order the original mission used
-    text_at = layout.head_end + (0 if text_first else len(lists))
-    lists_at = layout.head_end + (len(text) if text_first else 0)
-    if layout.head_end + len(text) + len(lists) > 0xFFFF:
-        raise ScenarioError(t("err.level_too_big"))
+    text_at = len(head) + (0 if text_first else len(lists))
+    lists_at = len(head) + (len(text) if text_first else 0)
     struct.pack_into("<H", head, 0x94, text_at)
-    struct.pack_into("<H", head, layout.marker + 4, lists_at)
+    struct.pack_into("<H", head, len(head) - 6, lists_at)
     return bytes(head) + (text + lists if text_first else lists + text)
 
 

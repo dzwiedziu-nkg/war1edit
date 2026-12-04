@@ -2,7 +2,7 @@
 import copy
 from dataclasses import replace
 
-from .scenario import MAP, Scenario, Unit, compress, expand
+from .scenario import MAP, Route, Routes, Scenario, Unit, compress, expand
 from .terrain import Terrain
 
 UNDO_LIMIT = 100
@@ -18,8 +18,9 @@ def _inside(x: int, y: int) -> bool:
 
 class Editor:
     def __init__(self, scenario: Scenario, tile_flags: dict[int, int] | None = None,
-                 terrain: Terrain | None = None):
+                 terrain: Terrain | None = None, slot_routes: dict[int, Routes] | None = None):
         self.scenario = scenario
+        self.slot_routes = slot_routes or {}
         self.terrain = terrain  # the tileset's learned rules; without them there are no smart brushes
         # tile -> its usual passability; None: painting leaves passability alone
         self.tile_flags = terrain.usual_flag if terrain and tile_flags is None else tile_flags
@@ -115,6 +116,43 @@ class Editor:
     def remove_unit(self, i: int) -> None:
         self._step()
         del self.scenario.units[i]
+
+    @property
+    def routes(self) -> Routes:
+        if self.scenario.routes is None:
+            return self.slot_routes.get(self.scenario.slot, [])
+        return self.scenario.routes
+
+    def _edit_routes(self) -> Routes:
+        self._step()
+        if self.scenario.routes is None:
+            self.scenario.routes = copy.deepcopy(self.routes)
+        return self.scenario.routes
+
+    def add_route(self) -> int:
+        routes = self._edit_routes()
+        routes.append(Route(100, []))
+        return len(routes) - 1
+
+    def remove_route(self, route: int) -> None:
+        del self._edit_routes()[route]
+
+    def set_route_weight(self, route: int, weight: int) -> None:
+        current = self.routes[route]
+        replace(current, weight=weight).validate()
+        if weight != current.weight:
+            self._edit_routes()[route].weight = weight
+
+    def add_route_point(self, route: int, x: int, y: int) -> None:
+        if _inside(x, y):
+            self._edit_routes()[route].points.append((x, y))
+
+    def move_route_point(self, route: int, point: int, x: int, y: int) -> None:
+        if _inside(x, y) and self.routes[route].points[point] != (x, y):
+            self._edit_routes()[route].points[point] = (x, y)
+
+    def remove_route_point(self, route: int, point: int) -> None:
+        del self._edit_routes()[route].points[point]
 
     def set_road(self, x: int, y: int, on: bool, kind: int = 0) -> None:
         self._set_cell("roads", x, y, on, kind)

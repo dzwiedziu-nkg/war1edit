@@ -1,7 +1,7 @@
 import pytest
 
 from war1edit.editor import Editor
-from war1edit.scenario import Scenario, Segment
+from war1edit.scenario import Route, Scenario, Segment
 
 
 def ed():
@@ -80,6 +80,37 @@ def test_unknown_field_changes_nothing():
     with pytest.raises(TypeError):
         e.update(no_such_field=1)
     assert not e.dirty
+
+
+def test_edit_inherited_route_and_undo():
+    original = [Route(70, [(10, 4)]), Route(30, [(25, 7)])]
+    e = Editor(Scenario.blank(117, 0, 1), slot_routes={117: original})
+    e.move_route_point(0, 0, 10, 4)
+    assert not e.dirty and e.scenario.routes is None
+    e.add_route_point(0, 12, 8)
+    e.begin()
+    e.move_route_point(0, 1, 13, 9)
+    e.move_route_point(0, 1, 15, 11)
+    e.end()
+    assert e.routes == [Route(70, [(10, 4), (15, 11)]), Route(30, [(25, 7)])]
+    e.remove_route_point(0, 1)
+    assert e.routes == original
+    assert e.undo() and e.routes[0].points[-1] == (15, 11)
+    assert e.undo() and e.routes[0].points[-1] == (12, 8)
+    assert e.undo() and e.scenario.routes is None and original == [Route(70, [(10, 4)]), Route(30, [(25, 7)])]
+    assert e.redo() and e.routes[0].points[-1] == (12, 8)
+
+
+def test_add_weight_and_remove_route_with_undo():
+    e = ed()
+    i = e.add_route()
+    assert e.routes == [Route(100, [])]
+    e.set_route_weight(i, 0)
+    e.remove_route(i)
+    assert e.routes == []
+    assert e.undo() and e.routes == [Route(0, [])]
+    assert e.undo() and e.routes == [Route(100, [])]
+    assert e.undo() and e.scenario.routes is None
 
 
 def test_roads_normalized():
