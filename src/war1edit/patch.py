@@ -16,7 +16,8 @@ _CODE = 0x12A00      # file offset of the LE code object
 
 
 def _units() -> tuple:
-    """The entity pool grows from 200 to 712 records; worked out and verified in DOSBox by Codex (see the notes)."""
+    """The entity pool grows from 200 to 712 records; worked out and verified in DOSBox by Codex (see the notes),
+    the network version byte added after his review."""
     edits = [(0x2B9C, b"", pack("<6I", 0xA490 + 4 * (UNITS_PATCHED + 1), 0x70000, 0x2043, 61, 0, 0)),
              (0x12830, bytes(24), b"")]  # a new zero-fill LE object for the draw list, in 24 bytes of padding
     for field, before in ((0x38, 0xFCC2), (0x48, 0xF4), (0x50, 0x1E4), (0x58, 0x1E4), (0x5C, 0x1EB), (0x68, 0x1EC),
@@ -39,6 +40,7 @@ def _units() -> tuple:
     edits.append((_CODE + 0x148FA, bytes.fromhex("01d0c38d4000"), bytes.fromhex("0fb7c001d0c3")))
     for at in (0x141CB + 4, 0x14226 + 4, 0x14C0D + 3):  # another save version: old saves are refused, not misread
         edits.append((_CODE + at, b"\x43", b"\x44"))
+    edits.append((_CODE + 0x13F4B, b"\x25", b"\x26"))  # and network version: a stock game will not play with it
     return tuple(sorted(edits))
 
 

@@ -171,7 +171,7 @@ wyczyszczenie lub odbicie można cofnąć jednym krokiem.
   przed instalacją. Łatka gry **Do 712 jednostek** (Gra → Łatki gry…) podnosi limit do 712,
   licząc też jednostki wyszkolone w trakcie gry; na starcie mapa zmieści ich ok. 680, bo opis
   poziomu nadal musi się zmieścić w 3000 bajtach. Gry zapisane z łatką nie wczytają się bez niej
-  i odwrotnie.
+  i odwrotnie, a w grze sieciowej łatkę muszą mieć obie strony.
 - **Które jednostki gra pokaże.** Gra wczytuje dla gracza 0 obrazki jego rasy, a dla graczy
   komputerowych obrazki rasy wrogów i stworów z lochów. Ogry, szlamy, żywiołaki ognia, rozbójników
   i szkielety można więc postawić na każdej mapie, ale tylko jako jednostki komputera; pająki

@@ -295,12 +295,17 @@ STRINGS: dict[str, tuple[str, str]] = {
     "patch.units": ("Do 712 jednostek", "Up to 712 units"),
     "patch.units.about": ("Gra mieści 712 jednostek, budynków i kopalń zamiast 200, razem z tymi, które powstaną "
                           "w trakcie gry. Na starcie mapa zmieści ich ok. 680 (opis poziomu ma najwyżej 3000 "
-                          "bajtów). Gry zapisane bez łatki nie wczytają się z nią i odwrotnie. Rozgrywka "
-                          "wieloosobowa nie była sprawdzana.",
+                          "bajtów). Gry zapisane bez łatki nie wczytają się z nią i odwrotnie. W grze sieciowej "
+                          "łatkę muszą mieć obie strony (tego trybu nie sprawdzano).",
                           "The game holds 712 units, buildings and mines instead of 200, counting those made "
                           "during play. A map can start with about 680 of them (a level description takes at most "
                           "3000 bytes). Games saved without the patch do not load with it, and the other way "
-                          "round. Multiplayer was not tested."),
+                          "round. In a network game both sides need the patch (that mode was not tested)."),
+    "patches.units_off": ("Bez łatki gra wczyta tylko pierwsze {limit} jednostek i budynków, a te misje mają ich "
+                          "więcej: {slots}. Reszta po cichu zniknie z gry. Zdjąć łatkę mimo to?",
+                          "Without the patch the game loads only the first {limit} units and buildings, and these "
+                          "missions have more: {slots}. The rest will silently be missing. Take the patch off "
+                          "all the same?"),
     "patches.done": ("WAR.EXE zmieniony. Zmiana działa od następnego uruchomienia gry.",
                      "WAR.EXE changed. The change works from the next start of the game."),
     "restore.all.confirm": ("Przywrócić oryginalne pliki gry? Wszystkie zainstalowane scenariusze znikną z gry "

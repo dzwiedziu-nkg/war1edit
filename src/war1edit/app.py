@@ -21,8 +21,8 @@ from .i18n import LANGUAGES, default_language, set_language, t
 from .import_pud import import_pud, pud_tileset
 from .install import (InstallError, SlotInfo, backup_path, check, find_data_war, install, original_levels,
                       restore_all, restore_slot, slot_infos)
-from .level import (BRIEFING_MAX, OBJECTIVES_MAX, UNITS_MAX, LevelError, encode_text, races, read_level, slot_number,
-                    slot_race, victory_rule)
+from .level import (BRIEFING_MAX, OBJECTIVES_MAX, UNITS_MAX, LevelError, build_info, encode_text, races, read_level,
+                    slot_number, slot_race, victory_rule)
 from .patch import PATCHES, UNITS_PATCHED, find_exe, patch_state, set_patches
 from .patch import backup_path as patch_backup  # install.backup_path is the one of DATA.WAR
 from .play import PlayError, dosbox_command, play
@@ -1072,7 +1072,7 @@ class App(tk.Tk):
             if path:
                 notes = self.import_war2(Path(path))
                 if notes is not None:
-                    self._info(t("import.done", limit=self._units_limit(), **notes))
+                    self._info(t("import.done", limit=self._units_limit(), **notes) + self._level_size_note())
 
     def _cmd_change_slot(self) -> None:
         editor = self._need_scenario()
@@ -1193,17 +1193,33 @@ class App(tk.Tk):
             return patch_state(find_exe(Path(self.cfg["game_dir"])))
         return set()
 
+    def _level_size_note(self) -> str:
+        """Why the open scenario will not fit its slot's level description, if it will not."""
+        s = self._need_scenario().scenario
+        try:
+            build_info(self.original.get(s.slot), s)
+        except ScenarioError as e:
+            return "\n" + str(e)
+        return ""
+
     def _units_limit(self, patches: set[str] | None = None) -> int:
         return UNITS_PATCHED if "units" in (self._game_patches() if patches is None else patches) else UNITS_MAX
 
     def _cmd_patches(self) -> None:
-        self._need_game()
+        data_war = self._need_game()
         exe = find_exe(Path(self.cfg["game_dir"]))
         on = patch_state(exe)
         wanted = self._choose_patches(on)
-        if wanted is not None and wanted != on:
-            set_patches(exe, wanted)
-            self._info(t("patches.done"))
+        if wanted is None or wanted == on:
+            return
+        if "units" in on - wanted:  # the stock game silently leaves out every unit past its 200th
+            current = Archive.from_bytes(data_war.read_bytes())
+            big = [self._slot_name(info) for info in self.slots
+                   if info.modified and len(read_level(current, info.slot).units) > UNITS_MAX]
+            if big and not self._ask(t("patches.units_off", slots=", ".join(big), limit=UNITS_MAX)):
+                return
+        set_patches(exe, wanted)
+        self._info(t("patches.done"))
 
     # ---- dialogs ---------------------------------------------------------------------------
 

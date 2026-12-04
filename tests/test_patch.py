@@ -8,7 +8,7 @@ from war1edit.install import InstallError
 from war1edit.patch import backup_path, find_exe, patch_state, set_patches
 
 ALL_PICTURES = "343ca5178f30d7e3b79c0caf4bd14d8e6e7c4efb4f948313a798048aacd29b3b"  # both verified in DOSBox
-MORE_UNITS = "45da31e02acdb5898856948370f5136ade3f50ff76983c064d039cdd2b002810"
+MORE_UNITS = "45da31e02acdb5898856948370f5136ade3f50ff76983c064d039cdd2b002810"  # before the network version byte
 
 
 @pytest.fixture
@@ -73,7 +73,11 @@ def test_a_patch_only_partly_on_is_somebody_elses_change_and_left_alone(exe, on)
 def test_more_units_and_all_pictures_go_on_and_off_together_or_alone(exe):
     stock = exe.read_bytes()
     set_patches(exe, {"units"})
-    assert hashlib.sha256(exe.read_bytes()).hexdigest() == MORE_UNITS and patch_state(exe) == {"units"}
+    assert patch_state(exe) == {"units"}
+    verified = bytearray(exe.read_bytes())
+    assert verified[0x2694B] == 0x26  # a stock game refuses to play a network game with a patched one
+    verified[0x2694B] = 0x25
+    assert hashlib.sha256(verified).hexdigest() == MORE_UNITS
     set_patches(exe, {"units", "pictures"})
     assert patch_state(exe) == {"units", "pictures"} and len(exe.read_bytes()) == len(stock)
     set_patches(exe, {"pictures"})

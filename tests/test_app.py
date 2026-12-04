@@ -653,7 +653,7 @@ def test_the_units_patch_lets_the_editor_install_more_units(app, game_dir, tmp_p
     from war1edit.install import InstallError
     from war1edit.level import read_level
     from war1edit.archive import Archive
-    from war1edit.patch import set_patches
+    from war1edit.patch import patch_state, set_patches
     copy = tmp_path / "game"
     shutil.copytree(game_dir / "DATA", copy / "DATA")
     shutil.copy(game_dir / "WAR.EXE", copy / "WAR.EXE")
@@ -667,3 +667,20 @@ def test_the_units_patch_lets_the_editor_install_more_units(app, game_dir, tmp_p
     set_patches(copy / "WAR.EXE", {"units"})
     app._cmd_install()
     assert len(read_level(Archive.from_bytes((copy / "DATA" / "DATA.WAR").read_bytes()), 117).units) == 300
+    asked = []
+    monkeypatch.setattr(app, "_ask", lambda message: asked.append(message) or False)
+    monkeypatch.setattr(app, "_choose_patches", lambda on: set())
+    app._cmd_patches()  # the stock game would drop a hundred of them: asked first, and the answer was no
+    assert len(asked) == 1 and app._slot_name(app._slot_info(117)) in asked[0]
+    assert patch_state(copy / "WAR.EXE") == {"units"}
+    monkeypatch.setattr(app, "_ask", lambda message: True)
+    app._cmd_patches()
+    assert patch_state(copy / "WAR.EXE") == set()
+
+
+def test_an_imported_map_too_big_for_a_level_is_reported(app, game_dir):
+    app.open_game(game_dir)
+    app.new_scenario(117, False)
+    assert app._level_size_note() == ""
+    app.editor.scenario.units[:] = [Unit(x, y, 0, 0) for x in range(64) for y in range(0, 22, 2)]  # 704
+    assert "3000" in app._level_size_note()
