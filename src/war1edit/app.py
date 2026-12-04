@@ -24,6 +24,7 @@ from .install import (InstallError, SlotInfo, backup_path, check, find_data_war,
 from .level import (BRIEFING_MAX, OBJECTIVES_MAX, LevelError, encode_text, races, read_level, slot_number,
                     slot_race, victory_rule)
 from .patch import PATCHES, find_exe, patch_state, set_patches
+from .patch import backup_path as patch_backup  # install.backup_path is the one of DATA.WAR
 from .play import PlayError, dosbox_command, play
 from .pud import PudError
 from .scenario import GOLD_MAX, GOLD_MINE, GOLD_STEP, HEROES_MAX, MAP, PLAYERS, VICTORIES, Scenario, ScenarioError
@@ -1160,15 +1161,29 @@ class App(tk.Tk):
             self._info(t("restore.slot.done", slot=self._slot_name(info)))
 
     def _cmd_restore_all(self) -> None:
+        """DATA.WAR and WAR.EXE from their backups, each if it has one; says which one could not be restored."""
         data_war = self._need_game()
-        patched = self._game_patches()
-        if self._ask(t("restore.all.confirm")):
+        exe = None
+        with contextlib.suppress(InstallError):
+            exe = find_exe(Path(self.cfg["game_dir"]))
+        patched = exe is not None and patch_backup(exe).exists()
+        if not patched and not backup_path(data_war).exists():
+            raise InstallError("err.no_backup", path=backup_path(data_war))
+        if not self._ask(t("restore.all.confirm")):
+            return
+        if not backup_path(data_war).exists():
+            set_patches(exe, set())
+            self._info(t("restore.exe_only", path=backup_path(data_war)))
+            return
+        restore_all(data_war)
+        self.slots = slot_infos(data_war)
+        try:
             if patched:
-                set_patches(find_exe(Path(self.cfg["game_dir"])), set())
-            if not patched or backup_path(data_war).exists():  # patched only: no scenario was ever installed
-                restore_all(data_war)
-                self.slots = slot_infos(data_war)
-            self._info(t("restore.all.done"))
+                set_patches(exe, set())
+        except InstallError as e:
+            self._info(t("restore.data_only", reason=e))
+            return
+        self._info(t("restore.all.done"))
 
     def _game_patches(self) -> set[str]:
         """The patches on in the game's WAR.EXE; none when it is missing or not a version the editor knows."""

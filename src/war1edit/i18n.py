@@ -298,6 +298,11 @@ STRINGS: dict[str, tuple[str, str]] = {
                             "(pliki scenariuszy zostają), łatki WAR.EXE też.",
                             "Restore the original game files? Every installed scenario will be removed from "
                             "the game (scenario files stay), and so will the WAR.EXE patches."),
+    "restore.data_only": ("Przywrócono oryginalny DATA.WAR, ale nie WAR.EXE: {reason}",
+                          "The original DATA.WAR is back, but not WAR.EXE: {reason}"),
+    "restore.exe_only": ("Przywrócono oryginalny WAR.EXE. DATA.WAR nie ma kopii zapasowej ({path}), więc został "
+                         "bez zmian.",
+                         "The original WAR.EXE is back. DATA.WAR has no backup ({path}), so it was left as it is."),
     "restore.all.done": ("Gra jest znów oryginalna.", "The game is original again."),
     "language.restart": ("Język zmieni się po ponownym uruchomieniu edytora.",
                          "The language will change after the editor is restarted."),

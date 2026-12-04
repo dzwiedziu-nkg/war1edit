@@ -36,11 +36,13 @@ def _read(exe: Path) -> tuple[bytearray, set[str]]:
         raise InstallError("err.io", path=exe, reason=e) from None
     on = set()
     for name, edits in PATCHES.items():
-        if all(blob[at:at + len(old)] == new for at, old, new in edits):
+        states = {blob[at:at + len(old)] == new for at, old, new in edits}
+        if states == {True}:
             on.add(name)
-        for at, old, new in edits:
-            if blob[at:at + len(old)] == new:
+            for at, old, _ in edits:
                 blob[at:at + len(old)] = old
+        elif states != {False}:  # partly on: somebody else's change, not ours to undo
+            raise InstallError("err.unknown_exe", path=exe)
     if hashlib.sha256(blob).hexdigest() != STOCK:
         raise InstallError("err.unknown_exe", path=exe)
     return blob, on

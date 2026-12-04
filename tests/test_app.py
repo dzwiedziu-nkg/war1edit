@@ -611,3 +611,38 @@ def test_the_patch_dialog_shows_what_is_on(app, game_dir, tmp_path):
     seen = []
     app.after(400, untick_and_accept)
     assert app._choose_patches({"pictures"}) == set() and seen == [[True]]
+
+
+def test_restore_says_what_it_could_not_restore(app, game_dir, tmp_path, monkeypatch):
+    import shutil
+    from war1edit.install import backup_path as data_backup
+    from war1edit.patch import set_patches
+    copy = tmp_path / "game"
+    shutil.copytree(game_dir / "DATA", copy / "DATA")
+    shutil.copy(game_dir / "WAR.EXE", copy / "WAR.EXE")
+    data_war, exe = copy / "DATA" / "DATA.WAR", copy / "WAR.EXE"
+    app.open_game(copy)
+    app.new_scenario(117, True)
+    said = []
+    monkeypatch.setattr(app, "_ask", lambda message: said.append(message) or True)
+    monkeypatch.setattr(app, "_info", said.append)
+    app._cmd_install()
+    set_patches(exe, {"pictures"})
+    changed = bytearray(exe.read_bytes())
+    changed[100] ^= 1  # somebody else changed WAR.EXE since: it is left alone, DATA.WAR is restored all the same
+    exe.write_bytes(changed)
+    app._cmd_restore_all()
+    assert exe.read_bytes() == changed and data_war.read_bytes() == game_dir.joinpath("DATA", "DATA.WAR").read_bytes()
+    assert "WAR.EXE" in said[-1] and said[-1] != t_("restore.all.done")
+    shutil.copy(game_dir / "WAR.EXE", exe)
+    set_patches(exe, {"pictures"})
+    app._cmd_install()
+    data_backup(data_war).unlink()  # without its backup DATA.WAR cannot be restored, WAR.EXE still can
+    app._cmd_restore_all()
+    assert exe.read_bytes() == (game_dir / "WAR.EXE").read_bytes()
+    assert "DATA.WAR" in said[-1] and said[-1] != t_("restore.all.done")
+
+
+def t_(key):
+    from war1edit.i18n import t
+    return t(key)

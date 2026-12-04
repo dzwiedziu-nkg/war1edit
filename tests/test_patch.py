@@ -53,3 +53,17 @@ def test_a_game_folder_without_war_exe_is_reported(tmp_path):
     with pytest.raises(InstallError) as caught:
         find_exe(tmp_path)
     assert caught.value.key == "err.no_war_exe"
+
+
+@pytest.mark.parametrize("on", [{0}, {1}, {2}, {0, 1}, {0, 2}, {1, 2}])
+def test_a_patch_only_partly_on_is_somebody_elses_change_and_left_alone(exe, on):
+    from war1edit.patch import PATCHES
+    blob = bytearray(exe.read_bytes())
+    for i in on:
+        at, _, new = PATCHES["pictures"][i]
+        blob[at:at + len(new)] = new
+    exe.write_bytes(blob)
+    for action in (lambda: patch_state(exe), lambda: set_patches(exe, set()), lambda: set_patches(exe, {"pictures"})):
+        with pytest.raises(InstallError):
+            action()
+    assert exe.read_bytes() == blob and not backup_path(exe).exists()
