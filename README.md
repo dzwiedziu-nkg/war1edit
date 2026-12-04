@@ -88,6 +88,11 @@ a minute later, when the enemy attacks.
 
 ![An exported map in WarCraft II](screenshots/warcraft2-game.png)
 
+WarCraft II has no roads, so they become the rubble a destroyed wall leaves, which units walk on.
+Here is the enemy capital of the last orc mission, kept at its own size, in the WarCraft II Map Editor:
+
+![Roads as wall rubble](screenshots/warcraft2-roads.png)
+
 ## Requirements
 
 - **Warcraft: Orcs & Humans, DOS version**, legally obtained. Developed and tested with the GOG

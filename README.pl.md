@@ -90,6 +90,11 @@ scenariusz i minutę później, gdy atakuje przeciwnik.
 
 ![Wyeksportowana mapa w WarCraft II](screenshots/warcraft2-game.png)
 
+WarCraft II nie ma dróg, więc stają się gruzem po zburzonym murze, po którym jednostki chodzą.
+Tak wygląda stolica wroga z ostatniej misji orków, w dawnym rozmiarze, w edytorze map WarCraft II:
+
+![Drogi jako gruz po murze](screenshots/warcraft2-roads.png)
+
 ## Wymagania
 
 - **Warcraft: Orcs & Humans w wersji DOS**, nabyty legalnie. Edytor powstawał i był sprawdzany
