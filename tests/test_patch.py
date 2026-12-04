@@ -7,7 +7,8 @@ import pytest
 from war1edit.install import InstallError
 from war1edit.patch import backup_path, find_exe, patch_state, set_patches
 
-ALL_PICTURES = "343ca5178f30d7e3b79c0caf4bd14d8e6e7c4efb4f948313a798048aacd29b3b"  # verified in DOSBox
+ALL_PICTURES = "343ca5178f30d7e3b79c0caf4bd14d8e6e7c4efb4f948313a798048aacd29b3b"  # both verified in DOSBox
+MORE_UNITS = "45da31e02acdb5898856948370f5136ade3f50ff76983c064d039cdd2b002810"
 
 
 @pytest.fixture
@@ -67,3 +68,26 @@ def test_a_patch_only_partly_on_is_somebody_elses_change_and_left_alone(exe, on)
         with pytest.raises(InstallError):
             action()
     assert exe.read_bytes() == blob and not backup_path(exe).exists()
+
+
+def test_more_units_and_all_pictures_go_on_and_off_together_or_alone(exe):
+    stock = exe.read_bytes()
+    set_patches(exe, {"units"})
+    assert hashlib.sha256(exe.read_bytes()).hexdigest() == MORE_UNITS and patch_state(exe) == {"units"}
+    set_patches(exe, {"units", "pictures"})
+    assert patch_state(exe) == {"units", "pictures"} and len(exe.read_bytes()) == len(stock)
+    set_patches(exe, {"pictures"})
+    assert hashlib.sha256(exe.read_bytes()).hexdigest() == ALL_PICTURES
+    set_patches(exe, set())
+    assert exe.read_bytes() == stock
+
+
+def test_a_units_patch_missing_one_field_is_not_recognised(exe):
+    from war1edit.patch import PATCHES
+    set_patches(exe, {"units"})
+    blob = bytearray(exe.read_bytes())
+    at, old, new = next(edit for edit in PATCHES["units"] if edit[2] == b"\xC8\x02\x00\x00")
+    blob[at:at + 4] = old  # one pool bound back at 200
+    exe.write_bytes(blob)
+    with pytest.raises(InstallError):
+        patch_state(exe)

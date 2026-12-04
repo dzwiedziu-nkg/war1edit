@@ -202,11 +202,12 @@ def invisible(kind: int, player: int, slot: int, races: tuple[int, int]) -> bool
 
 
 def check(s: Scenario, footprints: dict[int, tuple[int, int]], slot_rule: tuple[int, int] = (0, 0),
-          races: tuple[int, int] | None = None) -> list[tuple[str, dict]]:
-    """Warnings before installing, using the original slot's goal and races (level.races) when supplied."""
+          races: tuple[int, int] | None = None, limit: int = UNITS_MAX) -> list[tuple[str, dict]]:
+    """Warnings before installing, using the original slot's goal and races (level.races) when supplied, and the
+    game's unit limit (higher with the units patch)."""
     found = []
-    if len(s.units) > UNITS_MAX:
-        found.append(("err.too_many_units", {"count": len(s.units), "limit": UNITS_MAX}))
+    if len(s.units) > limit:
+        found.append(("err.too_many_units", {"count": len(s.units), "limit": limit}))
     taken: set[tuple[int, int]] = set()
     for u in s.units:
         w, h = footprints.get(u.type, (1, 1))
@@ -238,10 +239,10 @@ def check(s: Scenario, footprints: dict[int, tuple[int, int]], slot_rule: tuple[
     return found + [("warn.invisible", details) for details in unseen.values()]
 
 
-def install(data_war: Path, s: Scenario, slot: int | None = None) -> None:
+def install(data_war: Path, s: Scenario, slot: int | None = None, limit: int = UNITS_MAX) -> None:
     """Puts the scenario into a campaign slot (its own by default), making the backup first if needed."""
-    if len(s.units) > UNITS_MAX:
-        raise InstallError("err.too_many_units", count=len(s.units), limit=UNITS_MAX)
+    if len(s.units) > limit:
+        raise InstallError("err.too_many_units", count=len(s.units), limit=limit)
     slot = s.slot if slot is None else slot
     original, current = _archives(data_war)
     if original is current:  # no backup yet: this file is about to become "the original"

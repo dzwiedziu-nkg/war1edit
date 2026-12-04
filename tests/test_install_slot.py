@@ -120,6 +120,16 @@ def test_install_entity_limit(fake_game):
     assert read_level(disk(fake_game), s.slot).units == s.units
 
 
+def test_a_patched_game_takes_more_units(fake_game):
+    s = Scenario.blank(117, 0, 5)
+    s.units = [Unit(i % 64, i // 64, 0, 0) for i in range(300)]
+    assert check(s, {}, limit=712) == []
+    install(fake_game, s, limit=712)
+    assert read_level(disk(fake_game), s.slot).units == s.units
+    s.units += [Unit(i % 64, 10 + i // 64, 0, 0) for i in range(413)]
+    assert check(s, {}, limit=712)[0] == ("err.too_many_units", {"count": 713, "limit": 712})
+
+
 def test_install_refuses_tiles_the_tileset_lacks(fake_game):
     original = fake_game.read_bytes()
     s = edited(fake_game)

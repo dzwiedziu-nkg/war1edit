@@ -610,7 +610,7 @@ def test_the_patch_dialog_shows_what_is_on(app, game_dir, tmp_path):
 
     seen = []
     app.after(400, untick_and_accept)
-    assert app._choose_patches({"pictures"}) == set() and seen == [[True]]
+    assert app._choose_patches({"pictures"}) == set() and seen == [[True, False]]
 
 
 def test_restore_says_what_it_could_not_restore(app, game_dir, tmp_path, monkeypatch):
@@ -646,3 +646,24 @@ def test_restore_says_what_it_could_not_restore(app, game_dir, tmp_path, monkeyp
 def t_(key):
     from war1edit.i18n import t
     return t(key)
+
+
+def test_the_units_patch_lets_the_editor_install_more_units(app, game_dir, tmp_path, monkeypatch):
+    import shutil
+    from war1edit.install import InstallError
+    from war1edit.level import read_level
+    from war1edit.archive import Archive
+    from war1edit.patch import set_patches
+    copy = tmp_path / "game"
+    shutil.copytree(game_dir / "DATA", copy / "DATA")
+    shutil.copy(game_dir / "WAR.EXE", copy / "WAR.EXE")
+    app.open_game(copy)
+    app.new_scenario(117, False)
+    app.editor.scenario.units[:] = [Unit(x, y, 1, 1) for x in range(0, 60, 2) for y in range(0, 20, 2)]  # 300
+    monkeypatch.setattr(app, "_ask", lambda message: True)
+    monkeypatch.setattr(app, "_info", lambda message: None)
+    with pytest.raises(InstallError):
+        app._cmd_install()
+    set_patches(copy / "WAR.EXE", {"units"})
+    app._cmd_install()
+    assert len(read_level(Archive.from_bytes((copy / "DATA" / "DATA.WAR").read_bytes()), 117).units) == 300

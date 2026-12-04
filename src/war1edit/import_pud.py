@@ -153,7 +153,7 @@ def _units(s, records, coords, players, footprints, notes):
 
 
 def import_pud(data: bytes, template: Scenario, terrain: Terrain, footprints: dict[int, tuple[int, int]],
-               tiles=None) -> tuple[Scenario, dict[str, int]]:
+               tiles=None, limit: int = UNITS_MAX) -> tuple[Scenario, dict[str, int]]:
     """Convert to a fresh scenario using the slot's permissions and, when supplied, tile pictures to identify dark ground."""
     sections = _sections(data)
     if _tileset(sections) != template.tileset:
@@ -187,5 +187,5 @@ def import_pud(data: bytes, template: Scenario, terrain: Terrain, footprints: di
     coords = [i + (MAP - size) // 2 if size < MAP else i * MAP // size for i in range(size)]
     _terrain(s, terrain, tiles, size, coords, mtxm, wall_owners, notes)
     _units(s, records, coords, players, footprints, notes)
-    notes["over_limit"] = max(0, len(s.units) - UNITS_MAX)
+    notes["over_limit"] = max(0, len(s.units) - limit)
     return s, notes

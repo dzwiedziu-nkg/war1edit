@@ -161,7 +161,10 @@ Each paste, clear or mirror takes one undo step.
 - Installation omits routes with no points. The whole decoded level description, including
   routes, units, roads, walls and objective text, must fit in 3,000 bytes.
 - Warcraft I can load 200 units and buildings in total, including mines. A WarCraft II import
-  keeps every unit it placed and reports how many to remove before installation.
+  keeps every unit it placed and reports how many to remove before installation. The game patch
+  **Up to 712 units** (Game → Game patches…) raises the limit to 712, counting units trained
+  during play; a map can start with about 680 of them, as the level description must still fit in
+  3,000 bytes. Games saved with the patch do not load without it, and the other way round.
 - **Which units the game can show.** The game loads the pictures of player 0's race for player 0,
   and those of the enemy race plus the dungeon creatures for the computer players. So ogres,
   slimes, fire elementals, brigands and skeletons can stand on any map, but only as the computer's;
@@ -170,11 +173,12 @@ Each paste, clear or mirror takes one undo step.
   the player can have the capital of his own race (Stormwind Keep in Humans 12, Blackrock Spire in
   Orcs 12; it trains workers like a town hall). A unit without a picture is still in the game,
   invisible: the editor warns about it before installing. **Game → Game patches…** can lift this
-  rule: the patch changes three bytes of WAR.EXE (the GOG version only) so that every unit has its
+  rule: a patch changes three bytes of WAR.EXE (the GOG version only) so that every unit has its
   picture for every player in every mission. It takes about 0.8 MB more memory; outside dungeons the
   fire elemental and the daemon come out a little off-colour, and so do the capitals in swamps and
-  dungeons. The original WAR.EXE stays beside it as `WAR.EXE.war1edit-orig`; unticking the patch or
-  **Restore original game…** takes it off.
+  dungeons. The original WAR.EXE stays beside it as `WAR.EXE.war1edit-orig`; unticking a patch or
+  **Restore original game…** takes it off. The patches work in every game started from that
+  folder, the campaign included.
 - The game's font has plain letters only, so accented letters in the texts lose their marks when
   the scenario is installed (ą → a, Ł → L). Texts are no longer than the longest originals: 39
   characters for objectives, 629 for the briefing. The briefing voice-over stays the original one.

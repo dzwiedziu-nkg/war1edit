@@ -21,9 +21,9 @@ from .i18n import LANGUAGES, default_language, set_language, t
 from .import_pud import import_pud, pud_tileset
 from .install import (InstallError, SlotInfo, backup_path, check, find_data_war, install, original_levels,
                       restore_all, restore_slot, slot_infos)
-from .level import (BRIEFING_MAX, OBJECTIVES_MAX, LevelError, encode_text, races, read_level, slot_number,
+from .level import (BRIEFING_MAX, OBJECTIVES_MAX, UNITS_MAX, LevelError, encode_text, races, read_level, slot_number,
                     slot_race, victory_rule)
-from .patch import PATCHES, find_exe, patch_state, set_patches
+from .patch import PATCHES, UNITS_PATCHED, find_exe, patch_state, set_patches
 from .patch import backup_path as patch_backup  # install.backup_path is the one of DATA.WAR
 from .play import PlayError, dosbox_command, play
 from .pud import PudError
@@ -456,7 +456,7 @@ class App(tk.Tk):
             slot = info.slot
         level = read_level(self.original, slot)
         assets, terrain = self._tileset(level.tileset)
-        s, notes = import_pud(data, level, terrain, assets.footprints, assets.tiles)
+        s, notes = import_pud(data, level, terrain, assets.footprints, assets.tiles, self._units_limit())
         self._set_scenario(s, None)
         self.editor.dirty = True
         self._changed()
@@ -1072,7 +1072,7 @@ class App(tk.Tk):
             if path:
                 notes = self.import_war2(Path(path))
                 if notes is not None:
-                    self._info(t("import.done", **notes))
+                    self._info(t("import.done", limit=self._units_limit(), **notes))
 
     def _cmd_change_slot(self) -> None:
         editor = self._need_scenario()
@@ -1096,8 +1096,10 @@ class App(tk.Tk):
         if not backup_path(data_war).exists():
             parts.append(t("install.first_backup", path=backup_path(data_war)))
         template = self.original.get(s.slot)
-        unseen = None if "pictures" in self._game_patches() else races(template)  # the patched game draws them all
-        warnings = check(s, self.assets.footprints, victory_rule(template), unseen)
+        patches = self._game_patches()
+        unseen = None if "pictures" in patches else races(template)  # the patched game draws them all
+        limit = self._units_limit(patches)
+        warnings = check(s, self.assets.footprints, victory_rule(template), unseen, limit)
         if warnings:
             lines = ["• " + t(key, **details) for key, details in warnings[:12]]
             if len(warnings) > 12:
@@ -1111,7 +1113,7 @@ class App(tk.Tk):
         if (always_ask or len(parts) > 1) and not self._ask("\n\n".join(parts)):
             return None
         # shortcut: no lock against another window writing between this check and the install; rare, and asked above
-        install(data_war, s)
+        install(data_war, s, limit=limit)
         self._installed[data_war] = (hashlib.sha256(data_war.read_bytes()).digest(), ours | {s.slot})
         self.slots = slot_infos(data_war)
         return label
@@ -1190,6 +1192,9 @@ class App(tk.Tk):
         with contextlib.suppress(InstallError):
             return patch_state(find_exe(Path(self.cfg["game_dir"])))
         return set()
+
+    def _units_limit(self, patches: set[str] | None = None) -> int:
+        return UNITS_PATCHED if "units" in (self._game_patches() if patches is None else patches) else UNITS_MAX
 
     def _cmd_patches(self) -> None:
         self._need_game()

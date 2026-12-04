@@ -18,12 +18,12 @@ STRINGS: dict[str, tuple[str, str]] = {
                     "Pominięci gracze: {players}\nPominięte jednostki i budynki: {dropped}\n"
                     "Przesunięte jednostki i budynki: {moved}\nKopalnie z ograniczoną ilością złota: {mines}\n"
                     "Pola zastąpione innym terenem: {terrain}\n"
-                    "Jednostki i budynki do usunięcia przed instalacją (limit 200): {over_limit}",
+                    "Jednostki i budynki do usunięcia przed instalacją (limit {limit}): {over_limit}",
                     "The map is open as a new scenario.\n\n"
                     "Players omitted: {players}\nUnits and buildings omitted: {dropped}\n"
                     "Units and buildings moved: {moved}\nMines capped at the gold limit: {mines}\n"
                     "Cells with substituted terrain: {terrain}\n"
-                    "Units and buildings to remove before installing (limit 200): {over_limit}"),
+                    "Units and buildings to remove before installing (limit {limit}): {over_limit}"),
     "err.pud_file": ("Plik jest uszkodzony lub nie jest mapą WarCraft II.",
                      "The file is damaged or is not a WarCraft II map."),
     "err.pud_section": ("Brak sekcji {section} w mapie WarCraft II lub ma ona złą długość.",
@@ -292,6 +292,15 @@ STRINGS: dict[str, tuple[str, str]] = {
                              "mission. The game takes about 0.8 MB more memory. Outside dungeons the fire "
                              "elemental and the daemon are coloured a little differently, and so are the castles "
                              "in swamps and dungeons."),
+    "patch.units": ("Do 712 jednostek", "Up to 712 units"),
+    "patch.units.about": ("Gra mieści 712 jednostek, budynków i kopalń zamiast 200, razem z tymi, które powstaną "
+                          "w trakcie gry. Na starcie mapa zmieści ich ok. 680 (opis poziomu ma najwyżej 3000 "
+                          "bajtów). Gry zapisane bez łatki nie wczytają się z nią i odwrotnie. Rozgrywka "
+                          "wieloosobowa nie była sprawdzana.",
+                          "The game holds 712 units, buildings and mines instead of 200, counting those made "
+                          "during play. A map can start with about 680 of them (a level description takes at most "
+                          "3000 bytes). Games saved without the patch do not load with it, and the other way "
+                          "round. Multiplayer was not tested."),
     "patches.done": ("WAR.EXE zmieniony. Zmiana działa od następnego uruchomienia gry.",
                      "WAR.EXE changed. The change works from the next start of the game."),
     "restore.all.confirm": ("Przywrócić oryginalne pliki gry? Wszystkie zainstalowane scenariusze znikną z gry "
@@ -319,9 +328,11 @@ STRINGS: dict[str, tuple[str, str]] = {
     "err.level_too_big": ("Opis poziomu zajmuje {size} bajtów. Gra wczytuje najwyżej {limit} bajtów.",
                           "The level description is {size} bytes. The game can load at most {limit} bytes."),
     "err.too_many_units": ("Scenariusz zawiera łącznie {count} jednostek i budynków. Przed instalacją zmniejsz "
-                           "ich liczbę do {limit}. Do limitu wliczają się też kopalnie.",
+                           "ich liczbę do {limit}. Do limitu wliczają się też kopalnie. Łatka gry „Do 712 "
+                           "jednostek” (Gra → Łatki gry…) podnosi limit do 712.",
                            "The scenario has {count} units and buildings. Reduce the total to {limit} or fewer "
-                           "before installing. Mines also count."),
+                           "before installing. Mines also count. The game patch “Up to 712 units” (Game → Game "
+                           "patches…) raises the limit to 712."),
     "err.bad_game_data": ("Nie udało się odczytać poziomów z {path}: {reason}. "
                           "Czy to pełna wersja Warcraft: Orcs & Humans?",
                           "Could not read the levels from {path}: {reason}. "
