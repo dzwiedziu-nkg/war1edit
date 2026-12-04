@@ -1,0 +1,21 @@
+name: Set up war1edit
+description: Install the locked dependencies with the platform's Tk-enabled Python.
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        version: "0.13.5"
+        enable-cache: auto
+        cache-dependency-glob: uv.lock
+    - name: Install Linux dependencies
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y python3-tk libpython3.12t64 xvfb xauth xdotool
+        uv sync --locked --python /usr/bin/python3.12
+    - name: Install Windows dependencies
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: uv sync --locked --managed-python --python 3.15.1

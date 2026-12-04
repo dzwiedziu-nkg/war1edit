@@ -2,6 +2,8 @@
 
 [English](README.md) · **Polski**
 
+[![Testy](https://github.com/dzwiedziu-nkg/war1edit/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/dzwiedziu-nkg/war1edit/actions/workflows/tests.yml)
+
 Edytor scenariuszy do gry **Warcraft: Orcs & Humans** (1994, wersja DOS). Rysuje mapy grafiką
 samej gry, instaluje scenariusz w miejscu jednej z 24 misji kampanii i potrafi wyeksportować go
 jako mapę WarCraft II.
@@ -76,9 +78,10 @@ rzeki:
 
 ## Pierwsze kroki
 
-Na Windows można wziąć gotowy plik `war1edit.exe` z [wydań](../../releases); to jeden,
-niepodpisany plik, więc system może zapytać przed uruchomieniem. W pozostałych przypadkach,
-w tym na Linuksie, edytor uruchamia się ze źródeł:
+Po wypchnięciu tagu `v<wersja>` zgodnego z wersją w `pyproject.toml` GitHub automatycznie buduje
+i publikuje pliki dla Windows i Linuksa x86_64. Pobierz plik dla swojego systemu z [wydań](../../releases).
+Windows może zapytać przed uruchomieniem niepodpisanego pliku `.exe`. Na Linuksie nadaj pobranemu
+plikowi prawo do uruchomienia poleceniem `chmod +x`. Aby uruchomić edytor ze źródeł:
 
 ```
 uv sync
