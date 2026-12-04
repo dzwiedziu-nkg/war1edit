@@ -123,7 +123,9 @@ uv run war1edit
 5. **File → Save** writes a `.w1s` file (JSON, no game graphics in it).
 6. **Game → Install into slot…**, then start the game and play that mission. Or **Game → Play now**:
    the editor installs the scenario, starts the game in DOSBox and takes it to that mission by typing
-   what a player would (the game's level-skip cheat); do not click other windows for those ~40 seconds.
+   what a player would (the game's level-skip cheat); do not click other windows for that half minute to a
+   minute. If the slot holds a changed mission this window did not install, the editor asks first; if typing
+   stops, it tells you what to type by hand.
 7. **Game → Restore slot…** or **Restore original game…** puts things back.
 
 With **Area** (9), drag a rectangle or click one corner, scroll, and **Shift+click** the other.

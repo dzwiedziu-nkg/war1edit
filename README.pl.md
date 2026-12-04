@@ -127,7 +127,9 @@ uv run war1edit
 5. **Plik → Zapisz** — scenariusz to plik `.w1s` (JSON, bez grafik z gry).
 6. **Gra → Zainstaluj w slocie…**, potem uruchom grę i zagraj tę misję. Albo **Gra → Zagraj teraz**:
    edytor instaluje scenariusz, uruchamia grę w DOSBox-ie i sam przechodzi do tej misji, wpisując to,
-   co wpisałby gracz (kod przeskoku poziomów gry); przez te ok. 40 sekund nie klikaj w inne okna.
+   co wpisałby gracz (kod przeskoku poziomów gry); przez te pół minuty do minuty nie klikaj w inne okna.
+   Jeśli w slocie jest zmieniona misja, której nie zainstalowało to okno, edytor najpierw zapyta; jeśli
+   wpisywanie się przerwie, podpowie, co wpisać ręcznie.
 7. **Gra → Przywróć slot…** albo **Przywróć oryginalną grę…** cofa zmiany.
 
 Narzędziem **Obszar** (9) przeciągnij prostokąt lub kliknij jeden narożnik, przewiń mapę i kliknij
