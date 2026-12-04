@@ -300,7 +300,7 @@ def test_the_capital_in_the_last_missions_stays_together(game_archive):
     for slot in (139, 140):  # the enemy capital, player 3, with Stormwind Keep or Blackrock Spire
         s, assets = read_level(game_archive, slot), Assets.load(game_archive, game_archive.get(slot))
         capital = {i for i, u in enumerate(s.units) if u.player == 3 and FIRST_BUILDING <= u.type < GOLD_MINE}
-        assert [len(capital & set(base)) for base, _ in _bases(s, assets.footprints) if capital & set(base)] == [len(capital)]
+        assert [len(capital & set(base)) for base, _, _ in _bases(s, assets.footprints, ()) if capital & set(base)] == [len(capital)]
         width = []
         for compact in (False, True):
             data, notes = export_pud(s, _terrains(game_archive)[s.tileset], assets.tiles, assets.footprints, 2, compact)
