@@ -84,9 +84,44 @@ def test_gog_saves_stay_where_the_gog_launcher_keeps_them(tmp_path):
 def test_typing_stops_and_reports_when_the_typing_tool_fails(monkeypatch):
     import subprocess
     import war1edit.play as play_module
-    sender = play_module._Xdotool(known=set())
+    sender = play_module._Xdotool(pid=42, known=set())
     monkeypatch.setattr(play_module.time, "sleep", lambda seconds: None)
     monkeypatch.setattr(subprocess, "run", lambda *a, **k: (_ for _ in ()).throw(subprocess.TimeoutExpired("xdotool", 30)))
     assert not sender.ready()
     monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 1, "", "no window"))
     assert not sender.ready()
+
+
+def fake_xdotool(monkeypatch, by_pid: str, dosbox: str):
+    """xdotool answering: the window of process 42, all DOSBox windows, and keeping track of the active one."""
+    import war1edit.play as play_module
+    active = []
+
+    def run(*args, timeout=5):
+        if args[:1] == ("getwindowpid",):
+            return "42" if args[1] == by_pid else "7"
+        if args[:1] == ("search",):
+            return dosbox
+        if args[:1] == ("windowactivate",):
+            active.append(args[-1])
+            return ""
+        if args == ("getactivewindow",):
+            return active[-1] if active else "1"
+        return ""
+    monkeypatch.setattr(play_module._Xdotool, "_run", staticmethod(run))
+    monkeypatch.setattr(play_module.time, "sleep", lambda seconds: None)
+    return play_module._Xdotool(pid=42, known={"100"})
+
+
+def test_keys_go_to_the_window_of_the_dosbox_just_started(monkeypatch):
+    sender = fake_xdotool(monkeypatch, by_pid="300", dosbox="100\n200\n300")  # 200: another DOSBox started meanwhile
+    assert sender.ready() and sender.window == "300"
+
+
+def test_with_two_new_dosbox_windows_and_no_owner_nothing_is_typed(monkeypatch):
+    assert not fake_xdotool(monkeypatch, by_pid="", dosbox="100\n200\n300").ready()
+
+
+def test_a_dosbox_that_does_not_say_its_process_is_found_when_it_is_the_only_new_one(monkeypatch):
+    sender = fake_xdotool(monkeypatch, by_pid="", dosbox="100\n200")
+    assert sender.ready() and sender.window == "200"

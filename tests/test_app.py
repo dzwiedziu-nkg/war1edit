@@ -542,6 +542,9 @@ def test_play_now_asks_before_replacing_a_mission_it_did_not_install(app, game_d
     assert len(asked) == 1
     app._cmd_play()  # what Play installed itself it may replace again without asking
     assert len(asked) == 1
+    install(copy / "DATA" / "DATA.WAR", replace(app.editor.scenario, gold=[5, 0, 0, 0, 0]))  # another editor window
+    app._cmd_play()
+    assert len(asked) == 2  # the slot changed behind this window's back: ask again
 
 
 def test_zooming_redraws_the_routes_at_the_new_size(app, game_dir):
@@ -552,3 +555,10 @@ def test_zooming_redraws_the_routes_at_the_new_size(app, game_dir):
     first = app.canvas.coords(app.canvas.find_withtag("routes")[0])
     app.set_zoom(4)
     assert app.canvas.coords(app.canvas.find_withtag("routes")[0]) == [2 * c for c in first]
+
+
+def test_play_now_without_a_game_says_what_is_missing(app):
+    from war1edit.install import InstallError
+    app.cfg["game_dir"] = None
+    with pytest.raises(InstallError):
+        app._cmd_play()

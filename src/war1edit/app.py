@@ -1,5 +1,6 @@
 """The editor window. Everything that is not tkinter lives in the other modules."""
 import contextlib
+import hashlib
 import locale
 import os
 import tkinter as tk
@@ -102,7 +103,9 @@ class App(tk.Tk):
         self._redraw = self._reshow = None
         self._fill_from: tuple[int, int] | None = None
         self._play_note = ""                   # what "Play now" is doing, shown in the status bar
-        self._installed: set[tuple[Path, int]] = set()  # slots this window filled: Play may replace them unasked
+        # per DATA.WAR: its digest after this window's last install and the slots this window filled since; while the
+        # file is unchanged, Play may replace those unasked (another editor window changes the digest)
+        self._installed: dict[Path, tuple[bytes, set[int]]] = {}
         self._area: tuple[int, int, int, int] | None = None
         self._clipboard: MapArea | None = None
         self._route_drag: tuple[int, int] | None = None
@@ -1095,13 +1098,16 @@ class App(tk.Tk):
             if len(warnings) > 12:
                 lines.append(t("install.more", n=len(warnings) - 12))
             parts.append(t("install.warnings") + "\n" + "\n".join(lines))
-        foreign = self._slot_info(s.slot).modified and (data_war, s.slot) not in self._installed
-        if foreign:
+        digest, ours = self._installed.get(data_war, (b"", set()))
+        if digest != hashlib.sha256(data_war.read_bytes()).digest():  # changed elsewhere: nothing in it is ours
+            self.slots, ours = slot_infos(data_war), set()
+        if self._slot_info(s.slot).modified and s.slot not in ours:
             parts.append(t("install.replaces"))
         if (always_ask or len(parts) > 1) and not self._ask("\n\n".join(parts)):
             return None
+        # shortcut: no lock against another window writing between this check and the install; rare, and asked above
         install(data_war, s)
-        self._installed.add((data_war, s.slot))
+        self._installed[data_war] = (hashlib.sha256(data_war.read_bytes()).digest(), ours | {s.slot})
         self.slots = slot_infos(data_war)
         return label
 
@@ -1116,6 +1122,7 @@ class App(tk.Tk):
     def _cmd_play(self) -> None:
         """Installs the scenario and starts the game in its mission. No dialog may open while the editor types into
         the game: it would take the focus. So progress goes to the status bar, trouble to a dialog at the end."""
+        self._need_scenario(), self._need_game()
         dosbox_command(Path(self.cfg["game_dir"]), self._play_dir())  # no DOSBox: say so before touching DATA.WAR
         label = self._install_scenario(always_ask=False)
         if label is None:

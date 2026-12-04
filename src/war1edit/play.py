@@ -71,7 +71,7 @@ def play(game_dir: Path, slot: int, conf_dir: Path, done) -> subprocess.Popen:
     command = dosbox_command(game_dir, conf_dir)
     known = _Xdotool.windows() if sys.platform != "win32" and shutil.which("xdotool") else set()
     process = subprocess.Popen(command, cwd=Path(command[0]).parent if Path(command[0]).is_absolute() else None)
-    sender = _Windows(process.pid) if sys.platform == "win32" else _Xdotool(known)
+    sender = _Windows(process.pid) if sys.platform == "win32" else _Xdotool(process.pid, known)
 
     def run():
         note = "play.no_typing"
@@ -103,8 +103,8 @@ def play(game_dir: Path, slot: int, conf_dir: Path, done) -> subprocess.Popen:
 class _Xdotool:
     """Typing on X11 with xdotool, into the window of the DOSBox just started (not one already open), and only
     while it has the focus: the focus is checked before every key."""
-    def __init__(self, known: set[str]):
-        self.known, self.window = known, None
+    def __init__(self, pid: int, known: set[str]):
+        self.pid, self.known, self.window = pid, known, None
 
     def available(self) -> bool:
         return shutil.which("xdotool") is not None
@@ -122,13 +122,18 @@ class _Xdotool:
     def windows(cls) -> set[str]:
         return set((cls._run("search", "--name", "^DOSBox") or "").split())
 
+    def _find(self) -> str | None:
+        """The new DOSBox window of the process just started, or the only new one if none says whose it is."""
+        new = self.windows() - self.known
+        own = [w for w in new if self._run("getwindowpid", w) == str(self.pid)]
+        return own[0] if own else next(iter(new)) if len(new) == 1 else None
+
     def ready(self) -> bool:
         for _ in range(20):  # the window appears a moment after the process
             if self.window is not None:
                 break
-            new = self.windows() - self.known
-            if new:
-                self.window = min(new)
+            self.window = self._find()
+            if self.window:
                 self._run("windowactivate", "--sync", self.window)
             else:
                 time.sleep(0.5)
