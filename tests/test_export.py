@@ -328,18 +328,59 @@ def test_roads_follow_the_compacted_base_and_stop_at_buildings(forest):
     assert notes["roads"] == 3  # one original cell in the wall and two under the hall
 
 
-def test_compacting_a_road_onto_water_preserves_the_lake(forest):
-    s = Scenario.blank(117, 0, test_terrain.LAND)
+@pytest.mark.parametrize("brush,blocked", [("water", pud.LIGHT_WATER), ("forest", pud.FOREST), ("rock", pud.MOUNTAINS)])
+def test_compacting_a_road_preserves_impassable_ground(forest, cave, brush, blocked):
+    terrain, looks = (cave, CAVE_LOOKS) if brush == "rock" else (forest, FOREST_LOOKS)
+    s = Scenario.blank(123, 2, cave.land) if brush == "rock" else Scenario.blank(117, 0, forest.land)
     s.units = [Unit(20, 20, FARM_1, 0), Unit(24, 20, FARM_1, 0)]
     s.walls = [Segment(5, 18, 26, 18, 0)]
-    s.roads = [Segment(6, 21, 6, 21, 0)]
-    for y in range(19, 25):
-        for x in range(12, 17):
-            forest.paint(s, x, y, "water")
+    s.roads = [Segment(5, 21, 5, 21, 0)]  # moves onto (28,42), the very corner of the wood or rock
+    for y in range(21, 25):
+        for x in range(14, 17):
+            terrain.paint(s, x, y, brush)
+    data, notes = export_pud(s, terrain, looks, FOOTPRINTS, 2, compact_bases=True)
+    _, size, tiles, _ = read(data)
+    corners = pud.tile_corners(tiles[42 * size + 28])
+    assert corners and corners.count(blocked) == (4 if brush == "water" else 1)
+    assert pud.RUBBLE_TILES.isdisjoint(tiles) and notes["roads"] == 1
+
+
+def road_reaches(rubble, start, end, steps):
+    reached = {start} & rubble
+    for _ in range(steps):
+        reached |= {(x + dx, y + dy) for x, y in reached for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))} & rubble
+    return end in reached
+
+
+@pytest.mark.parametrize("barrier", ["forest", "wall"])
+def test_road_leaving_a_compacted_gate(forest, barrier):
+    s = walled_base()
+    s.roads = [Segment(22, 29, 22, 30, 0)]
+    if barrier == "forest":
+        forest.paint(s, 22, 27, "forest")  # a clump between the moved gate and the road outside
+    else:
+        s.walls.append(Segment(0, 28, 63, 28, 1))
     data, notes = export_pud(s, forest, FOREST_LOOKS, FOOTPRINTS, 2, compact_bases=True)
     _, size, tiles, _ = read(data)
-    assert kinds(tiles, size, 29, 42) == {pud.LIGHT_WATER}
-    assert pud.RUBBLE_TILES.isdisjoint(tiles) and notes["roads"] == 1
+    rubble = {(i % size, i // size) for i, t in enumerate(tiles) if t in pud.RUBBLE_TILES}
+    gate, outside = (45, 52), {(x, y) for x in (44, 45) for y in (60, 61)}
+    assert notes["roads"] == 0 and {gate} | outside <= rubble
+    if barrier == "forest":
+        assert all(pud.FOREST in kinds(tiles, size, x, y) for x in range(44, 47) for y in range(54, 57))
+        assert road_reaches(rubble, gate, (44, 60), 11)
+    else:
+        assert rubble == {gate} | outside
+
+
+def test_road_between_two_compacted_bases(forest):
+    s = Scenario.blank(117, 0, forest.land)
+    s.units = [Unit(10, 10, FARM_1, 0), Unit(13, 10, FARM_1, 0),
+               Unit(17, 10, PIG_FARM_1, 1), Unit(20, 10, PIG_FARM_1, 1)]
+    s.roads = [Segment(15, 9, 16, 9, 0)]  # one cell belongs to each base
+    data, notes = export_pud(s, forest, FOREST_LOOKS, FOOTPRINTS, 2, compact_bases=True)
+    _, size, tiles, _ = read(data)
+    assert {(i % size, i // size) for i, t in enumerate(tiles) if t in pud.RUBBLE_TILES} == {(x, 20) for x in range(28, 37)}
+    assert notes["roads"] == 0
 
 
 def test_a_dungeon_becomes_wasteland_rock(cave):

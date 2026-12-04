@@ -5,14 +5,14 @@ of it, a road is a strip of wall rubble, a wolf raider is an ogre. WarCraft II d
 corners and never lets water touch grass, so shores get a band of coast; on a map twice the size (128x128) that band
 is as wide as one Warcraft 1 cell, and buildings, which are often bigger there, have room.
 """
-from collections import Counter
-from collections.abc import Iterable
+from collections import Counter, deque
+from collections.abc import Callable, Iterable
 
 from . import pud
 from .gfx import FIRST_BUILDING, brightness, special_look
 from .level import slot_race
 from .scenario import GOLD_MINE, MAP, PLAYERS, Scenario, expand
-from .terrain import BRIDGE_FLAG, FOREST_FLAG, LAND, SIDES, WATER, WATER_FLAG, Terrain
+from .terrain import BRIDGE_FLAG, FOREST_FLAG, LAND, ORTHOGONAL, SIDES, WATER, WATER_FLAG, Terrain
 
 NEUTRAL = PLAYERS - 1
 # Warcraft 1 unit type -> WarCraft II unit type. Types 0-13 and the buildings 32-49 are human when even, orc when odd.
@@ -174,6 +174,32 @@ def _compact(s: Scenario, footprints: dict[int, tuple[int, int]], base: list[int
                 road[x, y] = {(u, v) for u in range(left + 1, right + 1) for v in range(top + 1, bottom + 1)}
             return spot, wall, road
     return {}, {}, {}
+
+
+def _road_link(start: set[Cell], end: set[Cell], can_pave: Callable[[Cell], bool]) -> set[Cell]:
+    """A shortest local path between the paved tiles of two neighbouring road cells."""
+    gap = min(abs(x - u) + abs(y - v) for x, y in start for u, v in end)
+    if gap <= 1:
+        return set()
+    queue = deque((cell, 0) for cell in sorted(start))
+    previous = {cell: cell for cell in start}
+    while queue:
+        cell, steps = queue.popleft()
+        if cell in end:
+            path = set()
+            while cell not in start:
+                path.add(cell)
+                cell = previous[cell]
+            return path
+        if steps == gap + 8:  # room to go four tiles around an obstacle and back
+            continue
+        x, y = cell
+        for dx, dy in ORTHOGONAL:
+            near = x + dx, y + dy
+            if near not in previous and can_pave(near):
+                previous[near] = cell
+                queue.append((near, steps + 1))
+    return set()
 
 
 def _ground_kinds(terrain: Terrain, tiles) -> dict[int, int]:
@@ -347,14 +373,25 @@ def export_pud(s: Scenario, terrain: Terrain, tiles, footprints: dict[int, tuple
 
     drawn = pud.terrain_tiles(pud.legalize(grid, fixed), strict=False)
     blocked = buildings | walls.keys()
-    water = {pud.LIGHT_WATER, pud.DARK_WATER}
-    paving = set()
-    for cells in road_at.values():
-        free = {(x, y) for x, y in cells - blocked if 0 <= x < size and 0 <= y < size
-                and water.isdisjoint(pud.tile_corners(drawn[y * size + x]))}
+    impassable = set(NO_GOING)  # rubble must never open a way through woods, rock or water
+
+    def can_pave(cell: Cell) -> bool:
+        x, y = cell
+        return (0 <= x < size and 0 <= y < size and cell not in blocked
+                and impassable.isdisjoint(pud.tile_corners(drawn[y * size + x])))
+
+    paved = {}
+    for at, cells in road_at.items():
+        free = {cell for cell in cells if can_pave(cell)}
         if free:
-            paving.update(free)
-            notes["roads"] -= 1
+            paved[at] = free
+    notes["roads"] -= len(paved)
+    paving = set().union(*paved.values())
+    if compact_bases and scale == 2:
+        for (x, y), cells in paved.items():
+            for other in ((x + 1, y), (x, y + 1)):
+                if other in paved:
+                    paving.update(_road_link(cells, paved[other], can_pave))
     for (x, y), tile in (walls | pud.rubble_tiles(paving)).items():
         drawn[y * size + x] = tile
     race = "Orcs" if slot_race(s.slot) else "Humans"
