@@ -83,15 +83,17 @@ def test_install_into_a_copy_of_the_real_game(game_dir, game_blob, tmp_path):
 def test_original_levels_raise_almost_no_warnings(game_archive):
     from war1edit.gfx import Assets
     from war1edit.install import check
-    from war1edit.level import read_level
+    from war1edit.level import read_level, victory_rule
     found = {}
     for slot in range(117, 141):
-        a = Assets.load(game_archive, game_archive.get(slot))
-        keys = [key for key, _ in check(read_level(game_archive, slot), a.footprints)]
+        info = game_archive.get(slot)
+        a = Assets.load(game_archive, info)
+        keys = [key for key, _ in check(read_level(game_archive, slot), a.footprints, victory_rule(info))]
         if keys:
             found[slot] = keys
-    # the original maps have a handful of quirks: two overlapping units, four units placed inside walls or trees
-    assert found == {124: ["warn.on_blocked"], 130: ["warn.overlap"], 132: ["warn.on_blocked"],
+    # Two overlaps, four units inside walls or trees, and both rescue missions start with a captive hero.
+    assert found == {123: ["warn.no_heroes"], 124: ["warn.on_blocked"], 130: ["warn.overlap"],
+                     132: ["warn.on_blocked", "warn.no_heroes"],
                      134: ["warn.overlap"], 138: ["warn.on_blocked", "warn.on_blocked"]}
 
 
@@ -291,3 +293,20 @@ def test_a_scenario_can_choose_its_own_victory(game_archive):
     assert word(build_info(template, replace(s, victory=1))) == 0x41  # build: the AI bit stays
     rescue = build_info(template, replace(s, victory=6, heroes=2))
     assert word(rescue) == 0x46 and struct.unpack_from("<H", rescue, 0x92)[0] == 2
+
+
+def test_inherited_rescue_goals(game_archive):
+    from war1edit.install import check
+    from war1edit.level import read_level, victory_rule
+    for slot, goal in ((123, 4), (132, 6)):  # Humans 4 and Orcs 8
+        s = read_level(game_archive, slot)
+        rule = victory_rule(game_archive.get(slot))
+        assert s.victory is None and rule == (goal, 1)
+        hero = next(u for u in s.units if u.type in (15, 18))
+        assert hero.player == 4  # a captive at the start of the original mission
+        s.units = [hero]
+        assert ("warn.no_heroes", {"n": 1}) in check(s, {}, rule)
+        hero.player = 0
+        assert check(s, {}, rule) == []
+        s.flags = [flag & ~0x20 for flag in s.flags]
+        assert check(s, {}, rule) == [("warn.no_exit", {})]

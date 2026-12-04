@@ -158,3 +158,22 @@ def test_bringing_heroes_out_needs_heroes_and_an_exit():
     s.flags[10 * 64 + 10] = 0x20
     keys = [key for key, _ in check(s, {})]
     assert "warn.no_exit" not in keys and "warn.no_heroes" not in keys
+
+
+def test_inherited_hero_quota_and_combined_exit_flag(fake_level):
+    import struct
+    from war1edit.install import check
+    from war1edit.level import victory_rule
+    from war1edit.scenario import Scenario, Unit
+    template = bytearray(fake_level())
+    struct.pack_into("<H2xH", template, 0x8E, 0x46, 2)
+    rule = victory_rule(bytes(template))
+    s = Scenario.blank(117, 0, 0)
+    s.units = [Unit(1, 2, 15, 0), Unit(2, 2, 18, 1)]
+    assert check(s, {}, rule) == [("warn.no_exit", {}), ("warn.no_heroes", {"n": 2})]
+    s.flags[7] = 0x30
+    assert check(s, {}, rule) == [("warn.no_heroes", {"n": 2})]
+    s.victory, s.heroes = 4, 1
+    assert check(s, {}, rule) == []
+    s.flags[7], s.victory = 0, 2
+    assert check(s, {}, rule) == []

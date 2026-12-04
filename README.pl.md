@@ -136,7 +136,8 @@ i naciśnij **Ctrl+V**, aby zastąpić w tym miejscu teren, przejezdność, jedn
 O przynależności budynku do obszaru decyduje jego lewe górne pole. **Delete** czyści zaznaczony
 obszar do zwykłego lądu. Aby uzyskać symetryczną mapę, skopiuj jedną połowę, odbij całą mapę
 w menu **Scenariusz** (lewo–prawo lub góra–dół) i wklej skopiowaną połowę na jej dawne miejsce.
-Każde wklejenie, wyczyszczenie lub odbicie można cofnąć jednym krokiem.
+Odbicie obejmuje też punkty tras AI, również tych odziedziczonych ze slotu. Każde wklejenie,
+wyczyszczenie lub odbicie można cofnąć jednym krokiem.
 
 ## Co trzeba wiedzieć
 
@@ -148,6 +149,7 @@ Każde wklejenie, wyczyszczenie lub odbicie można cofnąć jednym krokiem.
   kod, a scenariusz „zniszcz wszystkich” w slocie pierwszej misji został w ten sposób wygrany
   w grze. Dwie zasady zostają w grze niezależnie od wyboru: śmierć Lothara albo Garony to porażka,
   a w slocie Orkowie 6 także utrata wieży ludzi. Tekst celów napisz zgodnie z wyborem.
+  Jeśli zachowasz cel misji Ludzie 4 lub Orkowie 8, edytor sprawdzi też bohaterów i pola wyjścia.
 - **Trasy AI.** Kod gry potwierdza, że w pierwszym punkcie przeciwnik zbiera oddział do ataku,
   a przez kolejne punkty prowadzi go do celu. W panelu bocznym możesz dodawać i usuwać trasy
   oraz ustawiać ich wagi. Kliknij mapę, żeby dopisać punkt, przeciągnij go, żeby go przesunąć,
@@ -157,6 +159,9 @@ Każde wklejenie, wyczyszczenie lub odbicie można cofnąć jednym krokiem.
   zastępczy. Zmienionych tras jeszcze nie sprawdzono w pełnej rozgrywce.
 - Przy instalacji edytor pomija trasy bez punktów. Cały rozpakowany opis poziomu, łącznie
   z trasami, jednostkami, drogami, murami i tekstem celów, musi się zmieścić w 3000 bajtach.
+- Warcraft I wczytuje łącznie do 200 jednostek i budynków, w tym kopalnie. Przy imporcie z
+  WarCraft II edytor zachowuje wszystkie rozmieszczone jednostki i podaje, ile trzeba usunąć
+  przed instalacją.
 - Czcionka gry nie ma polskich liter, więc przy instalacji tracą one ogonki (ą → a, Ł → L);
   w pliku scenariusza tekst zostaje taki, jak go wpisano. Teksty nie mogą być dłuższe niż
   najdłuższe oryginalne: cele 39 znaków, odprawa 629. Lektor odprawy zostaje oryginalny.
@@ -195,8 +200,8 @@ przekład, nie kopia:
   **Eksportuj do WarCraft II (128×128, bazy w dawnym rozmiarze)** zostawia bazy zwarte: ciasna
   grupa budynków jednego gracza (razem z jej kopalnią i jednostkami między budynkami) zachowuje
   swój układ wokół dawnego miejsca i rozsuwa się tylko na tyle, ile wymagają większe budynki
-  WarCraft II. Mur wokół bazy i jednostki w jego obrębie przesuwają się razem z nią, a żadna
-  jednostka nie trafia w mur.
+  WarCraft II. Każda baza zachowuje swój mur, nawet gdy styka się on z murem innego gracza.
+  Jednostki wewnątrz przesuwają się razem z bazą, a żadna jednostka nie trafia w mur.
 - Gracz 0 to człowiek przy komputerze, pozostali to gracze komputerowi; złoto i drewno są
   przenoszone. Celów misji, zachowania przeciwnika i tekstów ten format nie ma.
 

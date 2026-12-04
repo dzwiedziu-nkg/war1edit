@@ -11,7 +11,7 @@ from pathlib import Path
 from .archive import Archive, ArchiveError
 from .gfx import UNIT_NAMES
 from .i18n import t
-from .level import (LevelError, briefing_entry, build_briefing, build_info, build_passable, build_terrain,
+from .level import (UNITS_MAX, LevelError, briefing_entry, build_briefing, build_info, build_passable, build_terrain,
                     read_level, refs, slot_number, slot_race, tileset_of)
 from .scenario import GOLD_MINE, MAP, SLOTS, Routes, Scenario
 
@@ -181,9 +181,12 @@ def original_levels(original: Archive, tileset: int) -> list[Scenario]:
     return [level for slot in SLOTS if (level := read_level(original, slot)).tileset == tileset]
 
 
-def check(s: Scenario, footprints: dict[int, tuple[int, int]]) -> list[tuple[str, dict]]:
-    """Things worth a warning before installing, as (i18n key, details). None of them blocks."""
+def check(s: Scenario, footprints: dict[int, tuple[int, int]],
+          slot_rule: tuple[int, int] = (0, 0)) -> list[tuple[str, dict]]:
+    """Warnings before installing, using the original slot rule for inherited goals when supplied."""
     found = []
+    if len(s.units) > UNITS_MAX:
+        found.append(("err.too_many_units", {"count": len(s.units), "limit": UNITS_MAX}))
     taken: set[tuple[int, int]] = set()
     for u in s.units:
         w, h = footprints.get(u.type, (1, 1))
@@ -201,16 +204,19 @@ def check(s: Scenario, footprints: dict[int, tuple[int, int]]) -> list[tuple[str
         taken |= inside
     if not any(u.player == 0 for u in s.units):
         found.append(("warn.no_player_units", {}))
-    if s.victory is not None and s.victory & 4:  # bringing heroes out needs heroes and somewhere to bring them
-        if EXIT_FLAG not in s.flags:
+    victory, heroes = slot_rule if s.victory is None else (s.victory, s.heroes)
+    if victory & 4:  # bringing heroes out needs heroes and somewhere to bring them
+        if not any(flag & EXIT_FLAG for flag in s.flags):
             found.append(("warn.no_exit", {}))
-        if sum(u.player == 0 and u.type in HEROES for u in s.units) < s.heroes:
-            found.append(("warn.no_heroes", {"n": s.heroes}))
+        if sum(u.player == 0 and u.type in HEROES for u in s.units) < heroes:
+            found.append(("warn.no_heroes", {"n": heroes}))
     return found
 
 
 def install(data_war: Path, s: Scenario, slot: int | None = None) -> None:
     """Puts the scenario into a campaign slot (its own by default), making the backup first if needed."""
+    if len(s.units) > UNITS_MAX:
+        raise InstallError("err.too_many_units", count=len(s.units), limit=UNITS_MAX)
     slot = s.slot if slot is None else slot
     original, current = _archives(data_war)
     if original is current:  # no backup yet: this file is about to become "the original"

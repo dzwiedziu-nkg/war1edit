@@ -98,11 +98,26 @@ def test_install_with_unusable_text_changes_nothing(fake_game):
 def test_install_refuses_oversized_level_before_writing(fake_game):
     original = fake_game.read_bytes()
     s = edited(fake_game)
-    s.routes = None
-    s.units = [Unit(1, 2, 0, 0)] * 750
+    s.routes = [Route(100, [(1, 2)] * 500)]
     with pytest.raises(ScenarioError, match="3000"):
         install(fake_game, s)
     assert fake_game.read_bytes() == original and list(fake_game.parent.iterdir()) == [fake_game]
+
+
+def test_install_entity_limit(fake_game):
+    original = fake_game.read_bytes()
+    s = Scenario.blank(117, 0, 5)
+    s.units = [Unit(i % 64, i // 64, 0, 0) for i in range(200)]
+    s.units.append(Unit(10, 10, GOLD_MINE, 4, gold=250))
+    assert check(s, {}) == [("err.too_many_units", {"count": 201, "limit": 200})]
+    with pytest.raises(InstallError, match="201.*200"):
+        install(fake_game, s)
+    assert fake_game.read_bytes() == original and list(fake_game.parent.iterdir()) == [fake_game]
+
+    s.units.pop()
+    assert check(s, {}) == []
+    install(fake_game, s)
+    assert read_level(disk(fake_game), s.slot).units == s.units
 
 
 def test_install_refuses_tiles_the_tileset_lacks(fake_game):

@@ -5,7 +5,7 @@ import pytest
 from test_terrain import (DARK, GLADE, H_BRIDGE, SIGNPOST, blank, original_level, path_cells,
                           paths_drawn_right, seams_fit, wood_cells, woods_drawn_right)
 from war1edit.editor import Editor
-from war1edit.scenario import MAP, Segment, Unit, expand
+from war1edit.scenario import MAP, Route, Segment, Unit, expand
 from war1edit.terrain import Terrain
 
 
@@ -66,6 +66,23 @@ def test_missing_reflected_shore_is_fitted_to_its_neighbours():
     e = Editor(s, terrain=terrain)
     e.mirror_map(True, {})
     assert seams_fit(terrain, e.scenario)
+
+
+@pytest.mark.parametrize("inherited", [True, False])
+@pytest.mark.parametrize("horizontal,expected", [
+    (True, [Route(70, [(63, 63), (48, 21)]), Route(30, [(1, 1)])]),
+    (False, [Route(70, [(0, 0), (15, 42)]), Route(30, [(62, 62)])]),
+])
+def test_mirror_routes_is_one_undo_step(inherited, horizontal, expected):
+    s = blank()
+    routes = [Route(70, [(0, 63), (15, 21)]), Route(30, [(62, 1)])]
+    s.routes = None if inherited else deepcopy(routes)
+    slot_routes = {s.slot: deepcopy(routes) if inherited else []}
+    e = Editor(s, slot_routes=slot_routes)
+    e.mirror_map(horizontal, {})
+    assert e.scenario.routes == expected
+    assert slot_routes[s.slot] == (routes if inherited else [])
+    assert e.undo() and e.scenario.routes == (None if inherited else routes) and not e.undo()
 
 
 def test_scenery_with_misleading_learned_corners_keeps_its_picture(terrain):
