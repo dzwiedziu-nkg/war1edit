@@ -1,5 +1,6 @@
 """A campaign level as stored in DATA.WAR <-> Scenario."""
 import struct
+import unicodedata
 from typing import NamedTuple
 
 from .archive import Archive, ArchiveError
@@ -120,8 +121,17 @@ def decode_text(data: bytes) -> str:
         raise LevelError("text in the game data is not plain ASCII") from None
 
 
+# letters and signs with no plain look-alike that Unicode decomposition would find
+_PLAIN = str.maketrans({"ł": "l", "Ł": "L", "ß": "ss", "–": "-", "—": "-", "„": '"', "”": '"', "“": '"',
+                        "‘": "'", "’": "'", "…": "..."})
+
+
 def encode_text(text: str, limit: int, what: str, newlines: bool = True) -> bytes:
-    """`what` is the i18n key naming the text, for the error message."""
+    """`what` is the i18n key naming the text, for the error message.
+
+    The game's font has plain ASCII only, so accented letters lose their marks (ą → a, Ł → L).
+    """
+    text = "".join(c for c in unicodedata.normalize("NFKD", text.translate(_PLAIN)) if not unicodedata.combining(c))
     for char in text:
         if not (" " <= char <= "~" or (newlines and char == "\n")):
             raise ScenarioError(t("err.text_char", what=t(what), char=char if char.isprintable() else repr(char)))

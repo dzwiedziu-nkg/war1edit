@@ -237,6 +237,7 @@ def test_tables_of_ruins_and_decorations_fit_the_tilesets(game_archive):
 
 def test_every_original_level_exports_to_warcraft_2(game_archive):
     import struct
+    from war1edit.scenario import expand
     from collections import Counter
     from war1edit import pud
     from war1edit.export import export_pud
@@ -256,9 +257,9 @@ def test_every_original_level_exports_to_warcraft_2(game_archive):
             assert all(pud.tile_corners(tile) or pud.tile_movement_action(tile)[1] == 0xFFFB for tile in tiles), slot
             if scale == 2 and not compact:
                 spread = (sections["UNIT"], sum(pud.tile_movement_action(tile)[1] == 0xFFFB for tile in tiles))
-            elif compact:  # bases do move closer together, and no wall is lost on the way
+            elif compact:  # bases move closer together with their walls, and no piece of wall is lost on the way
                 walls = sum(pud.tile_movement_action(tile)[1] == 0xFFFB for tile in tiles)
-                assert walls == spread[1] and (sections["UNIT"] != spread[0]) == (tileset < 2), slot
+                assert len(expand(s.walls)) <= walls <= spread[1] and (sections["UNIT"] != spread[0]) == (tileset < 2), slot
             units = [struct.unpack_from("<HHBBH", sections["UNIT"], i) for i in range(0, len(sections["UNIT"]), 8)]
             assert len(units) >= len(s.units) - notes["dropped"] + 1 and (scale == 1 or notes["moved"] <= (len(s.units) // 5 if compact else 2)), (slot, scale, notes)
             # twice the size leaves room for all; a base kept at its own size nudges a few of the units among its buildings

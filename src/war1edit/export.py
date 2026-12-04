@@ -32,6 +32,7 @@ ON_A_TIE = (pud.LIGHT_COAST, pud.LIGHT_WATER, pud.DARK_COAST, pud.DARK_GRASS, pu
 GOLD_PER_UNIT = 2500
 NO_GOING = (pud.LIGHT_WATER, pud.DARK_WATER, pud.FOREST, pud.MOUNTAINS)
 BASE_GAP, MINE_GAP = 2, 4  # buildings this close are one base (in the originals mostly a road apart); a mine this close is its mine
+WALL_GAP = 4  # a wall of the base's owner this close to its buildings is its wall (in the originals 0-3 cells out)
 STRETCH = (1, 1.25, 1.5, 1.75, 2)  # how much a base kept compact may still grow, to give its bigger buildings room
 
 
@@ -47,11 +48,10 @@ def _cells(x: int, y: int, kind: int) -> set[tuple[int, int]]:
     return {(x + dx, y + dy) for dx in range(w) for dy in range(h)}
 
 
-def _bases(s: Scenario, footprints: dict[int, tuple[int, int]]) -> list[list[int]]:
-    """Tight groups of one player's buildings, with the mine they use and the units on and around them (unit indices).
-
-    Each unit belongs to one base at most; one standing between two bases goes with the nearer.
-    """
+def _bases(s: Scenario, footprints: dict[int, tuple[int, int]]) -> list[tuple[list[int], set[tuple[int, int]]]]:
+    """Tight groups of one player's buildings, with the mine they use, the wall around them and the units on and
+    around them, inside the wall included: (unit indices, wall cells). Each unit and each wall belongs to one base
+    at most; one standing between two bases goes with the nearer."""
     rect = {i: (u.x, u.y, *footprints.get(u.type, (1, 1))) for i, u in enumerate(s.units)
             if u.type in UNITS and FIRST_BUILDING <= u.type <= GOLD_MINE}
 
@@ -84,17 +84,38 @@ def _bases(s: Scenario, footprints: dict[int, tuple[int, int]]) -> list[list[int
     for base in bases:
         boxes.append((min(rect[i][0] for i in base) - 1, min(rect[i][1] for i in base) - 1,
                       max(rect[i][0] + rect[i][2] for i in base), max(rect[i][1] + rect[i][3] for i in base)))
+    walls = [set() for _ in bases]
+    owner = expand(s.walls)
+    left = set(owner)
+    while left:  # each wall that hangs together goes with the nearest base of its owner, if that is near enough
+        piece, edge = set(), [left.pop()]
+        while edge:
+            x, y = edge.pop()
+            piece.add((x, y))
+            for cell in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                if cell in left:
+                    left.remove(cell)
+                    edge.append(cell)
+        near = [(min(max(x0 + 1 - x, x - x1 + 1, y0 + 1 - y, y - y1 + 1, 0) for x, y in piece), k)
+                for k, (x0, y0, x1, y1) in enumerate(boxes) if s.units[bases[k][0]].player == owner[next(iter(piece))]]
+        if near and min(near)[0] <= WALL_GAP:
+            k = min(near)[1]
+            walls[k] |= piece
+            x0, y0, x1, y1 = boxes[k]  # what stands inside the wall belongs to the base too
+            boxes[k] = (min(x0, *(x for x, _ in piece)), min(y0, *(y for _, y in piece)),
+                        max(x1, *(x for x, _ in piece)), max(y1, *(y for _, y in piece)))
     for i, u in enumerate(s.units):
         inside = [k for k, (x0, y0, x1, y1) in enumerate(boxes) if i not in rect and u.type in UNITS and x0 <= u.x <= x1 and y0 <= u.y <= y1]
         if inside:
             bases[min(inside, key=lambda k: (abs(2 * u.x + 1 - boxes[k][0] - boxes[k][2]) + abs(2 * u.y + 1 - boxes[k][1] - boxes[k][3]), k))].append(i)
-    return bases
+    return list(zip(bases, walls))
 
 
-def _compact(s: Scenario, footprints: dict[int, tuple[int, int]], base: list[int],
-             blocked: set[tuple[int, int]]) -> dict[int, tuple[int, int]]:
+def _compact(s: Scenario, footprints: dict[int, tuple[int, int]], base: list[int], walls: set[tuple[int, int]],
+             blocked: set[tuple[int, int]]) -> tuple[dict[int, tuple[int, int]], dict[tuple[int, int], set]]:
     """Places on the doubled map for a base kept at its own size, around where it stood and no further apart than
-    needed. Its buildings must not land on anything in `blocked` (walls, other buildings).
+    needed, and the cells its wall then takes (per wall cell of the original). Its buildings and its wall must not
+    land on each other or on anything in `blocked` (other walls, other buildings).
     Empty when no stretch fits: the base is then spread out like everything else."""
     def centre(i):
         w, h = footprints.get(s.units[i].type, (1, 1))
@@ -104,7 +125,21 @@ def _compact(s: Scenario, footprints: dict[int, tuple[int, int]], base: list[int
     cx = (min(centre(i)[0] for i in buildings) + max(centre(i)[0] for i in buildings)) / 2
     cy = (min(centre(i)[1] for i in buildings) + max(centre(i)[1] for i in buildings)) / 2
     for stretch in STRETCH:
-        spot, cells = {}, set()
+        def at(x, y):  # where the centre of a cell of the original lands
+            return int(2 * cx + stretch * (x + 0.5 - cx)), int(2 * cy + stretch * (y + 0.5 - cy))
+
+        wall = {}
+        for x, y in walls:  # each piece of wall, and the line on to its neighbour east and south: no gaps open up
+            (ax, ay) = at(x, y)
+            wall[x, y] = {(ax, ay)}
+            if (x + 1, y) in walls:
+                wall[x, y] |= {(bx, ay) for bx in range(ax, at(x + 1, y)[0] + 1)}
+            if (x, y + 1) in walls:
+                wall[x, y] |= {(ax, by) for by in range(ay, at(x, y + 1)[1] + 1)}
+        cells = set().union(*wall.values())
+        if cells & blocked or not all(0 <= x < 2 * MAP and 0 <= y < 2 * MAP for x, y in cells):
+            continue
+        spot = {}
         for i in base:
             w, h = pud.UNIT_SIZE.get(UNITS[s.units[i].type], (1, 1))
             x, y = centre(i)
@@ -116,8 +151,8 @@ def _compact(s: Scenario, footprints: dict[int, tuple[int, int]], base: list[int
                     break
                 cells |= footprint
         else:
-            return spot
-    return {}
+            return spot, wall
+    return {}, {}
 
 
 def _ground_kinds(terrain: Terrain, tiles) -> dict[int, int]:
@@ -208,21 +243,25 @@ def export_pud(s: Scenario, terrain: Terrain, tiles, footprints: dict[int, tuple
     def open_ground(x: int, y: int) -> bool:
         return all(grid[y + j][x + i] not in NO_GOING for i in (0, 1) for j in (0, 1))
 
-    walled: dict[tuple[int, int], int] = {}  # wall cell -> 1 orc, 0 human
-    for (x, y), owner in expand(s.walls).items():
-        orc = _race(s, owner) == pud.SIDE_ORC
-        walled[x * scale, y * scale] = orc
+    wall_owner = expand(s.walls)
+    wall_at = {}  # wall cell of the original -> the cells it takes on the new map
+    for x, y in wall_owner:
+        wall_at[x, y] = {(x * scale, y * scale)}
         if scale == 2:  # a wall stays one piece thick; the gaps between its doubled cells are closed
-            walled.update({(x * 2 + dx, y * 2 + dy): orc for dx, dy in ((1, 0), (0, 1)) if (x + dx, y + dy) in expand(s.walls)})
+            wall_at[x, y] |= {(x * 2 + dx, y * 2 + dy) for dx, dy in ((1, 0), (0, 1)) if (x + dx, y + dy) in wall_owner}
 
-    def place(kind: int, x: int, y: int, player: int, value: int = 0, start: bool = False) -> bool:
-        """Puts a unit at the free spot nearest to x, y. A start location goes anywhere on the map, but on open ground."""
+    def walled() -> dict[tuple[int, int], bool]:  # wall cell on the new map -> an orc wall?
+        return {cell: _race(s, wall_owner[at]) == pud.SIDE_ORC for at, cells in wall_at.items() for cell in cells}
+
+    def place(kind: int, x: int, y: int, player: int, value: int = 0, start: bool = False, ground: bool = False) -> bool:
+        """Puts a unit at the free spot nearest to x, y. A start location goes anywhere on the map, but on open ground;
+        with `ground`, so does any other unit, though only near x, y."""
         w, h = pud.UNIT_SIZE.get(kind, (1, 1))
-        for on_open_ground in (True, False) if start else (False,):
+        for on_open_ground in (True, False) if start else (ground,):
             for dx, dy in nearby(size if start else 3):
                 px, py = min(max(x + dx, 0), size - w), min(max(y + dy, 0), size - h)
                 cells = {(px + i, py + j) for i in range(w) for j in range(h)}
-                if cells & taken or (compact_bases and cells & walled.keys()) or (on_open_ground and not open_ground(px, py)):
+                if cells & taken or (compact_bases and cells & wall_cells) or (on_open_ground and not open_ground(px, py)):
                     continue
                 taken.update(cells)
                 units.append(pud.PudUnit(px, py, kind, player, value))
@@ -237,21 +276,27 @@ def export_pud(s: Scenario, terrain: Terrain, tiles, footprints: dict[int, tuple
         # Every building keeps its place on the doubled map until its base is drawn together, so a base never
         # takes the ground another base will need if it cannot be drawn together itself.
         where = {i: _spot(u, footprints, scale) for i, u in enumerate(s.units) if u.type in UNITS and u.type >= FIRST_BUILDING}
-        for base in _bases(s, footprints):
-            blocked = set(walled).union(*(_cells(*where[i], UNITS[s.units[i].type]) for i in where if i not in base))
-            spots = _compact(s, footprints, base, blocked)
+        for base, walls in _bases(s, footprints):
+            blocked = set().union(*(_cells(*where[i], UNITS[s.units[i].type]) for i in where if i not in base),
+                                  *(cells for at, cells in wall_at.items() if at not in walls))
+            spots, wall = _compact(s, footprints, base, walls, blocked)
             kept.update(spots)
             where.update({i: spot for i, spot in spots.items() if i in where})
+            wall_at.update(wall)
+    wall_cells = set(walled())
     for i, u in sorted(enumerate(s.units), key=lambda item: item[1].type < FIRST_BUILDING):  # buildings first: hardest to fit
         kind = UNITS.get(u.type)
         if kind is None:
             notes["dropped"] += 1
             continue
         x, y = _spot(u, footprints, scale)
-        if i in kept and (u.type >= FIRST_BUILDING or open_ground(*kept[i])):  # nobody is moved into water or a wood
-            x, y = kept[i]
         value = min(255, max(1, round((u.gold or 0) / GOLD_PER_UNIT))) if u.type == GOLD_MINE else 0
-        if not place(kind, x, y, pud.NEUTRAL_PLAYER if u.player == NEUTRAL or u.type == GOLD_MINE else u.player, value):
+        player = pud.NEUTRAL_PLAYER if u.player == NEUTRAL or u.type == GOLD_MINE else u.player
+        if i in kept and u.type >= FIRST_BUILDING:
+            x, y = kept[i]
+        elif i in kept and place(kind, *kept[i], player, value, ground=True):  # never into water, a wood or a wall
+            continue
+        if not place(kind, x, y, player, value):
             notes["dropped"] += 1
 
     players = {}
@@ -268,7 +313,7 @@ def export_pud(s: Scenario, terrain: Terrain, tiles, footprints: dict[int, tuple
 
     walls: dict[tuple[int, int], int] = {}
     for orc in (False, True):
-        walls.update(pud.wall_tiles({cell for cell, kind in walled.items() if kind == orc} - taken, orc))
+        walls.update(pud.wall_tiles({cell for cell, kind in walled().items() if kind == orc} - taken, orc))
     fixed.update((x + i, y + j) for x, y in walls for i in (0, 1) for j in (0, 1))
     for vx, vy in fixed:
         grid[vy][vx] = pud.LIGHT_GRASS

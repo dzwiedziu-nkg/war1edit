@@ -87,7 +87,7 @@ def test_install_into_mismatched_slot_refused(fake_game, target):
 def test_install_with_unusable_text_changes_nothing(fake_game):
     original = fake_game.read_bytes()
     s = edited(fake_game)
-    s.objectives = "zażółć"
+    s.objectives = "жуть"  # Polish letters lose their marks; Cyrillic has no plain form
     with pytest.raises(ScenarioError):
         install(fake_game, s)
     assert fake_game.read_bytes() == original and not backup_path(fake_game).exists()

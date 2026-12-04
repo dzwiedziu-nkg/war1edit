@@ -221,8 +221,9 @@ def test_a_base_never_crowds_out_what_stands_around_it(forest):
     (_, size, tiles, units), notes, (_, _, spread_tiles, _) = compact_and_spread(forest, s)
     assert notes["dropped"] == 0 and overlap_free(units)
     assert {(kind, player) for _, _, kind, player, _ in units} >= {(pud.GREAT_HALL, 1), (pud.ORC_START, 1), (pud.HUMAN_START, 0)}
-    walls = lambda tiles: sum(tile >> 8 in (8, 9) or 0x90 <= tile <= 0xCF for tile in tiles)
-    assert walls(tiles) == walls(spread_tiles) == 25
+    wall = sorted((i % size, i // size) for i, tile in enumerate(tiles) if pud.tile_movement_action(tile)[1] == 0xFFFB)
+    xs, ys = [x for x, _ in wall], {y for _, y in wall}
+    assert len(ys) == 1 and xs == list(range(xs[0], xs[0] + len(xs))) and len(xs) >= 13  # the wall came along, unbroken
 
 
 def test_nobody_is_put_into_water_and_mines_join_only_near_bases(forest):
@@ -238,6 +239,36 @@ def test_nobody_is_put_into_water_and_mines_join_only_near_bases(forest):
     assert kinds(tiles, size, px, py) == {pud.LIGHT_GRASS}
     far = lambda units: [(x, y) for x, y, kind, _, _ in units if kind == pud.GOLD_MINE and x > 85]
     assert far(units) == far(spread) == [(93, 81)]  # the mine seven cells further on stays out of the base
+
+
+def walled_base():
+    """A town with a wall around it two cells out, a gate in the south wall, soldiers inside and one outside."""
+    s = Scenario.blank(117, 0, test_terrain.LAND)
+    s.units = [Unit(20, 20, TOWN_HALL_1, 0), Unit(24, 20, FARM_1, 0), Unit(20, 24, BARRACKS_1, 0), Unit(24, 23, FARM_1, 0),
+               Unit(18, 19, FOOTMAN, 0), Unit(26, 26, FOOTMAN, 0), Unit(22, 32, FOOTMAN, 0)]
+    s.walls = [Segment(16, 17, 28, 17, 0), Segment(16, 18, 16, 29, 0), Segment(28, 18, 28, 29, 0),
+               Segment(16, 29, 21, 29, 0), Segment(23, 29, 28, 29, 0)]
+    return s
+
+
+def test_the_wall_around_a_base_and_the_soldiers_inside_come_along(forest):
+    s = walled_base()
+    (sections, size, tiles, units), notes, (_, _, spread_tiles, spread) = compact_and_spread(forest, s)
+    wall = {(i % size, i // size) for i, tile in enumerate(tiles) if pud.tile_movement_action(tile)[1] == 0xFFFB}
+    spread_wall = {(i % size, i // size) for i, tile in enumerate(spread_tiles) if pud.tile_movement_action(tile)[1] == 0xFFFB}
+    box = lambda cells: (min(x for x, _ in cells), min(y for _, y in cells), max(x for x, _ in cells), max(y for _, y in cells))
+    x0, y0, x1, y1 = box(wall)
+    assert x1 - x0 < box(spread_wall)[2] - box(spread_wall)[0]  # the ring is drawn in with its base
+    buildings = [(x, y, kind) for x, y, kind, _, _ in units if kind in (pud.TOWN_HALL, pud.FARM, pud.HUMAN_BARRACKS)]
+    soldiers = [(x, y) for x, y, kind, _, _ in units if kind == pud.FOOTMAN]
+    inside = lambda x, y: x0 < x < x1 and y0 < y < y1
+    assert all(inside(x, y) for x, y, _ in buildings) and sum(inside(x, y) for x, y in soldiers) == 2
+    assert not wall & {cell for x, y, kind, _, _ in units for cell in
+                       ((x + dx, y + dy) for dx in range(pud.UNIT_SIZE[kind][0]) for dy in range(pud.UNIT_SIZE[kind][1]))}
+    # still a closed ring with one gate in the south side: walk round it from the north-west corner
+    assert all((x, y0) in wall for x in range(x0, x1 + 1)) and all((x0, y) in wall and (x1, y) in wall for y in range(y0, y1 + 1))
+    assert 1 <= sum((x, y1) not in wall for x in range(x0, x1 + 1)) <= 3
+    assert notes["dropped"] == 0 and overlap_free(units)
 
 
 def test_a_dungeon_becomes_wasteland_rock(cave):

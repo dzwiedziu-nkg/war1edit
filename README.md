@@ -98,8 +98,9 @@ uv run war1edit
   Most slots are "destroy every enemy".
 - **Enemy behaviour follows the slot too.** AI parameters and attack routes are copied from the
   original mission; the editor does not change them yet.
-- Texts are ASCII only and no longer than the longest originals: 39 characters for objectives,
-  629 for the briefing. The briefing voice-over stays the original one.
+- The game's font has plain letters only, so accented letters in the texts lose their marks when
+  the scenario is installed (ą → a, Ł → L). Texts are no longer than the longest originals: 39
+  characters for objectives, 629 for the briefing. The briefing voice-over stays the original one.
 - A scenario fits only slots of the same tileset (forest, swamp, dungeon) and race.
 - The game silently drops a building placed on trees or water; the editor warns before installing.
 - Whatever is painted last pushes earlier terrain back (water over grass, grass over a path).
@@ -135,7 +136,7 @@ translation, not a copy:
   **Export to WarCraft II (128×128, bases keep their size)** keeps each base compact instead:
   a tight group of one player's buildings (with its gold mine and the units among them) keeps its
   layout around where it stood, spread only as much as the bigger WarCraft II buildings need.
-  Walls around a base stay where the doubled map puts them.
+  The wall around a base and the units inside it come along, and no unit ends up in a wall.
 - Player 0 is the person at the computer, the others are computer players; gold and lumber carry
   over. Mission goals, enemy behaviour and texts do not exist in this format.
 

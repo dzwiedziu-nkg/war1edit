@@ -57,12 +57,18 @@ def test_edit_survives_rebuild(fake_level, text_first):
     assert all(rebuilt[i] == info[i] for i in range(head_end) if i not in known)
 
 
+def test_polish_and_other_accented_letters_become_plain_ones():
+    """The game's font has no Polish letters: they are written without their marks instead of being refused."""
+    assert encode_text("Zażółć gęślą jaźń. ŁÓDŹ", 100, "text.objectives") == b"Zazolc gesla jazn. LODZ"
+    assert encode_text("Café „Orków” — 3…", 100, "text.objectives") == b'Cafe "Orkow" - 3...'
+
+
 def test_text_unencodable():
-    with pytest.raises(ScenarioError, match="ż"):
-        encode_text("Zażółć", 100, "text.objectives")
+    with pytest.raises(ScenarioError, match="Ж"):
+        encode_text("Жуть", 100, "text.objectives")
     set_language("pl")
-    with pytest.raises(ScenarioError, match="Cele misji.*ż"):
-        encode_text("Zażółć", 100, "text.objectives")
+    with pytest.raises(ScenarioError, match="Cele misji.*Ж"):
+        encode_text("Жуть", 100, "text.objectives")
 
 
 def test_text_length_and_newlines():

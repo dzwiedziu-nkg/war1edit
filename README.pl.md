@@ -102,8 +102,9 @@ uv run war1edit
   wszystkich wrogów”.
 - **Zachowanie przeciwnika też idzie za slotem.** Parametry AI i trasy ataków są kopiowane
   z oryginalnej misji; edytor ich jeszcze nie zmienia.
-- Teksty mogą zawierać tylko znaki ASCII i nie mogą być dłuższe niż najdłuższe oryginalne:
-  cele 39 znaków, odprawa 629. Lektor odprawy zostaje oryginalny.
+- Czcionka gry nie ma polskich liter, więc przy instalacji tracą one ogonki (ą → a, Ł → L);
+  w pliku scenariusza tekst zostaje taki, jak go wpisano. Teksty nie mogą być dłuższe niż
+  najdłuższe oryginalne: cele 39 znaków, odprawa 629. Lektor odprawy zostaje oryginalny.
 - Scenariusz pasuje tylko do slotów z tym samym zestawem kafelków (las, bagno, loch) i tą samą rasą.
 - Budynek postawiony na drzewach albo wodzie gra po cichu pomija; edytor ostrzega przed instalacją.
 - Teren malowany później wypiera wcześniejszy (woda trawę, trawa ścieżkę).
@@ -138,7 +139,8 @@ przekład, nie kopia:
   **Eksportuj do WarCraft II (128×128, bazy w dawnym rozmiarze)** zostawia bazy zwarte: ciasna
   grupa budynków jednego gracza (razem z jej kopalnią i jednostkami między budynkami) zachowuje
   swój układ wokół dawnego miejsca i rozsuwa się tylko na tyle, ile wymagają większe budynki
-  WarCraft II. Mury wokół bazy zostają tam, gdzie stawia je podwojona mapa.
+  WarCraft II. Mur wokół bazy i jednostki w jego obrębie przesuwają się razem z nią, a żadna
+  jednostka nie trafia w mur.
 - Gracz 0 to człowiek przy komputerze, pozostali to gracze komputerowi; złoto i drewno są
   przenoszone. Celów misji, zachowania przeciwnika i tekstów ten format nie ma.
 
