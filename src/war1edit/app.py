@@ -21,7 +21,7 @@ from .import_pud import import_pud, pud_tileset
 from .install import (InstallError, SlotInfo, backup_path, check, find_data_war, install, original_levels,
                       restore_all, restore_slot, slot_infos)
 from .level import BRIEFING_MAX, OBJECTIVES_MAX, LevelError, encode_text, read_level, slot_number, slot_race
-from .play import PlayError, play
+from .play import PlayError, dosbox_command, play
 from .pud import PudError
 from .scenario import GOLD_MAX, GOLD_MINE, GOLD_STEP, HEROES_MAX, MAP, PLAYERS, VICTORIES, Scenario, ScenarioError
 from .terrain import Terrain
@@ -101,6 +101,7 @@ class App(tk.Tk):
         self._redraw = self._reshow = None
         self._fill_from: tuple[int, int] | None = None
         self._play_note = ""                   # what "Play now" is doing, shown in the status bar
+        self._installed: set[tuple[Path, int]] = set()  # slots this window filled: Play may replace them unasked
         self._area: tuple[int, int, int, int] | None = None
         self._clipboard: MapArea | None = None
         self._route_drag: tuple[int, int] | None = None
@@ -520,6 +521,7 @@ class App(tk.Tk):
         self.zoom.set(factor)
         self._set_scrollregion()
         self._show_soon()
+        self._draw_routes()  # drawn in screen pixels: they must follow the new size at once
 
     def _set_scrollregion(self) -> None:
         # Only here and when a scenario is opened: setting it fires the scroll callbacks, which redraw.
@@ -1076,7 +1078,8 @@ class App(tk.Tk):
             self._info(t("slot.changed", slot=self._slot_label(info)))
 
     def _install_scenario(self, always_ask: bool) -> str | None:
-        """Installs the scenario in its slot after asking -- for Play only when there is something to warn about.
+        """Installs the scenario in its slot after asking -- for Play only when there is something to warn about,
+        or when the slot holds a mission this window did not put there (it may be the only copy of somebody's work).
         Returns the slot's name, or None when the player said no."""
         editor, data_war = self._need_scenario(), self._need_game()
         s = editor.scenario
@@ -1091,11 +1094,18 @@ class App(tk.Tk):
             if len(warnings) > 12:
                 lines.append(t("install.more", n=len(warnings) - 12))
             parts.append(t("install.warnings") + "\n" + "\n".join(lines))
+        foreign = self._slot_info(s.slot).modified and (data_war, s.slot) not in self._installed
+        if foreign:
+            parts.append(t("install.replaces"))
         if (always_ask or len(parts) > 1) and not self._ask("\n\n".join(parts)):
             return None
         install(data_war, s)
+        self._installed.add((data_war, s.slot))
         self.slots = slot_infos(data_war)
         return label
+
+    def _play_dir(self) -> Path:
+        return (self._config_path or config.config_path()).parent
 
     def _cmd_install(self) -> None:
         label = self._install_scenario(always_ask=True)
@@ -1105,6 +1115,7 @@ class App(tk.Tk):
     def _cmd_play(self) -> None:
         """Installs the scenario and starts the game in its mission. No dialog may open while the editor types into
         the game: it would take the focus. So progress goes to the status bar, trouble to a dialog at the end."""
+        dosbox_command(Path(self.cfg["game_dir"]), self._play_dir())  # no DOSBox: say so before touching DATA.WAR
         label = self._install_scenario(always_ask=False)
         if label is None:
             return
@@ -1120,7 +1131,7 @@ class App(tk.Tk):
                     self._info(t(note) + ("" if note == "play.closed" else "\n\n" + manual))
             self.after(0, show)
 
-        play(Path(self.cfg["game_dir"]), slot, (self._config_path or config.config_path()).parent, done)
+        play(Path(self.cfg["game_dir"]), slot, self._play_dir(), done)
         self._play_note = t("play.started", slot=label)
         self._update_status()
 

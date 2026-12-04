@@ -39,7 +39,7 @@ def test_optional_routes_roundtrip():
 
 
 @pytest.mark.parametrize("mutate", [
-    lambda d: d.update(version=2),
+    lambda d: d.update(version=3),  # a format newer than this editor
     lambda d: d.update(format="x"),
     lambda d: d["tiles"].pop(),
     lambda d: d["tiles"].__setitem__(0, 70000),
@@ -107,3 +107,20 @@ def test_victory_is_kept_in_the_file_and_checked():
         s.victory, s.heroes = victory, heroes
         with pytest.raises(ScenarioError):
             s.validate()
+
+
+def test_files_with_new_fields_say_so_so_that_older_editors_refuse_them():
+    """An older war1edit would open such a file and drop the fields on its next save."""
+    s = Scenario.blank(117, 0, 1)
+    assert json.loads(s.to_json())["version"] == 1  # nothing new in it: older editors read it as before
+    s.victory = 2
+    assert json.loads(s.to_json())["version"] == 2 and Scenario.from_bytes(s.to_json().encode()) == s
+
+
+def test_victory_must_be_a_whole_number():
+    s = Scenario.blank(117, 0, 1)
+    for wrong in (4.0, True, "2"):
+        text = json.loads(s.to_json())
+        text.update(version=2, victory=wrong)
+        with pytest.raises(ScenarioError):
+            Scenario.from_json(json.dumps(text))

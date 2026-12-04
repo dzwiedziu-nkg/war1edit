@@ -64,6 +64,10 @@ STRINGS: dict[str, tuple[str, str]] = {
     "menu.game.restore_slot": ("Przywróć slot…", "Restore slot…"),
     "menu.game.restore_all": ("Przywróć oryginalną grę…", "Restore original game…"),
     "menu.game.play": ("Zagraj teraz", "Play now"),
+    "install.replaces": ("W tym slocie jest już inna, zmieniona misja (nie zainstalowana teraz z tego okna). "
+                         "Zostanie zastąpiona — jeśli to jedyna kopia czyjejś pracy, najpierw ją zachowaj.",
+                         "This slot already holds another changed mission (not installed from this window now). "
+                         "It will be replaced — if it is the only copy of somebody's work, keep it first."),
     "err.no_dosbox": ("Nie znalazłem DOSBoxa. Na Windows edytor używa DOSBoxa z katalogu gry (wydanie GOG), "
                       "gdzie indziej polecenia „dosbox” — zainstaluj go.",
                       "DOSBox was not found. On Windows the editor uses the DOSBox in the game's folder (GOG release), "

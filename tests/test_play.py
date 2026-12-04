@@ -61,3 +61,22 @@ def test_no_dosbox_is_reported(tmp_path, monkeypatch):
         dosbox_command(game, tmp_path / "conf", windows=False)
     with pytest.raises(PlayError):
         dosbox_command(game, tmp_path / "conf", windows=True)
+
+
+def test_gog_saves_stay_where_the_gog_launcher_keeps_them(tmp_path):
+    game = gog_game(tmp_path / "Warcraft")
+    (game / "cloud_saves").mkdir()
+    command = dosbox_command(game, tmp_path / "conf", windows=True)
+    ours = Path(command[command.index("-conf", command.index("-conf") + 1) + 1]).read_text()
+    assert f'mount c "{game / "cloud_saves"}" -t overlay' in ours
+
+
+def test_typing_stops_and_reports_when_the_typing_tool_fails(monkeypatch):
+    import subprocess
+    import war1edit.play as play_module
+    sender = play_module._Xdotool(known=set())
+    monkeypatch.setattr(play_module.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: (_ for _ in ()).throw(subprocess.TimeoutExpired("xdotool", 30)))
+    assert not sender.ready()
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 1, "", "no window"))
+    assert not sender.ready()

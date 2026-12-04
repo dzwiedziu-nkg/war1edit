@@ -25,6 +25,10 @@ class PlayError(Exception):
         super().__init__(t(key, **details))
 
 
+class _FocusLost(Exception):
+    """The game's window stopped being the one that gets the keys: typing must stop at once."""
+
+
 def key_script(slot: int) -> list[tuple[float, list[str] | str]]:
     """What to type, and how long to wait before each step: a list of key names, or a text typed letter by letter."""
     race = ("h", "o")[slot_race(slot)]
@@ -50,7 +54,9 @@ def dosbox_command(game_dir: Path, conf_dir: Path, windows: bool = sys.platform 
     cue = next((p for p in game_dir.iterdir() if p.name.lower() == "war1.cue"), None)
     conf_dir.mkdir(parents=True, exist_ok=True)
     ours = conf_dir / "war1edit-play.conf"
+    saves = game_dir / "cloud_saves"  # GOG keeps saved games in an overlay over the game folder
     ours.write_text("\n".join(["[autoexec]", f'mount c "{game_dir}"',
+                               *([f'mount c "{saves}" -t overlay'] if windows and saves.is_dir() else []),
                                *([f'imgmount d "{cue}" -t iso'] if cue else []), "c:", "war.exe", "exit"]) + "\n")
     return [str(dosbox), *(arg for conf in confs for arg in ("-conf", str(conf))), "-conf", str(ours), "-noconsole"]
 
@@ -59,24 +65,29 @@ def play(game_dir: Path, slot: int, conf_dir: Path, done) -> subprocess.Popen:
     """Starts the game and, in the background, types the way to the slot's mission. `done(note)` is called from
     that background thread at the end: None when everything was typed, else the i18n key of what went wrong."""
     command = dosbox_command(game_dir, conf_dir)
+    known = _Xdotool.windows() if sys.platform != "win32" and shutil.which("xdotool") else set()
     process = subprocess.Popen(command, cwd=Path(command[0]).parent if Path(command[0]).is_absolute() else None)
-    sender = _Windows(process.pid) if sys.platform == "win32" else _Xdotool()
+    sender = _Windows(process.pid) if sys.platform == "win32" else _Xdotool(known)
 
     def run():
-        note = None
+        note = "play.no_typing"
         try:
             for wait, keys in key_script(slot):
                 time.sleep(wait)
                 if process.poll() is not None:
                     note = "play.closed"
-                    break
+                    return
                 if not sender.ready():
                     note = "play.focus"
-                    break
+                    return
                 sender.send(keys)
-        except OSError:
+            note = None
+        except _FocusLost:
+            note = "play.focus"
+        except (OSError, subprocess.SubprocessError):
             note = "play.no_typing"
-        done(note)
+        finally:
+            done(note)  # exactly once, whatever happened
 
     if sender.available():
         threading.Thread(target=run, daemon=True).start()
@@ -86,25 +97,46 @@ def play(game_dir: Path, slot: int, conf_dir: Path, done) -> subprocess.Popen:
 
 
 class _Xdotool:
-    """Typing on X11 with xdotool, into the DOSBox window only."""
-    def __init__(self):
-        self.window = None
+    """Typing on X11 with xdotool, into the window of the DOSBox just started (not one already open), and only
+    while it has the focus: the focus is checked before every key."""
+    def __init__(self, known: set[str]):
+        self.known, self.window = known, None
 
     def available(self) -> bool:
         return shutil.which("xdotool") is not None
 
-    def _run(self, *args) -> str:
-        return subprocess.run(["xdotool", *args], capture_output=True, text=True, timeout=30).stdout.strip()
+    @staticmethod
+    def _run(*args, timeout: float = 5) -> str | None:
+        """xdotool's answer, or None when it failed or took too long."""
+        try:
+            done = subprocess.run(["xdotool", *args], capture_output=True, text=True, timeout=timeout)
+        except (OSError, subprocess.SubprocessError):
+            return None
+        return done.stdout.strip() if done.returncode == 0 else None
+
+    @classmethod
+    def windows(cls) -> set[str]:
+        return set((cls._run("search", "--name", "^DOSBox") or "").split())
 
     def ready(self) -> bool:
-        if self.window is None:
-            self.window = (self._run("search", "--sync", "--limit", "1", "--name", "^DOSBox") or None)
-            if self.window:
+        for _ in range(20):  # the window appears a moment after the process
+            if self.window is not None:
+                break
+            new = self.windows() - self.known
+            if new:
+                self.window = min(new)
                 self._run("windowactivate", "--sync", self.window)
+            else:
+                time.sleep(0.5)
         return self.window is not None and self._run("getactivewindow") == self.window
 
     def send(self, keys) -> None:
-        self._run(*(["type", "--delay", "120", keys] if isinstance(keys, str) else ["key", "--delay", "150", *keys]))
+        for key in (keys if isinstance(keys, list) else list(keys)):
+            if self._run("getactivewindow") != self.window:
+                raise _FocusLost
+            if self._run("key", "space" if key == " " else key) is None:
+                raise OSError("xdotool could not send a key")
+            time.sleep(0.12)
 
 
 class _Windows:
@@ -154,6 +186,8 @@ class _Windows:
             _fields_ = [("type", wintypes.DWORD), ("ki", KeyboardInput), ("pad", ctypes.c_ubyte * 8)]
 
         for key in (keys if isinstance(keys, list) else list(keys)):
+            if self.user32.GetForegroundWindow() != self.window:
+                raise _FocusLost
             for flags in (0x0008, 0x0008 | 0x0002):  # KEYEVENTF_SCANCODE, then with KEYEVENTF_KEYUP
                 event = Input(type=1, ki=KeyboardInput(wScan=SCANCODES[key], dwFlags=flags))
                 self.user32.SendInput(1, ctypes.byref(event), ctypes.sizeof(Input))

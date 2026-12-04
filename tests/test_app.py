@@ -501,3 +501,52 @@ def test_the_chosen_victory_shows_in_the_status_bar(app, game_dir):
     app.editor.update(victory=2)
     app._changed()
     assert t("victory.2") in app.status.cget("text")
+
+
+def test_play_now_without_dosbox_installs_nothing(app, game_dir, tmp_path, monkeypatch):
+    import shutil
+    from war1edit.play import PlayError
+    copy = tmp_path / "game"
+    shutil.copytree(game_dir / "DATA", copy / "DATA")
+    app.open_game(copy)
+    app.new_scenario(117, True)
+    app.editor.update(gold=[999, 0, 0, 0, 0])
+    monkeypatch.setattr("war1edit.app.dosbox_command", lambda *a, **k: (_ for _ in ()).throw(PlayError("err.no_dosbox")))
+    with pytest.raises(PlayError):
+        app._cmd_play()
+    assert not any(info.modified for info in app.slots) and not (copy / "DATA" / "DATA.WAR.war1edit-orig").exists()
+
+
+def test_play_now_asks_before_replacing_a_mission_it_did_not_install(app, game_dir, tmp_path, monkeypatch):
+    import shutil
+    from war1edit.install import install
+    copy = tmp_path / "game"
+    shutil.copytree(game_dir / "DATA", copy / "DATA")
+    app.open_game(copy)
+    app.new_scenario(117, True)
+    from dataclasses import replace
+    install(copy / "DATA" / "DATA.WAR", replace(app.editor.scenario, gold=[7, 0, 0, 0, 0]))
+    app.open_game(copy)  # the slot now holds a mission somebody installed earlier
+    app.new_scenario(117, True)
+    monkeypatch.setattr("war1edit.app.dosbox_command", lambda *a, **k: ["dosbox"])
+    monkeypatch.setattr("war1edit.app.play", lambda *a, **k: None)
+    asked = []
+    monkeypatch.setattr(app, "_ask", lambda message: asked.append(message) or False)
+    app._cmd_play()
+    assert asked  # and since the answer was no, nothing changed
+    asked.clear()
+    monkeypatch.setattr(app, "_ask", lambda message: asked.append(message) or True)
+    app._cmd_play()
+    assert len(asked) == 1
+    app._cmd_play()  # what Play installed itself it may replace again without asking
+    assert len(asked) == 1
+
+
+def test_zooming_redraws_the_routes_at_the_new_size(app, game_dir):
+    app.open_game(game_dir)
+    app.new_scenario(126, True)
+    app.set_tool("routes")
+    app.update()
+    first = app.canvas.coords(app.canvas.find_withtag("routes")[0])
+    app.set_zoom(4)
+    assert app.canvas.coords(app.canvas.find_withtag("routes")[0]) == [2 * c for c in first]

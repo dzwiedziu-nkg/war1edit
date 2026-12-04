@@ -9,7 +9,7 @@ PLAYERS = 5
 GOLD_MINE = 50
 GOLD_STEP, GOLD_MAX = 250, 255 * 250  # the game stores a mine's gold as one byte of 250s
 SLOTS = range(117, 141)  # archive entries of the 24 campaign levels
-FORMAT, VERSION = "war1edit-scenario", 1
+FORMAT, VERSION = "war1edit-scenario", 2  # 2: may hold routes, victory, heroes; version 1 files still open
 # How a mission is won (the game's own goal bits): build 6 farms and 2 more buildings, destroy players 1-3,
 # bring the heroes out (Lothar, Garona onto exit cells), or both of the last two. None: as in the slot.
 VICTORIES = (1, 2, 4, 6)
@@ -124,7 +124,7 @@ class Scenario:
                 raise ScenarioError(t("err.routes"))
             for route in self.routes:
                 route.validate()
-        if self.victory is not None and self.victory not in VICTORIES:
+        if self.victory is not None and (type(self.victory) is not int or self.victory not in VICTORIES):
             raise ScenarioError(f"victory: expected one of {VICTORIES}")
         _int(self.heroes, 1, HEROES_MAX, "heroes")
         for name in ("objectives", "briefing"):
@@ -136,7 +136,10 @@ class Scenario:
         for name, default in (("routes", None), ("victory", None), ("heroes", 1)):
             if fields[name] == default:  # files without them stay as older versions wrote them
                 del fields[name]
-        return json.dumps({"format": FORMAT, "version": VERSION, **fields})
+        # A file without the new fields stays version 1 so older editors open it; one with them is version 2,
+        # which older editors refuse instead of dropping the fields on their next save.
+        version = VERSION if fields.keys() & {"routes", "victory", "heroes"} else 1
+        return json.dumps({"format": FORMAT, "version": version, **fields})
 
     @classmethod
     def from_bytes(cls, data: bytes) -> "Scenario":
@@ -150,8 +153,8 @@ class Scenario:
     def from_json(cls, text: str) -> "Scenario":
         try:
             d = json.loads(text)
-            if d.get("format") != FORMAT or d.get("version") != VERSION:
-                raise ScenarioError(f"not a {FORMAT} file of version {VERSION}")
+            if d.get("format") != FORMAT or d.get("version") not in range(1, VERSION + 1):
+                raise ScenarioError(f"not a {FORMAT} file of version 1-{VERSION}: a newer war1edit may read it")
             routes = d.get("routes")
             if routes is not None and not isinstance(routes, list):
                 raise ScenarioError(t("err.routes"))
