@@ -249,6 +249,7 @@ def test_tables_of_ruins_and_decorations_fit_the_tilesets(game_archive):
 
 def test_every_original_level_exports_to_warcraft_2(game_archive):
     import struct
+    from test_export import road_reaches
     from war1edit.scenario import expand
     from collections import Counter
     from war1edit import pud
@@ -277,6 +278,9 @@ def test_every_original_level_exports_to_warcraft_2(game_archive):
                 assert notes["roads"] == (4 if compact else 0)
                 size = 64 * scale
                 assert {(i % size, i // size) for i, t in enumerate(tiles) if t in pud.RUBBLE_TILES} == expected
+            if slot == 140 and compact:  # Orcs 12: (49,28) outside the capital adjoins (49,29) in its gate
+                rubble = {(i % 128, i // 128) for i, t in enumerate(tiles) if t in pud.RUBBLE_TILES}
+                assert road_reaches(rubble, (99, 57), (100, 70), 16)
             if scale == 2 and not compact:
                 spread = (sections["UNIT"], sum(pud.tile_movement_action(tile)[1] == 0xFFFB for tile in tiles))
             elif compact:  # bases move closer together with their walls, and no piece of wall is lost on the way
