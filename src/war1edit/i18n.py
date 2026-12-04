@@ -17,11 +17,13 @@ STRINGS: dict[str, tuple[str, str]] = {
     "import.done": ("Mapa jest otwarta jako nowy scenariusz.\n\n"
                     "Pominięci gracze: {players}\nPominięte jednostki i budynki: {dropped}\n"
                     "Przesunięte jednostki i budynki: {moved}\nKopalnie z ograniczoną ilością złota: {mines}\n"
-                    "Pola zastąpione innym terenem: {terrain}",
+                    "Pola zastąpione innym terenem: {terrain}\n"
+                    "Jednostki i budynki do usunięcia przed instalacją (limit 200): {over_limit}",
                     "The map is open as a new scenario.\n\n"
                     "Players omitted: {players}\nUnits and buildings omitted: {dropped}\n"
                     "Units and buildings moved: {moved}\nMines capped at the gold limit: {mines}\n"
-                    "Cells with substituted terrain: {terrain}"),
+                    "Cells with substituted terrain: {terrain}\n"
+                    "Units and buildings to remove before installing (limit 200): {over_limit}"),
     "err.pud_file": ("Plik jest uszkodzony lub nie jest mapą WarCraft II.",
                      "The file is damaged or is not a WarCraft II map."),
     "err.pud_section": ("Brak sekcji {section} w mapie WarCraft II lub ma ona złą długość.",
@@ -196,8 +198,10 @@ STRINGS: dict[str, tuple[str, str]] = {
                               "counts the loss of a human tower as a defeat."),
     "warn.no_exit": ("Cel to wyprowadzenie bohaterów, a na mapie nie ma pól wyjścia (Przejezdność → wyjście).",
                      "The goal is to bring heroes out, but the map has no exit cells (Passability → exit)."),
-    "warn.no_heroes": ("Cel to wyprowadzenie {n} bohaterów, a gracz 0 nie ma tylu (Lothar, Garona).",
-                       "The goal is to bring {n} heroes out, but player 0 has fewer (Lothar, Garona)."),
+    "warn.no_heroes": ("Gracz 0 ma na początku mniej bohaterów, niż wymaga cel misji ({n}). "
+                       "W trakcie misji może uratować neutralnego Lothara lub Garonę.",
+                       "Player 0 starts with fewer heroes than the exit requires ({n}). "
+                       "A captive Lothar or Garona can be rescued during the mission."),
     "status.none": ("Wskaż katalog gry (menu Gra), a potem utwórz scenariusz (menu Plik).",
                     "Choose the game folder (Game menu), then create a scenario (File menu)."),
     "status.game": ("Gra: {path}. Utwórz albo otwórz scenariusz (menu Plik).",
@@ -280,6 +284,10 @@ STRINGS: dict[str, tuple[str, str]] = {
                       "{what}: the text has {length} characters; the longest one in the original game has {limit}."),
     "err.level_too_big": ("Opis poziomu zajmuje {size} bajtów. Gra wczytuje najwyżej {limit} bajtów.",
                           "The level description is {size} bytes. The game can load at most {limit} bytes."),
+    "err.too_many_units": ("Scenariusz zawiera łącznie {count} jednostek i budynków. Przed instalacją zmniejsz "
+                           "ich liczbę do {limit}. Do limitu wliczają się też kopalnie.",
+                           "The scenario has {count} units and buildings. Reduce the total to {limit} or fewer "
+                           "before installing. Mines also count."),
     "err.bad_game_data": ("Nie udało się odczytać poziomów z {path}: {reason}. "
                           "Czy to pełna wersja Warcraft: Orcs & Humans?",
                           "Could not read the levels from {path}: {reason}. "

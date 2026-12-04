@@ -7,7 +7,7 @@ from PIL import Image
 import test_cave
 import test_terrain
 from war1edit import pud
-from war1edit.export import export_pud
+from war1edit.export import _bases, export_pud
 from war1edit.scenario import GOLD_MINE, MAP, Scenario, Segment, Unit
 from war1edit.terrain import Terrain
 
@@ -158,6 +158,15 @@ def two_bases():
 
 def placed(units):
     return {(kind, player): [(x, y) for x, y, k, p, _ in units if (k, p) == (kind, player)] for _, _, kind, player, _ in units}
+
+
+def test_touching_walls_stay_with_their_owners_bases():
+    s = Scenario.blank(117, 0, test_terrain.LAND)
+    s.units = [Unit(10, 10, FARM_1, 0), Unit(13, 10, FARM_1, 0),
+               Unit(17, 10, PIG_FARM_1, 1), Unit(20, 10, PIG_FARM_1, 1)]
+    s.walls = [Segment(10, 9, 15, 9, 0), Segment(16, 9, 21, 9, 1)]
+    walls = {s.units[base[0]].player: cells for base, cells in _bases(s, FOOTPRINTS)}
+    assert walls == {0: {(x, 9) for x in range(10, 16)}, 1: {(x, 9) for x in range(16, 22)}}
 
 
 def test_a_base_can_keep_its_own_size_on_the_bigger_map(forest):

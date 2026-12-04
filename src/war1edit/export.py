@@ -88,16 +88,18 @@ def _bases(s: Scenario, footprints: dict[int, tuple[int, int]]) -> list[tuple[li
     owner = expand(s.walls)
     left = set(owner)
     while left:  # each wall that hangs together goes with the nearest base of its owner, if that is near enough
-        piece, edge = set(), [left.pop()]
+        start = left.pop()
+        player = owner[start]
+        piece, edge = set(), [start]
         while edge:
             x, y = edge.pop()
             piece.add((x, y))
             for cell in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
-                if cell in left:
+                if cell in left and owner[cell] == player:
                     left.remove(cell)
                     edge.append(cell)
         near = [(min(max(x0 + 1 - x, x - x1 + 1, y0 + 1 - y, y - y1 + 1, 0) for x, y in piece), k)
-                for k, (x0, y0, x1, y1) in enumerate(boxes) if s.units[bases[k][0]].player == owner[next(iter(piece))]]
+                for k, (x0, y0, x1, y1) in enumerate(boxes) if s.units[bases[k][0]].player == player]
         if near and min(near)[0] <= WALL_GAP:
             k = min(near)[1]
             walls[k] |= piece

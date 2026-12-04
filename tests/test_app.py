@@ -409,7 +409,7 @@ def test_play_now_installs_and_starts_the_game_in_the_mission(app, game_dir, tmp
     from war1edit.install import backup_path, find_data_war
     backup_path(find_data_war(copy)).write_bytes(find_data_war(copy).read_bytes())  # installed before: no first-time question
     app.new_scenario(123, True)
-    app.editor.update(gold=[999, 0, 0, 0, 0])
+    app.editor.update(gold=[999, 0, 0, 0, 0], victory=2)  # the stock rescue goal warns about the captive
     app._cmd_play()
     assert [(folder, slot) for folder, slot, _ in started] == [(copy, 123)]
     assert next(info for info in app.slots if info.slot == 123).modified and app._play_note in app.status.cget("text")

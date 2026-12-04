@@ -131,7 +131,8 @@ Press **Ctrl+C** to copy. Point at the new top-left cell and press
 **Ctrl+V** to replace the terrain, passability, units, roads and walls there. Buildings belong to
 the cell at their top left. **Delete** clears the selected area to plain land. For a symmetric map,
 copy one side, mirror the whole map left–right or top–bottom from **Scenario**, then paste the
-original side back. Each paste, clear or mirror takes one undo step.
+original side back. Mirroring also reflects AI waypoints, including those inherited from the slot.
+Each paste, clear or mirror takes one undo step.
 
 ## Good to know
 
@@ -143,6 +144,7 @@ original side back. Each paste, clear or mirror takes one undo step.
   code shows, and a destroy-all scenario in the first mission slot was won in the game this way.
   Two rules stay in the game whatever you choose: the death of Lothar or Garona loses the mission,
   and in the Orcs 6 slot so does the loss of a human tower. Write the objectives text to match.
+  If you keep the Humans 4 or Orcs 8 goal, the editor also checks for heroes and marked exits.
 - **AI routes.** The game code confirms that the first point is a rally point for an enemy
   attack and the rest are waypoints. Add or remove routes and set their weights in the side
   panel. Click the map to append a point, drag to move it, or right-click to remove it.
@@ -151,6 +153,8 @@ original side back. Each paste, clear or mirror takes one undo step.
   if it reaches the end. Edited routes have yet to be tried in a full game.
 - Installation omits routes with no points. The whole decoded level description, including
   routes, units, roads, walls and objective text, must fit in 3,000 bytes.
+- Warcraft I can load 200 units and buildings in total, including mines. A WarCraft II import
+  keeps every unit it placed and reports how many to remove before installation.
 - The game's font has plain letters only, so accented letters in the texts lose their marks when
   the scenario is installed (ą → a, Ł → L). Texts are no longer than the longest originals: 39
   characters for objectives, 629 for the briefing. The briefing voice-over stays the original one.
@@ -190,7 +194,8 @@ translation, not a copy:
   **Export to WarCraft II (128×128, bases keep their size)** keeps each base compact instead:
   a tight group of one player's buildings (with its gold mine and the units among them) keeps its
   layout around where it stood, spread only as much as the bigger WarCraft II buildings need.
-  The wall around a base and the units inside it come along, and no unit ends up in a wall.
+  Each base keeps its own wall, even where two players' walls touch. The units inside come along,
+  and no unit ends up in a wall.
 - Player 0 is the person at the computer, the others are computer players; gold and lumber carry
   over. Mission goals, enemy behaviour and texts do not exist in this format.
 

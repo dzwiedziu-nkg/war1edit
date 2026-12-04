@@ -6,6 +6,7 @@ from . import pud
 from .export import GOLD_PER_UNIT, UNITS
 from .gfx import FIRST_BUILDING, brightness, special_look
 from .i18n import t
+from .level import UNITS_MAX
 from .scenario import GOLD_MAX, GOLD_MINE, MAP, PLAYERS, Scenario, Unit, compress, expand
 from .terrain import FOREST_FLAG, LAND, WATER, WATER_FLAG, Terrain
 
@@ -186,4 +187,5 @@ def import_pud(data: bytes, template: Scenario, terrain: Terrain, footprints: di
     coords = [i + (MAP - size) // 2 if size < MAP else i * MAP // size for i in range(size)]
     _terrain(s, terrain, tiles, size, coords, mtxm, wall_owners, notes)
     _units(s, records, coords, players, footprints, notes)
+    notes["over_limit"] = max(0, len(s.units) - UNITS_MAX)
     return s, notes

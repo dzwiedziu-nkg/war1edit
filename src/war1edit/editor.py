@@ -256,8 +256,9 @@ class Editor:
         for u in s.units:
             x, y = flip(u.x, u.y, *footprints.get(u.type, (1, 1)))
             units.append(replace(u, x=x, y=y))
+        routes = [Route(r.weight, [flip(x, y) for x, y in r.points]) for r in self.routes]
         mirrored = replace(s, tiles=[s.tiles[i] for i in order], flags=[s.flags[i] for i in order], units=units,
-                           roads=segments(s.roads), walls=segments(s.walls), camera=flip(*s.camera))
+                           roads=segments(s.roads), walls=segments(s.walls), camera=flip(*s.camera), routes=routes)
         if self.terrain:
             self.terrain.fit_mirror(mirrored, horizontal, decorations)
         self._step()

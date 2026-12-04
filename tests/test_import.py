@@ -138,8 +138,16 @@ def test_players_units_and_resources(forest):
     assert s.camera == (38, 23)
     assert s.gold == [107, 100, 102, 103, 0] and s.lumber == [493, 500, 498, 497, 0]
     assert [u.gold for u in s.units if u.type == GOLD_MINE] == [12500, GOLD_MAX]
-    assert notes == {"players": 1, "dropped": 3, "moved": 0, "mines": 1, "terrain": 0}
+    assert notes == {"players": 1, "dropped": 3, "moved": 0, "mines": 1, "terrain": 0, "over_limit": 0}
     s.validate()
+
+
+def test_import_keeps_units_over_the_game_limit(forest):
+    units = [pud.PudUnit(i % MAP, i // MAP, pud.FOOTMAN, 5) for i in range(207)]
+    data = map_data(units=units, players={5: pud.PudPlayer(pud.OWNR_PERSON, pud.SIDE_HUMAN)})
+    s, notes = import_pud(data, test_terrain.blank(), forest, FOOTPRINTS)
+    assert notes["over_limit"] == 7 and notes["dropped"] == 0
+    assert len(Scenario.from_bytes(s.to_json().encode()).units) == 207
 
 
 def test_shrinking_makes_room_for_footprints(forest):

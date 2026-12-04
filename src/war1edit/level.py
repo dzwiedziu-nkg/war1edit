@@ -13,6 +13,7 @@ VICTORY_BITS = 0x97  # build 0x01, destroy 0x02, heroes out 0x04, "one building 
 OBJECTIVES_MAX = 39
 BRIEFING_MAX = 629
 LEVEL_MAX = 3000  # decoded level description, including the header
+UNITS_MAX = 200  # the game's entity slots, shared by units, buildings and mines
 TILESET_ENTRIES = (189, 192, 195)  # forest, swamp, dungeon
 MARK = b"\xff\xff\xff\xff"
 END = b"\xff\xff"
@@ -80,10 +81,16 @@ def _take(info: bytes, pos: int, count: int) -> bytes:
     return chunk
 
 
+def victory_rule(info: bytes) -> tuple[int, int]:
+    """The slot's victory flags and required number of heroes."""
+    return struct.unpack("<H2xH", _take(info, 0x8E, 6))
+
+
 def _parse(info: bytes) -> tuple[_Layout, list[Unit], list[Segment], list[Segment]]:
     try:
         (text,) = struct.unpack_from("<H", info, 0x94)
-        routes = info.index(b"\0", 0xDC, text) + 1  # skip the palette animation ranges
+        intervals = info[0xDC:text:3]  # each palette cycle is (interval, first index, last index)
+        routes = 0xDC + 3 * intervals.index(0) + 1
         marker = info.index(MARK, routes, text)
         if info[marker + 6:marker + 10] != MARK:
             raise LevelError("unit list pointer is not framed by markers")
@@ -230,7 +237,7 @@ def build_info(template: bytes, s: Scenario) -> bytes:
     head = bytearray(template[:layout.head_end])
     struct.pack_into("<I", head, 0, s.allowed)
     if s.victory is not None:  # the goal bits only: 0x40 (and the rest) belong to the slot's AI
-        goal = struct.unpack_from("<H", head, 0x8E)[0] & ~VICTORY_BITS | s.victory
+        goal = victory_rule(template)[0] & ~VICTORY_BITS | s.victory
         struct.pack_into("<H", head, 0x8E, goal)
         if s.victory & 4:
             struct.pack_into("<H", head, 0x92, s.heroes)

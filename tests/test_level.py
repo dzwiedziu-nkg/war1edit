@@ -29,6 +29,27 @@ def test_build_is_identity(fake_level, text_first, ai):
     assert build_briefing(s) == b"Brief text. \0"
 
 
+def test_palette_cycle_can_start_at_index_zero(fake_level):
+    info = bytearray(fake_level(ai=AI))
+    info[0xDD] = 0  # first palette index of the first cycle
+    template = bytes(info)
+    s = decode(template)
+    assert s.routes == [Route(70, [(51, 9)]), Route(30, [(5, 7)])]
+    assert build_info(template, s) == template
+
+
+@pytest.mark.parametrize("original,choice,expected", [(0x42, 6, (0x46, 2)), (0x12, 2, (0x02, 3))])
+def test_write_victory_word_and_quota(fake_level, original, choice, expected):
+    info = bytearray(fake_level())
+    struct.pack_into("<H2xH", info, 0x8E, original, 3)
+    template = bytes(info)
+    s = decode(template)
+    assert build_info(template, s) == template
+    s.victory, s.heroes = choice, 2
+    built = build_info(template, s)
+    assert struct.unpack_from("<H2xH", built, 0x8E) == expected
+
+
 def test_decoded_values(fake_level):
     s = decode(fake_level(units=UNITS, roads=ROADS))
     assert (s.slot, s.tileset, s.allowed) == (119, 0, 0x00200983)
