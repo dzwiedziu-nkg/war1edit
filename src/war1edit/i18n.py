@@ -13,6 +13,24 @@ STRINGS: dict[str, tuple[str, str]] = {
     "menu.file.save": ("Zapisz", "Save"),
     "menu.file.save_as": ("Zapisz jako…", "Save as…"),
     "menu.file.quit": ("Zakończ", "Quit"),
+    "menu.file.import": ("Importuj z WarCraft II…", "Import from WarCraft II…"),
+    "import.done": ("Mapa jest otwarta jako nowy scenariusz.\n\n"
+                    "Pominięci gracze: {players}\nPominięte jednostki i budynki: {dropped}\n"
+                    "Przesunięte jednostki i budynki: {moved}\nKopalnie z ograniczoną ilością złota: {mines}\n"
+                    "Pola zastąpione innym terenem: {terrain}",
+                    "The map is open as a new scenario.\n\n"
+                    "Players omitted: {players}\nUnits and buildings omitted: {dropped}\n"
+                    "Units and buildings moved: {moved}\nMines capped at the gold limit: {mines}\n"
+                    "Cells with substituted terrain: {terrain}"),
+    "err.pud_file": ("Plik jest uszkodzony lub nie jest mapą WarCraft II.",
+                     "The file is damaged or is not a WarCraft II map."),
+    "err.pud_section": ("Brak sekcji {section} w mapie WarCraft II lub ma ona złą długość.",
+                        "The WarCraft II map's {section} section is missing or has the wrong length."),
+    "err.pud_era": ("Nieznany zestaw kafelków WarCraft II ({era}).", "Unknown WarCraft II tileset ({era})."),
+    "err.pud_size": ("Nieobsługiwany rozmiar mapy WarCraft II ({width}×{height}).",
+                     "Unsupported WarCraft II map size ({width}×{height})."),
+    "err.pud_slot": ("Zestaw kafelków slotu nie pasuje do mapy WarCraft II.",
+                     "The slot's tileset does not match the WarCraft II map."),
     "menu.file.export64": ("Eksportuj do WarCraft II (64×64)…", "Export to WarCraft II (64×64)…"),
     "menu.file.export128": ("Eksportuj do WarCraft II (128×128, dwa razy większa)…",
                             "Export to WarCraft II (128×128, twice the size)…"),

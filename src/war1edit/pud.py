@@ -176,15 +176,18 @@ def wall_tiles(cells: set[tuple[int, int]], orc: bool) -> dict[tuple[int, int], 
     return out
 
 
-def _is_wall(tile: int) -> bool:
-    return tile >> 8 in (8, 9) or 0x90 <= tile <= 0xCF
+def wall_side(tile: int) -> int | None:
+    """The race drawn by an MTXM wall tile."""
+    if tile >> 8 in (8, 9) or 0x90 <= tile <= 0xCF:
+        return SIDE_ORC if tile >> 8 == 9 or tile >> 4 in (0xA, 0xC) else SIDE_HUMAN
+    return None
 
 
 def tile_movement_action(tile: int) -> tuple[int, int]:
     """(SQM, REGM) value for a map tile; derived from terrain."""
-    if _is_wall(tile):
-        orc = tile >> 8 == 9 or tile >> 4 in (0xA, 0xC)
-        return (0x89 if orc else 0x8D), 0xFFFB
+    side = wall_side(tile)
+    if side is not None:
+        return (0x89 if side == SIDE_ORC else 0x8D), 0xFFFB
     c = tile_corners(tile)
     kinds = set(c)
     if kinds <= {DARK_WATER, LIGHT_WATER}:

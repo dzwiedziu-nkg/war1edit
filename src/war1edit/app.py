@@ -16,9 +16,11 @@ from .export import export_pud
 from .gfx import (DECORATIONS, FLAG_COLORS, TILE, UNIT_NAMES, Assets, GfxError, brightness, render_flags, render_map,
                   special_look)
 from .i18n import LANGUAGES, default_language, set_language, t
+from .import_pud import import_pud, pud_tileset
 from .install import (InstallError, SlotInfo, backup_path, check, find_data_war, install, original_levels,
                       restore_all, restore_slot, slot_infos)
 from .level import BRIEFING_MAX, OBJECTIVES_MAX, LevelError, encode_text, read_level, slot_race
+from .pud import PudError
 from .scenario import GOLD_MAX, GOLD_MINE, GOLD_STEP, MAP, PLAYERS, Scenario, ScenarioError
 from .terrain import Terrain
 
@@ -37,7 +39,7 @@ PALETTE_COLUMNS, PALETTE_CELL = 8, 2 * TILE
 MINE_GOLD_DEFAULT = 10000
 NEUTRAL = PLAYERS - 1
 EXTENSION = ".w1s"
-ERRORS = (InstallError, ScenarioError, LevelError, GfxError, ArchiveError, OSError)
+ERRORS = (InstallError, ScenarioError, LevelError, GfxError, ArchiveError, PudError, OSError)
 TEXT_WIDGETS = ("Entry", "TEntry", "Spinbox", "TSpinbox", "Text", "TCombobox")
 
 
@@ -122,7 +124,8 @@ class App(tk.Tk):
         menus = (
             ("menu.file", (("menu.file.new", g(self._cmd_new)), ("menu.file.open", g(self._cmd_open)),
                            ("menu.file.save", g(self._cmd_save)), ("menu.file.save_as", g(self._cmd_save_as)),
-                           None, ("menu.file.export64", g(lambda: self._cmd_export(1))),
+                           None, ("menu.file.import", g(self._cmd_import)),
+                           ("menu.file.export64", g(lambda: self._cmd_export(1))),
                            ("menu.file.export128", g(lambda: self._cmd_export(2))),
                            ("menu.file.export128c", g(lambda: self._cmd_export(2, True))),
                            None, ("menu.file.quit", self._cmd_quit))),
@@ -390,6 +393,25 @@ class App(tk.Tk):
     def load_scenario(self, path: Path) -> None:
         self._need_game()
         self._set_scenario(Scenario.from_bytes(Path(path).read_bytes()), Path(path))
+
+    def import_war2(self, path: Path, slot: int | None = None) -> dict[str, int] | None:
+        """Open a PUD as an unsaved scenario, offering matching slots when none was given."""
+        self._need_game()
+        data = Path(path).read_bytes()
+        if slot is None:
+            tileset = pud_tileset(data)
+            fitting = [info for info in self.slots if info.tileset == tileset]
+            info, _ = self._choose_slot(t("menu.file.import"), t("dialog.new.hint"), fitting)
+            if not info:
+                return None
+            slot = info.slot
+        level = read_level(self.original, slot)
+        assets, terrain = self._tileset(level.tileset)
+        s, notes = import_pud(data, level, terrain, assets.footprints, assets.tiles)
+        self._set_scenario(s, None)
+        self.editor.dirty = True
+        self._changed()
+        return notes
 
     def save_scenario(self, path: Path) -> None:
         editor = self._need_scenario()
@@ -815,6 +837,15 @@ class App(tk.Tk):
                                             filetypes=[(t("file.type.pud"), "*.pud")])
         if path:
             self._info(t("export.done", path=path, **self.export_war2(Path(path), scale, compact_bases)))
+
+    def _cmd_import(self) -> None:
+        self._need_game()
+        if self._may_discard():
+            path = filedialog.askopenfilename(parent=self, filetypes=[(t("file.type.pud"), ("*.pud", "*.PUD"))])
+            if path:
+                notes = self.import_war2(Path(path))
+                if notes is not None:
+                    self._info(t("import.done", **notes))
 
     def _cmd_change_slot(self) -> None:
         editor = self._need_scenario()

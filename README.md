@@ -31,6 +31,12 @@ it as a WarCraft II map.
   backup of `DATA.WAR` that is never overwritten; one mission or the whole game can be restored
   from it at any time.
 - **Export to WarCraft II** (`.pud`), at 64×64 or scaled to 128×128.
+- **File → Import from WarCraft II…** opens a `.pud` as an unsaved scenario. Choose a forest
+  slot for forest or winter maps, a swamp slot for swamp, or a dungeon slot for wasteland.
+  A 32×32 map is centered, a 64×64 map keeps its size, and 96×96 and 128×128 maps are scaled
+  to fit. Terrain, walls, matching units and starting gold and lumber carry over. In dungeons,
+  water becomes rock so it stays impassable. The import reports omitted players and units.
+  Objectives and briefing start empty.
 - Undo and redo, zoom, Polish and English interface, Linux and Windows.
 
 ## Screenshots

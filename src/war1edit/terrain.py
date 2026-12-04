@@ -710,7 +710,8 @@ class Terrain:
 
         for v in corners_of(x, y):
             force(v, kind)
-        for _ in range(MAP):  # far more rounds than a stroke ever needs; each one moves corners towards `kind`
+        # A winding border can take more than MAP rounds to reach its last undrawable corner.
+        while queue:
             # 1. Two grounds that have no border tiles between them get the grounds in between:
             #    water beside dark grass gets a strip of plain land, a glade gets its ring of dark grass.
             while queue:
@@ -729,8 +730,6 @@ class Terrain:
                     nearest = min(set(wanted), key=lambda ground: (self._distance(ground, kind), ground))
                     for v in corners_of(cx, cy):
                         force(v, nearest)
-            if not queue:
-                break
 
         new: dict[tuple[int, int], tuple] = {}
         for cx, cy in {(vx + dx, vy + dy) for vx, vy in forced for dx in (-1, 0) for dy in (-1, 0)}:
