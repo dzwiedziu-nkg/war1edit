@@ -131,6 +131,11 @@ translation, not a copy:
   tower → mage tower, spiders and scorpions → skeletons). Buildings are often bigger there: on
   64×64 the editor moves aside what does not fit, on 128×128 everything stands in the middle of
   its old site.
+- On 128×128 everything moves twice as far apart, bases included. The command
+  **Export to WarCraft II (128×128, bases keep their size)** keeps each base compact instead:
+  a tight group of one player's buildings (with its gold mine and the units among them) keeps its
+  layout around where it stood, spread only as much as the bigger WarCraft II buildings need.
+  Walls around a base stay where the doubled map puts them.
 - Player 0 is the person at the computer, the others are computer players; gold and lumber carry
   over. Mission goals, enemy behaviour and texts do not exist in this format.
 

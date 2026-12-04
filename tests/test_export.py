@@ -11,8 +11,9 @@ from war1edit.export import export_pud
 from war1edit.scenario import GOLD_MINE, MAP, Scenario, Segment, Unit
 from war1edit.terrain import Terrain
 
-FOOTMAN, GRUNT, TOWN_HALL_1, TOWER_1 = 0, 1, 40, 38
-FOOTPRINTS = {TOWN_HALL_1: (3, 3), GOLD_MINE: (3, 3), TOWER_1: (2, 2)}
+FOOTMAN, GRUNT, PEASANT_1, TOWN_HALL_1, TOWER_1, FARM_1, PIG_FARM_1, BARRACKS_1, GREAT_HALL_1 = 0, 1, 2, 40, 38, 32, 33, 34, 41
+FOOTPRINTS = {TOWN_HALL_1: (3, 3), GOLD_MINE: (3, 3), TOWER_1: (2, 2), FARM_1: (2, 2), PIG_FARM_1: (2, 2),
+              BARRACKS_1: (3, 3), GREAT_HALL_1: (3, 3)}
 GREEN, DARK_GREEN, LIGHT_GREEN, BROWN, GREY, RED = (20, 60, 10), (10, 40, 10), (40, 80, 10), (70, 45, 30), (65, 70, 66), (90, 25, 25)
 
 
@@ -144,6 +145,99 @@ def test_twice_the_size_keeps_every_place_and_gives_shores_room(forest):
     small = read(export_pud(s, forest, FOREST_LOOKS, FOOTPRINTS)[0])[2]
     water = lambda tiles, size: sum(pud.tile_corners(tile) == (pud.LIGHT_WATER,) * 4 for tile in tiles) / size ** 2
     assert water(tiles, 128) > water(small, 64) > 0
+
+
+def two_bases():
+    """A human base around a town hall (buildings a road apart, as in the originals), an orc one, a lone farm."""
+    s = Scenario.blank(117, 0, test_terrain.LAND)
+    s.units = [Unit(20, 20, TOWN_HALL_1, 0), Unit(24, 20, FARM_1, 0), Unit(24, 23, FARM_1, 0), Unit(20, 24, BARRACKS_1, 0),
+               Unit(17, 20, TOWER_1, 0), Unit(20, 15, GOLD_MINE, 4, 20000), Unit(23, 22, PEASANT_1, 0),
+               Unit(40, 10, GREAT_HALL_1, 1), Unit(44, 10, PIG_FARM_1, 1), Unit(50, 50, FARM_1, 0)]
+    return s
+
+
+def placed(units):
+    return {(kind, player): [(x, y) for x, y, k, p, _ in units if (k, p) == (kind, player)] for _, _, kind, player, _ in units}
+
+
+def test_a_base_can_keep_its_own_size_on_the_bigger_map(forest):
+    s = two_bases()
+    spread = placed(read(export_pud(s, forest, FOREST_LOOKS, FOOTPRINTS, scale=2)[0])[3])
+    data, notes = export_pud(s, forest, FOREST_LOOKS, FOOTPRINTS, scale=2, compact_bases=True)
+    sections, size, tiles, units = read(data)
+    taken = [(x + dx, y + dy) for x, y, kind, _, _ in units for dx in range(pud.UNIT_SIZE.get(kind, (1, 1))[0])
+             for dy in range(pud.UNIT_SIZE.get(kind, (1, 1))[1])]
+    assert len(taken) == len(set(taken)) and notes["dropped"] == 0
+    at = placed(units)
+    (hx, hy), = at[pud.TOWN_HALL, 0]
+    (tx, ty), = at[pud.MAGE_TOWER, 0]
+    (bx, by), = at[pud.HUMAN_BARRACKS, 0]
+    (mx, my), = at[pud.GOLD_MINE, 15]
+    farms = sorted(at[pud.FARM, 0])
+    assert farms[-1] == spread[pud.FARM, 0][-1] == (101, 101)  # a farm on its own is no base: it moves like everything else
+    # the base keeps its layout and the gaps between its buildings, with no room opening up between them
+    assert tx + 3 <= hx <= tx + 5 and hy - 1 <= ty <= hy + 1                       # tower to the west
+    assert all(hx + 4 <= fx <= hx + 6 for fx, _ in farms[:2]) and farms[0][1] < farms[1][1]  # two farms to the east
+    assert hy + 4 <= by <= hy + 6 and abs(bx - hx) <= 1                            # barracks to the south
+    assert my + 3 <= hy <= my + 5 and abs(mx - hx) <= 1                            # and the mine to the north
+    assert abs((hx + 2) - 43) <= 2 and abs((hy + 2) - 42) <= 3  # around the middle of where the base stood (21.5, 21) x 2
+    (px, py), = at[pud.PEASANT, 0]
+    assert hx + 4 <= px < farms[0][0] and hy <= py < by  # the peasant moved along with his base: still on the road between
+    spread_hall, = spread[pud.TOWN_HALL, 0]
+    spread_farm = spread[pud.FARM, 0][0]
+    assert spread_farm[0] - spread_hall[0] > farms[0][0] - hx  # without the option the base is spread out, as before
+    (gx, _), = at[pud.GREAT_HALL, 1]
+    (ox, _), = at[pud.PIG_FARM, 1]
+    assert gx + 4 <= ox <= gx + 6  # the orc base keeps its size too
+
+
+def compact_and_spread(forest, s):
+    data, notes = export_pud(s, forest, FOREST_LOOKS, FOOTPRINTS, scale=2, compact_bases=True)
+    spread = read(export_pud(s, forest, FOREST_LOOKS, FOOTPRINTS, scale=2)[0])
+    return read(data), notes, spread
+
+
+def overlap_free(units):
+    taken = [(x + dx, y + dy) for x, y, kind, _, _ in units for dx in range(pud.UNIT_SIZE.get(kind, (1, 1))[0])
+             for dy in range(pud.UNIT_SIZE.get(kind, (1, 1))[1])]
+    return len(taken) == len(set(taken))
+
+
+def test_buildings_touching_each_other_get_just_enough_room(forest):
+    s = Scenario.blank(117, 0, test_terrain.LAND)
+    s.units = [Unit(10 + 2 * k, 10, TOWER_1, 0) for k in range(4)]  # four towers wall to wall; mage towers are bigger
+    (_, _, _, units), notes, (_, _, _, spread) = compact_and_spread(forest, s)
+    xs = sorted(x for x, _, kind, _, _ in units if kind == pud.MAGE_TOWER)
+    assert overlap_free(units) and notes["moved"] == 0
+    assert all(b - a == 3 for a, b in zip(xs, xs[1:]))  # side by side, no gaps
+    assert xs[-1] - xs[0] < max(x for x, _, k, _, _ in spread if k == pud.MAGE_TOWER) - min(x for x, _, k, _, _ in spread if k == pud.MAGE_TOWER)
+
+
+def test_a_base_never_crowds_out_what_stands_around_it(forest):
+    s = Scenario.blank(117, 0, test_terrain.LAND)
+    s.units = [Unit(x, y, TOWER_1, 0) for x in (10, 13, 16) for y in (10, 13, 16) if (x, y) != (13, 13)]
+    s.units += [Unit(13, 13, GREAT_HALL_1, 1), Unit(13, 18, PIG_FARM_1, 1)]  # in the middle of the ring, and below it
+    s.walls = [Segment(8, 8, 20, 8, 0)]                                    # and a wall along the top
+    (_, size, tiles, units), notes, (_, _, spread_tiles, _) = compact_and_spread(forest, s)
+    assert notes["dropped"] == 0 and overlap_free(units)
+    assert {(kind, player) for _, _, kind, player, _ in units} >= {(pud.GREAT_HALL, 1), (pud.ORC_START, 1), (pud.HUMAN_START, 0)}
+    walls = lambda tiles: sum(tile >> 8 in (8, 9) or 0x90 <= tile <= 0xCF for tile in tiles)
+    assert walls(tiles) == walls(spread_tiles) == 25
+
+
+def test_nobody_is_put_into_water_and_mines_join_only_near_bases(forest):
+    s = Scenario.blank(117, 0, test_terrain.LAND)
+    for x in range(12, 16):
+        for y in range(18, 22):
+            forest.paint(s, x, y, "water")
+    s.units = [Unit(x, x, FARM_1, 0) for x in (10, 14, 18, 22)] + [Unit(10, 22, PEASANT_1, 0)]
+    s.units += [Unit(30, 40, FARM_1, 0), Unit(34, 40, FARM_1, 0), Unit(39, 40, GOLD_MINE, 4, 5000), Unit(46, 40, GOLD_MINE, 4, 5000)]
+    s.units += [Unit(32, 43, 99, 0)]  # a unit the export does not know: it changes nothing
+    (_, size, tiles, units), notes, (_, _, _, spread) = compact_and_spread(forest, s)
+    (px, py), = [(x, y) for x, y, kind, _, _ in units if kind == pud.PEASANT]
+    assert kinds(tiles, size, px, py) == {pud.LIGHT_GRASS}
+    far = lambda units: [(x, y) for x, y, kind, _, _ in units if kind == pud.GOLD_MINE and x > 85]
+    assert far(units) == far(spread) == [(93, 81)]  # the mine seven cells further on stays out of the base
 
 
 def test_a_dungeon_becomes_wasteland_rock(cave):

@@ -247,12 +247,14 @@ def test_export_to_warcraft_2(app, game_dir, tmp_path):
     from war1edit import pud
     app.open_game(game_dir)
     app.new_scenario(117, True)
-    for scale, size in ((1, 64), (2, 128)):
-        notes = app.export_war2(tmp_path / f"h1_{size}.pud", scale)
-        sections = pud.parse_pud((tmp_path / f"h1_{size}.pud").read_bytes())
+    for scale, size, compact in ((1, 64, False), (2, 128, False), (2, 128, True)):
+        name = tmp_path / f"h1_{size}{'c' if compact else ''}.pud"
+        notes = app.export_war2(name, scale, compact)
+        sections = pud.parse_pud(name.read_bytes())
         assert struct.unpack("<HH", sections["DIM "]) == (size, size) and len(sections["MTXM"]) == 2 * size * size
         assert len(sections["UNIT"]) // 8 == len(app.editor.scenario.units) - notes["dropped"] + 2  # and two start places
         assert notes["roads"] > 0 and notes["dropped"] == 0
+    assert pud.parse_pud((tmp_path / "h1_128c.pud").read_bytes())["UNIT"] != pud.parse_pud((tmp_path / "h1_128.pud").read_bytes())["UNIT"]
     assert not app.editor.dirty  # exporting changes nothing in the scenario
     with pytest.raises(OSError) as failure:
         app.export_war2(tmp_path / "no such folder" / "map.pud", 1)

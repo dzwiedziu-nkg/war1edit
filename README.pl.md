@@ -134,6 +134,11 @@ przekład, nie kopia:
 - Jednostki i budynki dostają najbliższe odpowiedniki (jeździec na wilku → ogr, nekrolita →
   ogr-mag, wieża → wieża magów, pająki i skorpiony → szkielety). Budynki bywają tam większe: na
   64×64 edytor odsuwa to, co się nie mieści, na 128×128 wszystko stoi na środku dawnego miejsca.
+- Na 128×128 wszystko oddala się od siebie dwukrotnie, także budynki w bazach. Polecenie
+  **Eksportuj do WarCraft II (128×128, bazy w dawnym rozmiarze)** zostawia bazy zwarte: ciasna
+  grupa budynków jednego gracza (razem z jej kopalnią i jednostkami między budynkami) zachowuje
+  swój układ wokół dawnego miejsca i rozsuwa się tylko na tyle, ile wymagają większe budynki
+  WarCraft II. Mury wokół bazy zostają tam, gdzie stawia je podwojona mapa.
 - Gracz 0 to człowiek przy komputerze, pozostali to gracze komputerowi; złoto i drewno są
   przenoszone. Celów misji, zachowania przeciwnika i tekstów ten format nie ma.
 

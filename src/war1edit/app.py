@@ -124,6 +124,7 @@ class App(tk.Tk):
                            ("menu.file.save", g(self._cmd_save)), ("menu.file.save_as", g(self._cmd_save_as)),
                            None, ("menu.file.export64", g(lambda: self._cmd_export(1))),
                            ("menu.file.export128", g(lambda: self._cmd_export(2))),
+                           ("menu.file.export128c", g(lambda: self._cmd_export(2, True))),
                            None, ("menu.file.quit", self._cmd_quit))),
             ("menu.scenario", (("menu.scenario.undo", self.undo), ("menu.scenario.redo", self.redo), None,
                                ("menu.scenario.settings", g(self._cmd_settings)),
@@ -398,10 +399,11 @@ class App(tk.Tk):
         self.path = Path(path)
         self._changed()
 
-    def export_war2(self, path: Path, scale: int) -> dict[str, int]:
+    def export_war2(self, path: Path, scale: int, compact_bases: bool = False) -> dict[str, int]:
         """Writes the scenario as a WarCraft II map; returns the counts of what could not be carried over."""
         editor = self._need_scenario()
-        data, notes = export_pud(editor.scenario, editor.terrain, self.assets.tiles, self.assets.footprints, scale)
+        data, notes = export_pud(editor.scenario, editor.terrain, self.assets.tiles, self.assets.footprints, scale,
+                                 compact_bases)
         _save(Path(path), data)
         return notes
 
@@ -807,12 +809,12 @@ class App(tk.Tk):
         if path:
             self.save_scenario(Path(path))
 
-    def _cmd_export(self, scale: int) -> None:
+    def _cmd_export(self, scale: int, compact_bases: bool = False) -> None:
         self._need_scenario()
         path = filedialog.asksaveasfilename(parent=self, defaultextension=".pud",
                                             filetypes=[(t("file.type.pud"), "*.pud")])
         if path:
-            self._info(t("export.done", path=path, **self.export_war2(Path(path), scale)))
+            self._info(t("export.done", path=path, **self.export_war2(Path(path), scale, compact_bases)))
 
     def _cmd_change_slot(self) -> None:
         editor = self._need_scenario()

@@ -248,13 +248,20 @@ def test_every_original_level_exports_to_warcraft_2(game_archive):
         if tileset not in assets:
             assets[tileset] = Assets.load(game_archive, game_archive.get(slot))
         s = read_level(game_archive, slot)
-        for scale in (1, 2):
-            data, notes = export_pud(s, terrains[tileset], assets[tileset].tiles, assets[tileset].footprints, scale)
+        spread = None
+        for scale, compact in ((1, False), (2, False), (2, True)):
+            data, notes = export_pud(s, terrains[tileset], assets[tileset].tiles, assets[tileset].footprints, scale, compact)
             sections = pud.parse_pud(data)
             tiles = struct.unpack(f"<{(64 * scale) ** 2}H", sections["MTXM"])
             assert all(pud.tile_corners(tile) or pud.tile_movement_action(tile)[1] == 0xFFFB for tile in tiles), slot
+            if scale == 2 and not compact:
+                spread = (sections["UNIT"], sum(pud.tile_movement_action(tile)[1] == 0xFFFB for tile in tiles))
+            elif compact:  # bases do move closer together, and no wall is lost on the way
+                walls = sum(pud.tile_movement_action(tile)[1] == 0xFFFB for tile in tiles)
+                assert walls == spread[1] and (sections["UNIT"] != spread[0]) == (tileset < 2), slot
             units = [struct.unpack_from("<HHBBH", sections["UNIT"], i) for i in range(0, len(sections["UNIT"]), 8)]
-            assert len(units) >= len(s.units) - notes["dropped"] + 1 and (scale == 1 or notes["moved"] <= 2), (slot, scale, notes)  # twice the size: room for all
+            assert len(units) >= len(s.units) - notes["dropped"] + 1 and (scale == 1 or notes["moved"] <= (len(s.units) // 5 if compact else 2)), (slot, scale, notes)
+            # twice the size leaves room for all; a base kept at its own size nudges a few of the units among its buildings
             if tileset < 2:  # the land of every outdoor level is mostly grass, with water and woods where they were
                 kinds = Counter(kind for tile in tiles for kind in (pud.tile_corners(tile) or ()))
                 assert kinds[pud.LIGHT_GRASS] > kinds[pud.LIGHT_COAST] > 0 and kinds[pud.FOREST] > 0, (slot, kinds)

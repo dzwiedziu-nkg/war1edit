@@ -16,6 +16,8 @@ STRINGS: dict[str, tuple[str, str]] = {
     "menu.file.export64": ("Eksportuj do WarCraft II (64×64)…", "Export to WarCraft II (64×64)…"),
     "menu.file.export128": ("Eksportuj do WarCraft II (128×128, dwa razy większa)…",
                             "Export to WarCraft II (128×128, twice the size)…"),
+    "menu.file.export128c": ("Eksportuj do WarCraft II (128×128, bazy w dawnym rozmiarze)…",
+                             "Export to WarCraft II (128×128, bases keep their size)…"),
     "file.type.pud": ("Mapa WarCraft II", "WarCraft II map"),
     "export.done": ("Zapisano mapę WarCraft II:\n{path}\n\n"
                     "To przekład, nie kopia — tych rzeczy WarCraft II nie ma albo ma inaczej:\n"
