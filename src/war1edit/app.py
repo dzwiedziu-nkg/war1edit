@@ -11,7 +11,7 @@ from PIL import Image, ImageTk
 
 from . import config
 from .archive import Archive, ArchiveError
-from .editor import Editor
+from .editor import Editor, MapArea
 from .export import export_pud
 from .gfx import (DECORATIONS, FLAG_COLORS, TILE, UNIT_NAMES, Assets, GfxError, brightness, render_flags, render_map,
                   special_look)
@@ -22,7 +22,8 @@ from .level import BRIEFING_MAX, OBJECTIVES_MAX, LevelError, encode_text, read_l
 from .scenario import GOLD_MAX, GOLD_MINE, GOLD_STEP, MAP, PLAYERS, Scenario, ScenarioError
 from .terrain import Terrain
 
-TOOLS = ("smart", "terrain", "decor", "units", "roads", "walls", "flags", "select")
+TOOLS = ("smart", "terrain", "decor", "units", "roads", "walls", "flags", "select", "area")
+MINIMAP_SIZE = MAP * 2
 PALETTES = ("terrain", "decor")  # tools that paint single tiles chosen from a palette: all of them, or the scenery
 FLAGS = (0x00, 0x80, 0x40, 0x10, 0x0C, 0x20)
 # What each bit of the "allowed" mask unlocks, (humans, orcs), by the names the game uses.
@@ -90,6 +91,8 @@ class App(tk.Tk):
         self._palette: dict[str, tuple] = {}   # tool -> (tiles shown, their picture, the mark around the chosen one)
         self._redraw = self._reshow = None
         self._fill_from: tuple[int, int] | None = None
+        self._area: tuple[int, int, int, int] | None = None
+        self._clipboard: MapArea | None = None
         self._button = 0
         self._hover = self._last = (0, 0)
         self._build_menu()
@@ -97,8 +100,11 @@ class App(tk.Tk):
         self._build_body()
         self.protocol("WM_DELETE_WINDOW", self._cmd_quit)
         for keys, action in (("<Control-z>", self.undo), ("<Control-y>", self.redo),
-                             ("<Control-s>", self._guard(self._cmd_save)), ("<Delete>", self._delete_selected)):
+                             ("<Control-s>", self._guard(self._cmd_save)), ("<Delete>", self._delete_selected),
+                             ("<Control-c>", self._copy_area), ("<Control-v>", self._paste_area)):
             self.bind(keys, lambda event, action=action: action())
+        for key in range(1, len(TOOLS) + 1):
+            self.bind(f"<KeyPress-{key}>", lambda event, key=key: self._tool_shortcut(key))
         if self.cfg["game_dir"]:
             with contextlib.suppress(*ERRORS):  # a remembered folder that is gone is not worth a dialog
                 self.open_game(Path(self.cfg["game_dir"]))
@@ -128,7 +134,9 @@ class App(tk.Tk):
                            None, ("menu.file.quit", self._cmd_quit))),
             ("menu.scenario", (("menu.scenario.undo", self.undo), ("menu.scenario.redo", self.redo), None,
                                ("menu.scenario.settings", g(self._cmd_settings)),
-                               ("menu.scenario.slot", g(self._cmd_change_slot)))),
+                               ("menu.scenario.slot", g(self._cmd_change_slot)), None,
+                               ("menu.scenario.mirror_lr", g(lambda: self._mirror_map(True))),
+                               ("menu.scenario.mirror_tb", g(lambda: self._mirror_map(False))))),
             ("menu.game", (("menu.game.choose", g(self._cmd_choose_game)), None,
                            ("menu.game.install", g(self._cmd_install)),
                            ("menu.game.restore_slot", g(self._cmd_restore_slot)),
@@ -184,6 +192,7 @@ class App(tk.Tk):
         left.pack_propagate(False)
         self.hint = ttk.Label(left, wraplength=PALETTE_COLUMNS * PALETTE_CELL + 8, padding=6, justify="left")
         self.hint.pack(side="top", fill="x")
+        self._build_minimap(left)
         self._panels: dict[str, ttk.Frame] = {}
 
         panel = self._panels["smart"] = ttk.Frame(left)
@@ -242,7 +251,7 @@ class App(tk.Tk):
         self.props_gold.pack(fill="x", pady=(0, 8))
         self.props_delete = ttk.Button(panel, text=t("props.delete"), state="disabled", command=self._delete_selected)
         self.props_delete.pack(anchor="w")
-        self._panels["roads"] = self._panels["walls"] = ttk.Frame(left)
+        self._panels["roads"] = self._panels["walls"] = self._panels["area"] = ttk.Frame(left)
 
         right = ttk.Frame(self)
         right.pack(side="left", fill="both", expand=True)
@@ -260,9 +269,9 @@ class App(tk.Tk):
         self._fill_item = self.canvas.create_rectangle(0, 0, 0, 0, outline="#ffffff", dash=(4, 3), state="hidden")
         self._selection_item = self.canvas.create_rectangle(0, 0, 0, 0, outline="#ffff00", width=2, state="hidden")
         for button in (1, 3):
-            self.canvas.bind(f"<ButtonPress-{button}>", lambda e, b=button: self._press(*self._cell(e), b, bool(e.state & 1)))
-            self.canvas.bind(f"<B{button}-Motion>", lambda e: self._drag(*self._cell(e)))
-            self.canvas.bind(f"<ButtonRelease-{button}>", lambda e: self._release(*self._cell(e)))
+            self.canvas.bind(f"<ButtonPress-{button}>", lambda e, b=button: self._press(*self._cell(e.x, e.y), b, bool(e.state & 1)))
+            self.canvas.bind(f"<B{button}-Motion>", lambda e: self._drag(*self._cell(e.x, e.y)))
+            self.canvas.bind(f"<ButtonRelease-{button}>", lambda e: self._release(*self._cell(e.x, e.y)))
         self.canvas.bind("<Motion>", self._moved)
         self.canvas.bind("<Configure>", lambda event: self._show_soon())
         self._bind_wheel(self.canvas)
@@ -411,6 +420,7 @@ class App(tk.Tk):
         self.assets, terrain = self._tileset(s.tileset)
         self.editor = Editor(s, terrain=terrain)
         self.path, self.selected = path, None
+        self._area = None
         self.tile = s.tiles[0]
         self._build_palettes()
         labels = self._kind_labels(s.tileset, terrain)
@@ -441,18 +451,20 @@ class App(tk.Tk):
             hint = t("smart.unavailable")
         else:
             hint = "" if name == "select" else t("hint.cells" if name in ("roads", "walls") else f"hint.{name}")
-        self.hint.configure(text=hint)
+        self.hint.configure(text=(hint + " " + t("hint.tool_key", key=TOOLS.index(name) + 1)).strip())
         if name == "decor" and self.decorations and self.tile not in self.decorations:
             self.tile = self.decorations[0]  # or the first click would paint whatever the Tiles tool held
             self._mark_tile()
         if name != "select":
             self.selected = None
+        if name != "area":
+            self._area = None
         self._changed()
 
     def set_zoom(self, factor: int) -> None:
         self.zoom.set(factor)
         self._set_scrollregion()
-        self._refresh()
+        self._show_soon()
 
     def _set_scrollregion(self) -> None:
         # Only here and when a scenario is opened: setting it fires the scroll callbacks, which redraw.
@@ -474,9 +486,9 @@ class App(tk.Tk):
         self._press(x, y, button, False)
         self._release(x, y)
 
-    def _cell(self, event) -> tuple[int, int]:
+    def _cell(self, x: int, y: int) -> tuple[int, int]:
         size = TILE * self.zoom.get()
-        return int(self.canvas.canvasx(event.x) // size), int(self.canvas.canvasy(event.y) // size)
+        return int(self.canvas.canvasx(x) // size), int(self.canvas.canvasy(y) // size)
 
     def _unit_at(self, x: int, y: int) -> int | None:
         units = self.editor.scenario.units
@@ -494,9 +506,16 @@ class App(tk.Tk):
         self.canvas.focus_set()  # and Delete now means "delete the unit", not "delete a character"
         editor.begin()
         self._button = button
-        self._last = (x, y)
         inside = 0 <= x < MAP and 0 <= y < MAP
         tool = self.tool.get()
+        if tool == "area" and shift and inside and button == 1 and self._area is not None:
+            self._extend_area(x, y)  # the other corner can be a whole minimap scroll away
+            return
+        self._last = (x, y)
+        if tool == "area":
+            self._area = (x, y, x, y) if inside and button == 1 else None
+            self._show_selection()
+            return
         if tool == "smart" and button == 1 and self.kind == "bridge":
             self._fill_from = (x, y)
         elif tool in PALETTES and button == 3:
@@ -547,6 +566,10 @@ class App(tk.Tk):
         if self.editor is None:
             return
         self._hover = (x, y)
+        if self.tool.get() == "area":
+            self._extend_area(x, y)
+            self._update_status()
+            return
         if self._fill_from is not None:
             size = TILE * self.zoom.get()
             (x0, x1), (y0, y1) = sorted((self._fill_from[0], x)), sorted((self._fill_from[1], y))
@@ -573,6 +596,11 @@ class App(tk.Tk):
     def _release(self, x: int, y: int) -> None:
         if self.editor is None:
             return
+        self._button = 0
+        if self.tool.get() == "area":
+            self._extend_area(x, y)
+            self.editor.end()
+            return
         if self._fill_from is not None:
             if self.tool.get() == "smart":
                 self.editor.bridge(*self._fill_from, x, y)
@@ -584,8 +612,47 @@ class App(tk.Tk):
         self._changed()
 
     def _moved(self, event) -> None:
-        self._hover = self._cell(event)
+        self._hover = self._cell(event.x, event.y)
         self._update_status()
+
+    # ---- map shortcuts and rectangles -------------------------------------------------------
+
+    def _map_shortcuts_active(self) -> bool:
+        focus = self.focus_get()
+        return not self._button and (focus is None or focus.winfo_class() not in TEXT_WIDGETS)
+
+    def _tool_shortcut(self, key: int) -> None:
+        if self._map_shortcuts_active():
+            self.set_tool(TOOLS[key - 1])
+
+    def _extend_area(self, x: int, y: int) -> None:
+        if self._area is None:
+            return
+        x1, x2 = sorted((self._last[0], min(MAP - 1, max(0, x))))
+        y1, y2 = sorted((self._last[1], min(MAP - 1, max(0, y))))
+        self._area = (x1, y1, x2, y2)
+        self._show_selection()
+
+    def _copy_area(self) -> None:
+        if self._area is not None and self._map_shortcuts_active():
+            self._clipboard = self.editor.copy_area(*self._area)
+
+    def _paste_area(self) -> None:
+        if not self.editor or self._clipboard is None or not self._map_shortcuts_active():
+            return
+        px, py = self.canvas.winfo_pointerxy()
+        x, y = px - self.canvas.winfo_rootx(), py - self.canvas.winfo_rooty()
+        if 0 <= x < self.canvas.winfo_width() and 0 <= y < self.canvas.winfo_height():
+            self.editor.paste_area(self._clipboard, *self._cell(x, y))
+            self.selected = None
+            self._changed()
+
+    def _mirror_map(self, horizontal: bool) -> None:
+        editor = self._need_scenario()
+        self._gold_edited()
+        editor.mirror_map(horizontal, self.assets.footprints, self.decorations)
+        self._area = self.selected = None
+        self._changed()
 
     # ---- palettes and properties -----------------------------------------------------------
 
@@ -682,15 +749,36 @@ class App(tk.Tk):
         self._edit_selected(gold=int(text))
 
     def _delete_selected(self) -> None:
-        focus = self.focus_get()
-        if focus is not None and focus.winfo_class() in TEXT_WIDGETS:
+        if not self._map_shortcuts_active():
             return  # Delete belongs to the text being typed
-        if self._selected_unit() is not None:
+        if self._area is not None:
+            self.editor.clear_area(*self._area)
+            self._changed()
+        elif self._selected_unit() is not None:
             self.editor.remove_unit(self.selected)
             self.selected = None
             self._changed()
 
     # ---- drawing ---------------------------------------------------------------------------
+
+    def _build_minimap(self, parent) -> None:
+        frame = ttk.LabelFrame(parent, text=t("minimap.title"), padding=2)
+        frame.pack(side="bottom", pady=4)
+        self.minimap = tk.Canvas(frame, width=MINIMAP_SIZE, height=MINIMAP_SIZE, highlightthickness=0,
+                                 background="#101010", cursor="crosshair")
+        self.minimap.pack()
+        self._mini_photo = None
+        self._mini_image = self.minimap.create_image(0, 0, anchor="nw")
+        self._mini_view = self.minimap.create_rectangle(0, 0, 0, 0, outline="white", state="hidden")
+        for sequence in ("<Button-1>", "<B1-Motion>"):
+            self.minimap.bind(sequence, lambda e: self._scroll_minimap(e.x, e.y))
+
+    def _scroll_minimap(self, x: int, y: int) -> None:
+        if self.editor:
+            left, right = self.canvas.xview()
+            top, bottom = self.canvas.yview()
+            self.canvas.xview_moveto(x / MINIMAP_SIZE - (right - left) / 2)
+            self.canvas.yview_moveto(y / MINIMAP_SIZE - (bottom - top) / 2)
 
     def _changed(self) -> None:
         """Something the window shows may have changed: update the cheap parts now, redraw when idle."""
@@ -724,6 +812,9 @@ class App(tk.Tk):
             if self.tool.get() == "flags":
                 self._base = Image.alpha_composite(self._base.convert("RGBA"),
                                                    render_flags(self.editor.scenario)).convert("RGB")
+            small = self._base.resize((MINIMAP_SIZE, MINIMAP_SIZE), Image.Resampling.BOX)
+            self._mini_photo = ImageTk.PhotoImage(small, master=self)
+            self.minimap.itemconfigure(self._mini_image, image=self._mini_photo)
         self._show()
 
     def _show_soon(self) -> None:
@@ -739,6 +830,7 @@ class App(tk.Tk):
         if self._base is None:
             self.canvas.itemconfigure(self._image_item, image="")
             self.canvas.itemconfigure(self._selection_item, state="hidden")
+            self.minimap.itemconfigure(self._mini_view, state="hidden")
             return
         side = MAP * TILE
         x0 = max(0, int(self.canvas.canvasx(0)) // zoom)
@@ -751,13 +843,25 @@ class App(tk.Tk):
             self._photo = ImageTk.PhotoImage(view, master=self)
             self.canvas.itemconfigure(self._image_item, image=self._photo)
             self.canvas.coords(self._image_item, x0 * zoom, y0 * zoom)
+        left, right = self.canvas.xview()
+        top, bottom = self.canvas.yview()
+        self.minimap.coords(self._mini_view, left * MINIMAP_SIZE, top * MINIMAP_SIZE,
+                            min(MINIMAP_SIZE - 1, right * MINIMAP_SIZE), min(MINIMAP_SIZE - 1, bottom * MINIMAP_SIZE))
+        self.minimap.itemconfigure(self._mini_view, state="normal")
+        self._show_selection()
+
+    def _show_selection(self) -> None:
+        bounds = self._area
         unit = self._selected_unit()
-        if unit is None:
+        if unit is not None:
+            w, h = self.assets.footprints.get(unit.type, (1, 1))
+            bounds = (unit.x, unit.y, unit.x + w - 1, unit.y + h - 1)
+        if bounds is None:
             self.canvas.itemconfigure(self._selection_item, state="hidden")
         else:
-            w, h = self.assets.footprints.get(unit.type, (1, 1))
-            size = TILE * zoom
-            self.canvas.coords(self._selection_item, unit.x * size, unit.y * size, (unit.x + w) * size, (unit.y + h) * size)
+            x1, y1, x2, y2 = bounds
+            size = TILE * self.zoom.get()
+            self.canvas.coords(self._selection_item, x1 * size, y1 * size, (x2 + 1) * size, (y2 + 1) * size)
             self.canvas.itemconfigure(self._selection_item, state="normal")
 
     # ---- menu commands ---------------------------------------------------------------------

@@ -88,12 +88,21 @@ uv run war1edit
    pustej mapy albo od oryginalnej mapy tej misji. (Albo **Plik → Otwórz…** i jeden z plików
    z `examples/`.)
 3. Maluj narzędziami z paska: **Teren**, **Kafelki**, **Dekoracje**, **Jednostki**, **Drogi**,
-   **Mury**, **Przejezdność**, **Zaznacz**. Prawy przycisk myszy wymazuje albo pobiera, zależnie
+   **Mury**, **Przejezdność**, **Zaznacz**, **Obszar**. Klawisze **1–9** wybierają je w tej kolejności.
+   Kliknij lub przeciągnij na minimapie, aby przewinąć widok. Prawy przycisk myszy wymazuje albo pobiera, zależnie
    od narzędzia — mówi o tym podpowiedź w panelu bocznym. Cofanie: Ctrl+Z, ponawianie: Ctrl+Y.
 4. **Scenariusz → Ustawienia…** — zasoby, dozwolone jednostki i budynki, teksty.
 5. **Plik → Zapisz** — scenariusz to plik `.w1s` (JSON, bez grafik z gry).
 6. **Gra → Zainstaluj w slocie…**, potem uruchom grę i zagraj tę misję.
 7. **Gra → Przywróć slot…** albo **Przywróć oryginalną grę…** cofa zmiany.
+
+Narzędziem **Obszar** (9) przeciągnij prostokąt lub kliknij jeden narożnik, przewiń mapę i kliknij
+drugi z klawiszem **Shift**. Naciśnij **Ctrl+C**, aby skopiować zaznaczenie. Wskaż nowe lewe górne pole
+i naciśnij **Ctrl+V**, aby zastąpić w tym miejscu teren, przejezdność, jednostki, drogi i mury.
+O przynależności budynku do obszaru decyduje jego lewe górne pole. **Delete** czyści zaznaczony
+obszar do zwykłego lądu. Aby uzyskać symetryczną mapę, skopiuj jedną połowę, odbij całą mapę
+w menu **Scenariusz** (lewo–prawo lub góra–dół) i wklej skopiowaną połowę na jej dawne miejsce.
+Każde wklejenie, wyczyszczenie lub odbicie można cofnąć jednym krokiem.
 
 ## Co trzeba wiedzieć
 

@@ -1,8 +1,9 @@
 """Editing operations on a scenario, with undo and redo. No tkinter here."""
 import copy
-from dataclasses import replace
+from collections.abc import Collection
+from dataclasses import dataclass, replace
 
-from .scenario import MAP, Scenario, Unit, compress, expand
+from .scenario import MAP, Scenario, Segment, Unit, compress, expand
 from .terrain import Terrain
 
 UNDO_LIMIT = 100
@@ -14,6 +15,19 @@ def _clip(value: int) -> int:
 
 def _inside(x: int, y: int) -> bool:
     return 0 <= x < MAP and 0 <= y < MAP
+
+
+@dataclass
+class MapArea:
+    """A clipboard rectangle, with units and road/wall cells relative to its top left."""
+    tileset: int
+    width: int
+    height: int
+    tiles: list[int]
+    flags: list[int]
+    units: list[Unit]
+    roads: dict[tuple[int, int], int]
+    walls: dict[tuple[int, int], int]
 
 
 class Editor:
@@ -132,6 +146,84 @@ class Editor:
         else:
             del cells[x, y]
         setattr(self.scenario, name, compress(cells))
+
+    def copy_area(self, x1: int, y1: int, x2: int, y2: int) -> MapArea:
+        """Copy the inclusive selection. A building belongs to the cell at its top left."""
+        s = self.scenario
+        x1, x2 = sorted((_clip(x1), _clip(x2)))
+        y1, y2 = sorted((_clip(y1), _clip(y2)))
+        cells = [y * MAP + x for y in range(y1, y2 + 1) for x in range(x1, x2 + 1)]
+
+        def pieces(segments):
+            return {(x - x1, y - y1): kind for (x, y), kind in expand(segments).items()
+                    if x1 <= x <= x2 and y1 <= y <= y2}
+
+        return MapArea(s.tileset, x2 - x1 + 1, y2 - y1 + 1, [s.tiles[i] for i in cells], [s.flags[i] for i in cells],
+                       [replace(u, x=u.x - x1, y=u.y - y1) for u in s.units if x1 <= u.x <= x2 and y1 <= u.y <= y2],
+                       pieces(s.roads), pieces(s.walls))
+
+    def paste_area(self, area: MapArea, x: int, y: int) -> None:
+        s = self.scenario
+        if not _inside(x, y) or area.tileset != s.tileset:
+            return
+        w, h = min(area.width, MAP - x), min(area.height, MAP - y)
+
+        def covered(cx, cy):
+            return x <= cx < x + w and y <= cy < y + h
+
+        def overlay(segments, copied):
+            old = expand(segments)
+            cells = {p: kind for p, kind in old.items() if not covered(*p)}
+            cells.update({(x + dx, y + dy): kind for (dx, dy), kind in copied.items() if dx < w and dy < h})
+            return compress(cells) if cells != old else segments
+
+        self._step()
+        for dy in range(h):
+            dest, src = (y + dy) * MAP + x, dy * area.width
+            s.tiles[dest:dest + w] = area.tiles[src:src + w]
+            s.flags[dest:dest + w] = area.flags[src:src + w]
+        s.units = [u for u in s.units if not covered(u.x, u.y)]
+        s.units.extend(replace(u, x=x + u.x, y=y + u.y) for u in area.units if u.x < w and u.y < h)
+        s.roads, s.walls = overlay(s.roads, area.roads), overlay(s.walls, area.walls)
+
+    def clear_area(self, x1: int, y1: int, x2: int, y2: int) -> None:
+        if self.terrain is None:
+            return
+        x1, x2 = sorted((_clip(x1), _clip(x2)))
+        y1, y2 = sorted((_clip(y1), _clip(y2)))
+        w, h = x2 - x1 + 1, y2 - y1 + 1
+        land = self.terrain.land
+        flag = self.terrain.usual_flag.get(land, 0)
+        self.paste_area(MapArea(self.scenario.tileset, w, h, [land] * (w * h), [flag] * (w * h), [], {}, {}), x1, y1)
+
+    def mirror_map(self, horizontal: bool, footprints: dict[int, tuple[int, int]],
+                   decorations: Collection[int] = ()) -> None:
+        s = self.scenario
+
+        def flip(x, y, w=1, h=1):
+            return (_clip(MAP - x - w), y) if horizontal else (x, _clip(MAP - y - h))
+
+        def segments(items):
+            result = []
+            for item in items:
+                x1, y1 = flip(item.x1, item.y1)
+                x2, y2 = flip(item.x2, item.y2)
+                result.append(Segment(min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2), item.kind))
+            return result
+
+        forward = range(MAP)
+        xs, ys = (forward[::-1], forward) if horizontal else (forward, forward[::-1])
+        order = [y * MAP + x for y in ys for x in xs]
+        units = []
+        for u in s.units:
+            x, y = flip(u.x, u.y, *footprints.get(u.type, (1, 1)))
+            units.append(replace(u, x=x, y=y))
+        mirrored = replace(s, tiles=[s.tiles[i] for i in order], flags=[s.flags[i] for i in order], units=units,
+                           roads=segments(s.roads), walls=segments(s.walls), camera=flip(*s.camera))
+        if self.terrain:
+            self.terrain.fit_mirror(mirrored, horizontal, decorations)
+        self._step()
+        self.scenario = mirrored
 
     def update(self, **fields) -> None:
         """Changes scenario-level settings (gold, lumber, allowed, camera, texts, slot)."""
