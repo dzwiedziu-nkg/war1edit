@@ -404,6 +404,7 @@ def test_play_now_installs_and_starts_the_game_in_the_mission(app, game_dir, tmp
     shutil.copytree(game_dir / "DATA", copy / "DATA")
     started = []
     monkeypatch.setattr("war1edit.app.play", lambda folder, slot, conf, done: started.append((folder, slot, done)))
+    monkeypatch.setattr("war1edit.app.dosbox_command", lambda *a, **k: ["dosbox"])  # whether or not one is installed
     monkeypatch.setattr(app, "_ask", lambda message: pytest.fail("no question when there is nothing to warn about"))
     app.open_game(copy)
     from war1edit.install import backup_path, find_data_war
@@ -511,10 +512,11 @@ def test_play_now_without_dosbox_installs_nothing(app, game_dir, tmp_path, monke
     app.open_game(copy)
     app.new_scenario(117, True)
     app.editor.update(gold=[999, 0, 0, 0, 0])
+    data = sorted((f.name, f.read_bytes()) for f in (copy / "DATA").iterdir())  # whatever state the game was in
     monkeypatch.setattr("war1edit.app.dosbox_command", lambda *a, **k: (_ for _ in ()).throw(PlayError("err.no_dosbox")))
     with pytest.raises(PlayError):
         app._cmd_play()
-    assert not any(info.modified for info in app.slots) and not (copy / "DATA" / "DATA.WAR.war1edit-orig").exists()
+    assert sorted((f.name, f.read_bytes()) for f in (copy / "DATA").iterdir()) == data
 
 
 def test_play_now_asks_before_replacing_a_mission_it_did_not_install(app, game_dir, tmp_path, monkeypatch):

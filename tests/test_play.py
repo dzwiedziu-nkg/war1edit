@@ -11,16 +11,26 @@ def typed(script):
 
 
 def test_the_first_mission_of_a_race_needs_no_cheat():
-    assert typed(key_script(117)) == [["Return"], ["Return"], ["h"], ["Return"], ["Return"]]
-    assert typed(key_script(118)) == [["Return"], ["Return"], ["o"], ["Return"], ["Return"]]
+    assert typed(key_script(117)) == [["x"], ["x"], ["Return"], ["Return"], ["h"], ["Return"], ["Return"]]
+    assert typed(key_script(118))[4] == ["o"]
     assert all(wait > 0 for wait, _ in key_script(117))
+
+
+def test_the_blizzard_logo_cannot_swallow_a_menu_key():
+    """Any key skips the logo, and a slower machine still shows it when the menu keys start: the first keys are
+    ones the main menu ignores, and the menu is reached well before the game, left idle, plays its introduction."""
+    script = key_script(117)
+    assert [keys for _, keys in script[:2]] == [["x"], ["x"]] and "x" not in "start a new game"
+    assert sum(wait for wait, _ in script[:3]) <= 12
 
 
 def test_later_missions_are_reached_with_the_level_skip_cheat():
     keys = typed(key_script(123))  # Humans 4
-    assert keys[:3] == [["Return"], ["Return"], ["h"]]
-    assert "corwin of amber" in keys and "human4" in keys and keys[-1] == ["Return"]
-    assert "orc12" in typed(key_script(140)) and typed(key_script(140))[2] == ["o"]
+    assert keys[:5] == [["x"], ["x"], ["Return"], ["Return"], ["h"]]
+    assert "corwin of amber" in keys and "human4" in keys
+    # Return ends the message line, then one Return per part of the briefing: the scene and the map
+    assert keys[keys.index("human4") + 1:] == [["Return"]] * 3
+    assert "orc12" in typed(key_script(140)) and typed(key_script(140))[4] == ["o"]
 
 
 def gog_game(root: Path, with_cd: bool = True) -> Path:

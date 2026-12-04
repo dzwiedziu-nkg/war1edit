@@ -14,7 +14,7 @@ from pathlib import Path
 from .i18n import t
 from .level import slot_number, slot_race
 
-CHEAT, START_WAIT = "corwin of amber", 8  # seconds from DOSBox starting to the game's title screen
+CHEAT, START_WAIT = "corwin of amber", 5  # seconds from DOSBox starting to the Blizzard logo, or the menu already
 SCANCODES = {"Return": 0x1C, " ": 0x39, **{c: code for codes, first in (("1234567890", 0x02), ("qwertyuiop", 0x10),
                                                                        ("asdfghjkl", 0x1E), ("zxcvbnm", 0x2C))
                                            for code, c in enumerate(codes, first)}}
@@ -32,10 +32,14 @@ class _FocusLost(Exception):
 def key_script(slot: int) -> list[tuple[float, list[str] | str]]:
     """What to type, and how long to wait before each step: a list of key names, or a text typed letter by letter."""
     race = ("h", "o")[slot_race(slot)]
-    steps = [(START_WAIT, ["Return"]), (3, ["Return"]), (3, [race]), (5, ["Return"]), (5, ["Return"])]
+    # "x" skips the logo if it is still on and does nothing in the main menu, so the menu keys never hit the logo;
+    # the first Return must still come within ~12 s of the menu, or the game plays its introduction.
+    steps = [(START_WAIT, ["x"]), (3, ["x"]), (2, ["Return"]), (3, ["Return"]), (3, [race]), (5, ["Return"]),
+             (5, ["Return"])]
     if slot_number(slot) > 1:  # in the first mission now: skip to the slot's one
         steps += [(8, ["Return"]), (1, CHEAT), (0.5, ["Return"]), (2, ["Return"]),
-                  (1, f"{('human', 'orc')[slot_race(slot)]}{slot_number(slot)}"), (0.5, ["Return"]), (8, ["Return"])]
+                  (1, f"{('human', 'orc')[slot_race(slot)]}{slot_number(slot)}"), (0.5, ["Return"]),
+                  (8, ["Return"]), (5, ["Return"])]  # the briefing's scene, then its map
     return steps
 
 
