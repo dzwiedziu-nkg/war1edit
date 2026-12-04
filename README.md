@@ -157,6 +157,14 @@ Each paste, clear or mirror takes one undo step.
   routes, units, roads, walls and objective text, must fit in 3,000 bytes.
 - Warcraft I can load 200 units and buildings in total, including mines. A WarCraft II import
   keeps every unit it placed and reports how many to remove before installation.
+- **Which units the game can show.** The game loads the pictures of player 0's race for player 0,
+  and those of the enemy race plus the dungeon creatures for the computer players. So ogres,
+  slimes, fire elementals, brigands and skeletons can stand on any map, but only as the computer's;
+  spiders and scorpions can be anyone's. Medivh, Lothar, Garona, Griselda and the wounded soldier
+  exist only in the missions that have them, and the two capitals only in both last missions, where
+  the player can have the capital of his own race (Stormwind Keep in Humans 12, Blackrock Spire in
+  Orcs 12; it trains workers like a town hall). A unit without a picture is still in the game,
+  invisible: the editor warns about it before installing.
 - The game's font has plain letters only, so accented letters in the texts lose their marks when
   the scenario is installed (ą → a, Ł → L). Texts are no longer than the longest originals: 39
   characters for objectives, 629 for the briefing. The briefing voice-over stays the original one.

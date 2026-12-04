@@ -177,3 +177,21 @@ def test_inherited_hero_quota_and_combined_exit_flag(fake_level):
     assert check(s, {}, rule) == []
     s.flags[7], s.victory = 0, 2
     assert check(s, {}, rule) == []
+
+
+def test_units_the_game_cannot_draw_for_their_side_are_reported():
+    """WAR.EXE keeps pictures for player 0's race and for the computer players' race (with the shared creatures);
+    a unit without a picture on its side is in the game all the same, invisible."""
+    from war1edit.install import check
+    from war1edit.scenario import Scenario, Unit
+    ogre, spider, grunt, footman, keep, spire = 19, 21, 1, 0, 48, 49
+    s = Scenario.blank(117, 0, 1)  # Humans 1: player 0 human, computer players orcs
+    s.units = [Unit(1, 1, ogre, 0), Unit(3, 1, ogre, 1), Unit(5, 1, spider, 0), Unit(7, 1, grunt, 0),
+               Unit(9, 1, footman, 1), Unit(11, 1, keep, 0), Unit(20, 1, ogre, 4), Unit(17, 1, ogre, 0)]
+    invisible = lambda s, races: [(d["name"], d["player"], d["count"], d["x"], d["y"])
+                                  for key, d in check(s, {}, races=races) if key == "warn.invisible"]
+    assert invisible(s, (0, 1)) == [("Ogre", 0, 2, 1, 1), ("Grunt", 0, 1, 7, 1), ("Footman", 1, 1, 9, 1),
+                                    ("Stormwind Keep", 0, 1, 11, 1)]  # the castles only exist in the last missions
+    assert not invisible(s, None) and "warn.invisible" not in [key for key, _ in check(s, {})]
+    s.slot, s.units = 139, [Unit(1, 1, keep, 0), Unit(9, 1, spire, 0), Unit(20, 1, spire, 1)]
+    assert invisible(s, (0, 1)) == [("Blackrock Spire", 0, 1, 9, 1)]  # player 0 gets the capital of his own race

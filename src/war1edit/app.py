@@ -21,8 +21,8 @@ from .i18n import LANGUAGES, default_language, set_language, t
 from .import_pud import import_pud, pud_tileset
 from .install import (InstallError, SlotInfo, backup_path, check, find_data_war, install, original_levels,
                       restore_all, restore_slot, slot_infos)
-from .level import (BRIEFING_MAX, OBJECTIVES_MAX, LevelError, encode_text, read_level, slot_number, slot_race,
-                    victory_rule)
+from .level import (BRIEFING_MAX, OBJECTIVES_MAX, LevelError, encode_text, races, read_level, slot_number,
+                    slot_race, victory_rule)
 from .play import PlayError, dosbox_command, play
 from .pud import PudError
 from .scenario import GOLD_MAX, GOLD_MINE, GOLD_STEP, HEROES_MAX, MAP, PLAYERS, VICTORIES, Scenario, ScenarioError
@@ -1092,7 +1092,8 @@ class App(tk.Tk):
         parts = [t("install.confirm", slot=label)]
         if not backup_path(data_war).exists():
             parts.append(t("install.first_backup", path=backup_path(data_war)))
-        warnings = check(s, self.assets.footprints, victory_rule(self.original.get(s.slot)))
+        template = self.original.get(s.slot)
+        warnings = check(s, self.assets.footprints, victory_rule(template), races(template))
         if warnings:
             lines = ["• " + t(key, **details) for key, details in warnings[:12]]
             if len(warnings) > 12:

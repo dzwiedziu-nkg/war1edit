@@ -200,6 +200,13 @@ STRINGS: dict[str, tuple[str, str]] = {
                               "Heroes are player 0's Lothar and Garona; mark the exit with the Passability tool. "
                               "If Lothar or Garona dies, the mission is lost. In the Orcs 6 slot the game also "
                               "counts the loss of a human tower as a defeat."),
+    "warn.invisible": ("Gra nie ma w tym slocie obrazka: {name}, gracz {player} ({count}×, pierwsza na {x},{y}). "
+                       "Jednostka będzie w grze, ale niewidzialna. Gracz ma obrazki swojej rasy, komputer rasy "
+                       "wrogów i stworów z lochów; postacie i stolice są tylko w swoich misjach.",
+                       "The game has no picture in this slot of {name}, player {player} ({count}, the first at "
+                       "{x},{y}). It will be in the game, but invisible. Player 0 has the pictures of his race, the "
+                       "computer those of the enemy race and the dungeon creatures; characters and capitals exist "
+                       "only in their own missions."),
     "warn.no_exit": ("Cel to wyprowadzenie bohaterów, a na mapie nie ma pól wyjścia (Przejezdność → wyjście).",
                      "The goal is to bring heroes out, but the map has no exit cells (Passability → exit)."),
     "warn.no_heroes": ("Gracz 0 ma na początku mniej bohaterów, niż wymaga cel misji ({n}). "

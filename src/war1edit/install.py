@@ -17,6 +17,15 @@ from .scenario import GOLD_MINE, MAP, SLOTS, Routes, Scenario
 
 BACKUP_SUFFIX = ".war1edit-orig"
 EXIT_FLAG, HEROES = 0x20, (15, 18)  # cells the heroes must reach; Lothar and Garona
+# Unit pictures, from the table in WAR.EXE (GOG 1.22h, file offset 0x47C18): the game loads one set for player 0's
+# race and one for the computer players' race plus the shared creatures. A unit whose picture is missing from its
+# side's set is in the game all the same, only invisible. A few pictures load only in the slots that use them.
+HUMAN_ART, ORC_ART, SHARED_ART = 0x4, 0x8, 0x2
+ART = {**{kind: (HUMAN_ART, ORC_ART)[kind % 2] for kind in (*range(14), *range(32, 48))},
+       14: ORC_ART, 15: HUMAN_ART, 16: HUMAN_ART, 17: HUMAN_ART, 18: ORC_ART, 28: ORC_ART, 48: HUMAN_ART, 49: ORC_ART,
+       **dict.fromkeys((19, 21, 22, 23, 24, 25, 27), SHARED_ART)}
+ART_SLOTS = {14: {131}, 15: {123}, 16: {123}, 17: {124, 132}, 18: {124, 132}, 48: {139, 140}, 49: {139, 140}}
+PLAYER_SHARED_ART = (21, 24)  # player 0's spiders and scorpions are drawn from the computer players' set
 
 
 class InstallError(Exception):
@@ -181,9 +190,20 @@ def original_levels(original: Archive, tileset: int) -> list[Scenario]:
     return [level for slot in SLOTS if (level := read_level(original, slot)).tileset == tileset]
 
 
-def check(s: Scenario, footprints: dict[int, tuple[int, int]],
-          slot_rule: tuple[int, int] = (0, 0)) -> list[tuple[str, dict]]:
-    """Warnings before installing, using the original slot rule for inherited goals when supplied."""
+def invisible(kind: int, player: int, slot: int, races: tuple[int, int]) -> bool:
+    """Whether the game lacks the picture of a unit type for that player in that slot (see ART)."""
+    if player == 4 or kind not in ART:  # neutral units follow rules of their own, not worked out
+        return False
+    if slot not in ART_SLOTS.get(kind, {slot}):
+        return True
+    if player == 0 and kind not in PLAYER_SHARED_ART:
+        return not ART[kind] & (HUMAN_ART, ORC_ART)[races[0]]
+    return not ART[kind] & ((HUMAN_ART, ORC_ART)[races[1]] | SHARED_ART)
+
+
+def check(s: Scenario, footprints: dict[int, tuple[int, int]], slot_rule: tuple[int, int] = (0, 0),
+          races: tuple[int, int] | None = None) -> list[tuple[str, dict]]:
+    """Warnings before installing, using the original slot's goal and races (level.races) when supplied."""
     found = []
     if len(s.units) > UNITS_MAX:
         found.append(("err.too_many_units", {"count": len(s.units), "limit": UNITS_MAX}))
@@ -204,6 +224,12 @@ def check(s: Scenario, footprints: dict[int, tuple[int, int]],
         taken |= inside
     if not any(u.player == 0 for u in s.units):
         found.append(("warn.no_player_units", {}))
+    unseen: dict[tuple[int, int], dict] = {}
+    for u in s.units:
+        if races is not None and invisible(u.type, u.player, s.slot, races):
+            unseen.setdefault((u.type, u.player), {"name": UNIT_NAMES[u.type], "player": u.player, "count": 0,
+                                                   "x": u.x, "y": u.y})["count"] += 1
+    found += [("warn.invisible", details) for details in unseen.values()]
     victory, heroes = slot_rule if s.victory is None else (s.victory, s.heroes)
     if victory & 4:  # bringing heroes out needs heroes and somewhere to bring them
         if not any(flag & EXIT_FLAG for flag in s.flags):

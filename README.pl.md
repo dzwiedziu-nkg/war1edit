@@ -164,6 +164,14 @@ wyczyszczenie lub odbicie można cofnąć jednym krokiem.
 - Warcraft I wczytuje łącznie do 200 jednostek i budynków, w tym kopalnie. Przy imporcie z
   WarCraft II edytor zachowuje wszystkie rozmieszczone jednostki i podaje, ile trzeba usunąć
   przed instalacją.
+- **Które jednostki gra pokaże.** Gra wczytuje dla gracza 0 obrazki jego rasy, a dla graczy
+  komputerowych obrazki rasy wrogów i stworów z lochów. Ogry, szlamy, żywiołaki ognia, rozbójników
+  i szkielety można więc postawić na każdej mapie, ale tylko jako jednostki komputera; pająki
+  i skorpiony mogą należeć do każdego. Medivh, Lothar, Garona, Griselda i ranny żołnierz są tylko
+  w misjach, które ich mają, a obie stolice tylko w obu ostatnich misjach, gdzie gracz może mieć
+  stolicę swojej rasy (Stormwind Keep w misji Ludzie 12, Blackrock Spire w Orkowie 12; szkoli
+  robotników jak ratusz). Jednostka bez obrazka i tak jest w grze, tyle że niewidzialna: edytor
+  ostrzega o tym przed instalacją.
 - Czcionka gry nie ma polskich liter, więc przy instalacji tracą one ogonki (ą → a, Ł → L);
   w pliku scenariusza tekst zostaje taki, jak go wpisano. Teksty nie mogą być dłuższe niż
   najdłuższe oryginalne: cele 39 znaków, odprawa 629. Lektor odprawy zostaje oryginalny.

@@ -81,6 +81,11 @@ def _take(info: bytes, pos: int, count: int) -> bytes:
     return chunk
 
 
+def races(info: bytes) -> tuple[int, int]:
+    """Race of player 0 and of the computer players (0 human, 1 orc): which pictures the game loads for each."""
+    return struct.unpack("<2H", _take(info, 0x84, 4))
+
+
 def victory_rule(info: bytes) -> tuple[int, int]:
     """The slot's victory flags and required number of heroes."""
     return struct.unpack("<H2xH", _take(info, 0x8E, 6))
