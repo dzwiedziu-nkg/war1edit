@@ -95,7 +95,8 @@ uv run war1edit
 2. **File → New scenario…** and choose a campaign mission to replace. Start from an empty map or
    from the mission's original map. (Or **File → Open…** one of the files in `examples/`.)
 3. Paint with the tools on the toolbar: **Terrain**, **Tiles**, **Decorations**, **Units**,
-   **Roads**, **Walls**, **Passability**, **Select**. The right mouse button erases or picks up,
+   **Roads**, **Walls**, **Passability**, **Select**, **Area**. Keys **1–9** select them in that order.
+   Click or drag on the minimap to scroll. The right mouse button erases or picks up,
    depending on the tool; the hint in the side panel says which. Undo is Ctrl+Z, redo Ctrl+Y.
 4. **Scenario → Settings…** for resources, allowed units and buildings, and the texts.
 5. **File → Save** writes a `.w1s` file (JSON, no game graphics in it).
@@ -103,6 +104,13 @@ uv run war1edit
    the editor installs the scenario, starts the game in DOSBox and takes it to that mission by typing
    what a player would (the game's level-skip cheat); do not click other windows for those ~40 seconds.
 7. **Game → Restore slot…** or **Restore original game…** puts things back.
+
+With **Area** (9), drag a rectangle or click one corner, scroll, and **Shift+click** the other.
+Press **Ctrl+C** to copy. Point at the new top-left cell and press
+**Ctrl+V** to replace the terrain, passability, units, roads and walls there. Buildings belong to
+the cell at their top left. **Delete** clears the selected area to plain land. For a symmetric map,
+copy one side, mirror the whole map left–right or top–bottom from **Scenario**, then paste the
+original side back. Each paste, clear or mirror takes one undo step.
 
 ## Good to know
 

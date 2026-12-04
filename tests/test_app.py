@@ -365,3 +365,75 @@ def test_play_now_installs_and_starts_the_game_in_the_mission(app, game_dir, tmp
     started[0][2]("play.focus")  # typing stopped half way: the player is told how to go on by hand
     app.update()
     assert seen and "corwin of amber" in seen[0] and "human4" in seen[0]
+
+
+def test_number_shortcuts_follow_toolbar_and_respect_text_focus(app, monkeypatch):
+    from war1edit.app import TOOLS
+    for key, tool in enumerate(TOOLS, 1):
+        app._tool_shortcut(key)
+        assert app.tool.get() == tool and str(key) in app.hint.cget("text")
+    assert app.tool.get() == "area"
+    monkeypatch.setattr(app, "focus_get", lambda: app.props_gold)
+    app._tool_shortcut(1)
+    assert app.tool.get() == "area"
+
+
+def test_area_gesture_and_clipboard(app, game_dir, monkeypatch):
+    app.open_game(game_dir)
+    app.new_scenario(117, False)
+    app.set_tool("roads")
+    app.click_map(6, 8)
+    app.set_tool("area")
+    app._press(8, 10, 1, False)
+    app._drag(7, 9)
+    app._release(6, 8)
+    app._copy_area()
+    app._press(63, 63, 1, True)  # the second corner can be reached after scrolling
+    app._release(63, 63)
+    assert app._area == (8, 10, 63, 63)
+    app._press(6, 8, 1, True)
+    app._release(6, 8)
+    app.deiconify()
+    app.update()
+    assert app.canvas.itemcget(app._selection_item, "state") == "normal"
+    size = 16 * app.zoom.get()
+    monkeypatch.setattr(app.canvas, "winfo_pointerxy", lambda: (app.canvas.winfo_rootx() + 2 * size + 1,
+                                                                app.canvas.winfo_rooty() + 3 * size + 1))
+    with monkeypatch.context() as m:
+        m.setattr(app, "focus_get", lambda: app.props_gold)
+        app._delete_selected()
+        app._paste_area()
+        assert expand(app.editor.scenario.roads) == {(6, 8): 0}
+    app._delete_selected()
+    assert not app.editor.scenario.roads
+    app._paste_area()
+    assert expand(app.editor.scenario.roads) == {(2, 3): 0}
+    app.undo()
+    assert not app.editor.scenario.roads
+    app.undo()
+    assert expand(app.editor.scenario.roads) == {(6, 8): 0}
+    app._mirror_map(True)
+    assert expand(app.editor.scenario.roads) == {(57, 8): 0}
+
+
+def test_minimap_tracks_scroll_and_zoom_without_redrawing_map(app, game_dir):
+    app.deiconify()
+    app.open_game(game_dir)
+    app.new_scenario(117, False)
+    app.update()
+    photo = app._mini_photo
+    assert photo.width() == photo.height() in (128, 192)
+    initial = app.minimap.coords(app._mini_view)
+    app._scroll_minimap(photo.width(), photo.height())
+    app.update()
+    end = app.minimap.coords(app._mini_view)
+    assert end[0] > initial[0] and end[1] > initial[1]
+    assert app.canvas.xview()[1] == app.canvas.yview()[1] == 1
+    assert app._mini_photo is photo
+    app.set_zoom(4)
+    app.update()
+    zoomed = app.minimap.coords(app._mini_view)
+    assert zoomed[2] - zoomed[0] < end[2] - end[0]
+    app._scroll_minimap(0, 0)
+    app.update()
+    assert app.canvas.xview()[0] == app.canvas.yview()[0] == 0

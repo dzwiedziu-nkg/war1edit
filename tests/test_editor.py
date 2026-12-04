@@ -1,7 +1,7 @@
 import pytest
 
 from war1edit.editor import Editor
-from war1edit.scenario import Scenario, Segment
+from war1edit.scenario import Scenario, Segment, Unit, expand
 
 
 def ed():
@@ -172,3 +172,40 @@ def test_smart_brushes_need_terrain_rules():
     e = ed()
     e.smart(1, 1, "water")
     assert not e.bridge(10, 20, 16, 20) and not e.dirty
+
+
+def test_paste_replaces_every_layer_from_a_snapshot_and_undoes_once():
+    s = Scenario.blank(117, 0, 1)
+    s.tiles[:3], s.flags[:3] = [4, 5, 6], [0, 32, 64]
+    mine = Unit(1, 0, 50, 4, 3000)
+    s.units = [mine, Unit(2, 0, 2, 0)]
+    s.roads = [Segment(0, 0, 1, 0, 3)]
+    s.walls = [Segment(1, 0, 3, 0, 2)]
+    e = Editor(s)
+    area = e.copy_area(0, 0, 1, 1)
+    before = s.to_json()
+    assert not e.dirty
+    e.paste_area(area, 1, 0)  # overlaps the copied cells
+    assert s.tiles[:3] == [4, 4, 5] and s.flags[:3] == [0, 0, 32]
+    assert s.units == [Unit(2, 0, 50, 4, 3000)]
+    assert expand(s.roads) == {(0, 0): 3, (1, 0): 3, (2, 0): 3}
+    assert expand(s.walls) == {(2, 0): 2, (3, 0): 2}
+    assert e.undo() and e.scenario.to_json() == before and not e.undo()
+    assert e.redo() and e.scenario.units == [Unit(2, 0, 50, 4, 3000)]
+    e.paste_area(area, 63, 63)  # only the top-left cell fits
+    assert e.scenario.tiles[-1] == 4 and len(e.scenario.tiles) == 4096
+    assert (63, 63) in expand(e.scenario.roads) and len(e.scenario.units) == 1
+    e.scenario.validate()
+
+
+def test_delete_area_clears_to_land_in_one_step(terrain):
+    s = Scenario.blank(117, 0, 115, 64)
+    s.units = [Unit(2, 3, 0, 1), Unit(5, 3, 0, 1)]
+    s.roads = s.walls = [Segment(1, 3, 5, 3, 2)]
+    e = Editor(s, terrain=terrain)
+    before = s.to_json()
+    e.clear_area(2, 3, 4, 4)
+    assert s.tiles[3 * 64 + 1:3 * 64 + 6] == [115, 100, 100, 100, 115]
+    assert s.flags.count(0) == 6 and s.units == [Unit(5, 3, 0, 1)]
+    assert expand(s.roads) == expand(s.walls) == {(1, 3): 2, (5, 3): 2}
+    assert e.undo() and e.scenario.to_json() == before and not e.undo()

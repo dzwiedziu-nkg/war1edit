@@ -124,6 +124,17 @@ STRINGS: dict[str, tuple[str, str]] = {
     "tool.walls": ("Mury", "Walls"),
     "tool.flags": ("Przejezdność", "Passability"),
     "tool.select": ("Zaznacz", "Select"),
+    "tool.area": ("Obszar", "Area"),
+    "hint.tool_key": ("Skrót klawiszowy: {number}.", "Shortcut: {number}."),
+    "hint.area": ("Przeciągnij lub kliknij jeden narożnik, a potem drugi z klawiszem Shift. "
+                  "Ctrl+C kopiuje, Ctrl+V wkleja od pola pod kursorem. "
+                  "Delete usuwa zawartość zaznaczenia.",
+                  "Drag a rectangle, or click one corner and Shift+click the other. "
+                  "Ctrl+C copies it. Ctrl+V pastes with its top left under the pointer. "
+                  "Delete clears the selection to plain land."),
+    "minimap.title": ("Minimapa · przeciągnij, aby przewinąć", "Minimap · drag to scroll"),
+    "menu.scenario.mirror_lr": ("Odbij mapę lewo–prawo", "Mirror map left–right"),
+    "menu.scenario.mirror_tb": ("Odbij mapę góra–dół", "Mirror map top–bottom"),
     "hint.terrain": ("Pojedyncze kafelki: lewy przycisk maluje, prawy pobiera kafelek z mapy, "
                      "Shift+przeciągnięcie wypełnia prostokąt.",
                      "Single tiles: left button paints, right button picks a tile from the map, "

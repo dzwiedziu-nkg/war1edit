@@ -18,7 +18,8 @@ user's own game:
 The one thing written down is where the burnt ground of ruins sits in a tileset: no original map uses it.
 """
 from collections import Counter, deque
-from dataclasses import dataclass, field
+from collections.abc import Collection, Iterable
+from dataclasses import dataclass, field, replace
 
 from .scenario import MAP, Scenario
 
@@ -526,6 +527,38 @@ class Terrain:
         mask |= (n and w and trees(-1, -1)) * NW | (n and e and trees(1, -1)) * NE
         return mask | (south and w and trees(-1, 1)) * SW | (south and e and trees(1, 1)) * SE
 
+    def fit_mirror(self, s: Scenario, horizontal: bool, decorations: Collection[int]) -> None:
+        """Orient the tiles of a spatially reflected map, preserving hand-set passability."""
+        # Fit pictures by tile identity, independently of passability edits. Like bridges, a decoration
+        # can span several tiles and has no ground corners even if the originals suggest a shape for it.
+        fixed = set(decorations)
+        visual = replace(s, flags=[BRIDGE_FLAG if tile in fixed or flag == BRIDGE_FLAG else self.usual_flag.get(tile, 0)
+                                   for tile, flag in zip(s.tiles, s.flags)])
+        order = (1, 0, 3, 2) if horizontal else (2, 3, 0, 1)
+        reflected = {shape: tuple(shape[i] for i in order) for shape in set(self.corners.values())}
+        # Use the mirrored neighbours' final corners even when their tiles have not been picked yet.
+        shapes = {(x, y): reflected.get(self._shape(visual, x, y)) for y in range(MAP) for x in range(MAP)}
+        missing = []
+        for (x, y), shape in shapes.items():
+            i = y * MAP + x
+            if shape is None or shape == self.corners[s.tiles[i]]:
+                continue  # flat tiles include hand-placed decorations and alternative ground textures
+            if shape in self.plain:
+                around = tuple(shapes.get((x + dx, y + dy)) for dx, dy in ORTHOGONAL)
+                s.tiles[i] = self._pick(shape, around)
+            else:
+                missing.append((x, y, min(shape, key=lambda g: len(self._chain(g)))))
+
+        for x, y, ground in missing:
+            self._set_corners(visual, x, y, ground)
+        if self.forest:
+            self._draw_woods(visual, shapes)
+        if self.paths:
+            self._refit_paths(visual, {(x, y) for x, y in shapes if s.tiles[y * MAP + x] in self.path_links})
+        if self.rock:
+            floors = self.foot_tiles | self.land_tiles | set(self.grounds.values())
+            self._draw_cave(visual, shapes, ((x, y) for x, y in shapes if s.tiles[y * MAP + x] in floors))
+
     # ---- painting -----------------------------------------------------------------------------
 
     def paint(self, s: Scenario, x: int, y: int, kind: str) -> None:
@@ -596,12 +629,15 @@ class Terrain:
                     changed.add((cx, cy))
                     queue.append((cx, cy))
         near = {(fx + dx, fy + dy) for fx, fy in changed for dx in (-1, 0, 1) for dy in (-1, 0, 1)}
-        for cx, cy in near:
+        self._draw_cave(s, near, {(nx + dx, ny + dy) for nx, ny in near for dx in (-1, 0, 1) for dy in (-1, 0, 1)})
+
+    def _draw_cave(self, s: Scenario, walls: Iterable[tuple[int, int]], floors: Iterable[tuple[int, int]]) -> None:
+        for cx, cy in walls:
             if self._is_cave_rock(s, cx, cy):
                 mask = self._around(s, cx, cy, False)
                 s.tiles[cy * MAP + cx] = self.rock.get(mask, self.rock_rough.get(mask & 15, self.rock[0]))
         # the foot of a wall depends on the wall tile above it, hence one step further out and only now
-        for cx, cy in {(nx + dx, ny + dy) for nx, ny in near for dx in (-1, 0, 1) for dy in (-1, 0, 1)}:
+        for cx, cy in floors:
             if _inside(cx, cy) and s.flags[cy * MAP + cx] == 0:
                 keys = self._foot_keys(s, cx, cy)
                 if keys and keys[0][1] is not None and keys[0][1] not in self.rock_tiles:
@@ -657,7 +693,10 @@ class Terrain:
                     s.tiles[cy * MAP + cx], s.flags[cy * MAP + cx] = self.land, self.usual_flag.get(self.land, 0)
                     changed.add((cx, cy))
                     queue.append((cx, cy))
-        for cx, cy in {(fx + dx, fy + dy) for fx, fy in changed for dx in (-1, 0, 1) for dy in (-1, 0, 1)}:
+        self._draw_woods(s, {(fx + dx, fy + dy) for fx, fy in changed for dx in (-1, 0, 1) for dy in (-1, 0, 1)})
+
+    def _draw_woods(self, s: Scenario, cells: Iterable[tuple[int, int]]) -> None:
+        for cx, cy in cells:
             if _inside(cx, cy) and s.flags[cy * MAP + cx] == FOREST_FLAG:
                 mask = self._forest_mask(s, cx, cy)
                 for tile in (self.forest.get(mask), self.forest_rough.get(mask & 15), self.forest.get(255)):
