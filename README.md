@@ -169,7 +169,12 @@ Each paste, clear or mirror takes one undo step.
   exist only in the missions that have them, and the two capitals only in both last missions, where
   the player can have the capital of his own race (Stormwind Keep in Humans 12, Blackrock Spire in
   Orcs 12; it trains workers like a town hall). A unit without a picture is still in the game,
-  invisible: the editor warns about it before installing.
+  invisible: the editor warns about it before installing. **Game → Game patches…** can lift this
+  rule: the patch changes three bytes of WAR.EXE (the GOG version only) so that every unit has its
+  picture for every player in every mission. It takes about 0.8 MB more memory; outside dungeons the
+  fire elemental and the daemon come out a little off-colour, and so do the capitals in swamps and
+  dungeons. The original WAR.EXE stays beside it as `WAR.EXE.war1edit-orig`; unticking the patch or
+  **Restore original game…** takes it off.
 - The game's font has plain letters only, so accented letters in the texts lose their marks when
   the scenario is installed (ą → a, Ł → L). Texts are no longer than the longest originals: 39
   characters for objectives, 629 for the briefing. The briefing voice-over stays the original one.

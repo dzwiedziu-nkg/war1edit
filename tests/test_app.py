@@ -1,5 +1,6 @@
 """Smoke test of the window. Needs a display and the user's game; skipped without either."""
 import tkinter as tk
+from tkinter import ttk
 
 import pytest
 
@@ -562,3 +563,51 @@ def test_play_now_without_a_game_says_what_is_missing(app):
     app.cfg["game_dir"] = None
     with pytest.raises(InstallError):
         app._cmd_play()
+
+
+def test_game_patches_from_the_menu(app, game_dir, tmp_path, monkeypatch):
+    import shutil
+    from war1edit.patch import patch_state
+    copy = tmp_path / "game"
+    shutil.copytree(game_dir / "DATA", copy / "DATA")
+    shutil.copy(game_dir / "WAR.EXE", copy / "WAR.EXE")
+    stock = (copy / "WAR.EXE").read_bytes()
+    app.open_game(copy)
+    app.new_scenario(117, True)
+    app.editor.scenario.units.append(Unit(1, 1, 19, 0))  # a player's ogre on a forest map
+    said = []
+    monkeypatch.setattr(app, "_ask", lambda message: said.append(message) or True)
+    monkeypatch.setattr(app, "_info", said.append)
+    from war1edit.i18n import t
+    ogre = "• " + t("warn.invisible", name="Ogre", player=0, count=1, x=1, y=1)
+    app._cmd_install()
+    assert ogre in said[0]
+    monkeypatch.setattr(app, "_choose_patches", lambda on: on | {"pictures"})
+    app._cmd_patches()
+    assert patch_state(copy / "WAR.EXE") == {"pictures"}
+    said.clear()
+    app._cmd_install()
+    assert ogre not in said[0]  # the patched game draws it
+    app._cmd_restore_all()  # the original game: the scenarios and the patches go
+    assert (copy / "WAR.EXE").read_bytes() == stock and not any(info.modified for info in app.slots)
+
+
+def test_the_patch_dialog_shows_what_is_on(app, game_dir, tmp_path):
+    import shutil
+    copy = tmp_path / "game"
+    shutil.copytree(game_dir / "DATA", copy / "DATA")
+    shutil.copy(game_dir / "WAR.EXE", copy / "WAR.EXE")
+    app.deiconify()
+    app.open_game(copy)
+
+    def untick_and_accept():
+        dialog = next(w for w in app.winfo_children() if isinstance(w, tk.Toplevel))
+        boxes = [w for w in dialog.winfo_children() if isinstance(w, ttk.Checkbutton)]
+        seen.append([box.instate(["selected"]) for box in boxes])
+        boxes[0].invoke()
+        dialog.focus_lastfor().event_generate("<Return>")
+        app.after(300, lambda: dialog.winfo_exists() and dialog.destroy())
+
+    seen = []
+    app.after(400, untick_and_accept)
+    assert app._choose_patches({"pictures"}) == set() and seen == [[True]]

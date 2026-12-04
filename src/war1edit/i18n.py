@@ -66,6 +66,7 @@ STRINGS: dict[str, tuple[str, str]] = {
     "menu.game.restore_slot": ("Przywróć slot…", "Restore slot…"),
     "menu.game.restore_all": ("Przywróć oryginalną grę…", "Restore original game…"),
     "menu.game.play": ("Zagraj teraz", "Play now"),
+    "menu.game.patches": ("Łatki gry…", "Game patches…"),
     "install.replaces": ("W tym slocie jest już inna, zmieniona misja (nie zainstalowana teraz z tego okna). "
                          "Zostanie zastąpiona — jeśli to jedyna kopia czyjejś pracy, najpierw ją zachowaj.",
                          "This slot already holds another changed mission (not installed from this window now). "
@@ -276,10 +277,27 @@ STRINGS: dict[str, tuple[str, str]] = {
                      "The scenario is installed in slot “{slot}”. Start the game and choose that mission."),
     "restore.slot.done": ("W slocie „{slot}” jest znów oryginalna misja.",
                           "Slot “{slot}” holds the original mission again."),
-    "restore.all.confirm": ("Przywrócić oryginalny plik gry? Wszystkie zainstalowane scenariusze znikną z gry "
-                            "(pliki scenariuszy zostają).",
-                            "Restore the original game file? Every installed scenario will be removed from "
-                            "the game (scenario files stay)."),
+    "dialog.patches.title": ("Łatki gry", "Game patches"),
+    "dialog.patches.hint": ("Łatki zmieniają kilka bajtów w WAR.EXE i działają w każdej grze uruchomionej z tego "
+                            "katalogu, także w kampanii i w zapisanych grach. Oryginał zostaje obok jako "
+                            "WAR.EXE.war1edit-orig; odznacz łatkę, by ją zdjąć.",
+                            "The patches change a few bytes of WAR.EXE and work in every game started from this "
+                            "folder, the campaign and saved games too. The original stays beside it as "
+                            "WAR.EXE.war1edit-orig; untick a patch to take it off."),
+    "patch.pictures": ("Wszystkie jednostki widoczne w każdej misji", "Every unit visible in every mission"),
+    "patch.pictures.about": ("Stwory z lochów, postacie i stolice mają obrazki u każdego gracza i w każdej misji. "
+                             "Gra zajmuje ok. 0,8 MB pamięci więcej. Żywiołak ognia i demon mają poza lochami "
+                             "trochę inne kolory, zamki na bagnach i w lochach też.",
+                             "Dungeon creatures, characters and capitals have pictures for every player in every "
+                             "mission. The game takes about 0.8 MB more memory. Outside dungeons the fire "
+                             "elemental and the daemon are coloured a little differently, and so are the castles "
+                             "in swamps and dungeons."),
+    "patches.done": ("WAR.EXE zmieniony. Zmiana działa od następnego uruchomienia gry.",
+                     "WAR.EXE changed. The change works from the next start of the game."),
+    "restore.all.confirm": ("Przywrócić oryginalne pliki gry? Wszystkie zainstalowane scenariusze znikną z gry "
+                            "(pliki scenariuszy zostają), łatki WAR.EXE też.",
+                            "Restore the original game files? Every installed scenario will be removed from "
+                            "the game (scenario files stay), and so will the WAR.EXE patches."),
     "restore.all.done": ("Gra jest znów oryginalna.", "The game is original again."),
     "language.restart": ("Język zmieni się po ponownym uruchomieniu edytora.",
                          "The language will change after the editor is restarted."),
@@ -329,6 +347,11 @@ STRINGS: dict[str, tuple[str, str]] = {
                           "Choose a folder that holds a single copy of the game."),
     "err.not_archive": ("{path} nie jest poprawnym archiwum gry: {reason}",
                         "{path} is not a valid game archive: {reason}"),
+    "err.no_war_exe": ("W katalogu {dir} nie ma pliku WAR.EXE.", "No WAR.EXE file was found in {dir}."),
+    "err.unknown_exe": ("{path} to inna wersja gry niż ta z GOG (1.22h) albo plik już zmieniony innym narzędziem. "
+                        "Łatki pasują tylko do tamtej wersji, więc plik został bez zmian.",
+                        "{path} is another version of the game than the GOG one (1.22h), or a file already changed "
+                        "by another tool. The patches fit that version only, so the file was left as it is."),
     "err.no_backup": ("Brak kopii zapasowej {path}.", "The backup {path} is missing."),
     "err.backup_damaged": ("Kopia zapasowa {path} jest uszkodzona ({reason}). DATA.WAR nie został zmieniony.",
                            "The backup {path} is damaged ({reason}). DATA.WAR was not changed."),

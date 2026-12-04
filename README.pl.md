@@ -176,7 +176,11 @@ wyczyszczenie lub odbicie można cofnąć jednym krokiem.
   w misjach, które ich mają, a obie stolice tylko w obu ostatnich misjach, gdzie gracz może mieć
   stolicę swojej rasy (Stormwind Keep w misji Ludzie 12, Blackrock Spire w Orkowie 12; szkoli
   robotników jak ratusz). Jednostka bez obrazka i tak jest w grze, tyle że niewidzialna: edytor
-  ostrzega o tym przed instalacją.
+  ostrzega o tym przed instalacją. **Gra → Łatki gry…** pozwala to zmienić: łatka zmienia trzy
+  bajty w WAR.EXE (tylko w wersji z GOG), tak że każda jednostka ma obrazek u każdego gracza
+  w każdej misji. Gra zajmuje wtedy ok. 0,8 MB pamięci więcej; poza lochami żywiołak ognia i demon
+  mają trochę inne kolory, a stolice na bagnach i w lochach też. Oryginalny WAR.EXE zostaje obok
+  jako `WAR.EXE.war1edit-orig`; łatkę zdejmuje odznaczenie jej albo **Przywróć oryginalną grę…**.
 - Czcionka gry nie ma polskich liter, więc przy instalacji tracą one ogonki (ą → a, Ł → L);
   w pliku scenariusza tekst zostaje taki, jak go wpisano. Teksty nie mogą być dłuższe niż
   najdłuższe oryginalne: cele 39 znaków, odprawa 629. Lektor odprawy zostaje oryginalny.

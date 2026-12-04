@@ -23,6 +23,7 @@ from .install import (InstallError, SlotInfo, backup_path, check, find_data_war,
                       restore_all, restore_slot, slot_infos)
 from .level import (BRIEFING_MAX, OBJECTIVES_MAX, LevelError, encode_text, races, read_level, slot_number,
                     slot_race, victory_rule)
+from .patch import PATCHES, find_exe, patch_state, set_patches
 from .play import PlayError, dosbox_command, play
 from .pud import PudError
 from .scenario import GOLD_MAX, GOLD_MINE, GOLD_STEP, HEROES_MAX, MAP, PLAYERS, VICTORIES, Scenario, ScenarioError
@@ -158,7 +159,8 @@ class App(tk.Tk):
                            ("menu.game.install", g(self._cmd_install)),
                            ("menu.game.play", g(self._cmd_play)),
                            ("menu.game.restore_slot", g(self._cmd_restore_slot)),
-                           ("menu.game.restore_all", g(self._cmd_restore_all)))),
+                           ("menu.game.restore_all", g(self._cmd_restore_all)), None,
+                           ("menu.game.patches", g(self._cmd_patches)))),
         )
         for title, items in menus:
             menu = tk.Menu(bar, tearoff=False)
@@ -1093,7 +1095,8 @@ class App(tk.Tk):
         if not backup_path(data_war).exists():
             parts.append(t("install.first_backup", path=backup_path(data_war)))
         template = self.original.get(s.slot)
-        warnings = check(s, self.assets.footprints, victory_rule(template), races(template))
+        unseen = None if "pictures" in self._game_patches() else races(template)  # the patched game draws them all
+        warnings = check(s, self.assets.footprints, victory_rule(template), unseen)
         if warnings:
             lines = ["• " + t(key, **details) for key, details in warnings[:12]]
             if len(warnings) > 12:
@@ -1158,10 +1161,29 @@ class App(tk.Tk):
 
     def _cmd_restore_all(self) -> None:
         data_war = self._need_game()
+        patched = self._game_patches()
         if self._ask(t("restore.all.confirm")):
-            restore_all(data_war)
-            self.slots = slot_infos(data_war)
+            if patched:
+                set_patches(find_exe(Path(self.cfg["game_dir"])), set())
+            if not patched or backup_path(data_war).exists():  # patched only: no scenario was ever installed
+                restore_all(data_war)
+                self.slots = slot_infos(data_war)
             self._info(t("restore.all.done"))
+
+    def _game_patches(self) -> set[str]:
+        """The patches on in the game's WAR.EXE; none when it is missing or not a version the editor knows."""
+        with contextlib.suppress(InstallError):
+            return patch_state(find_exe(Path(self.cfg["game_dir"])))
+        return set()
+
+    def _cmd_patches(self) -> None:
+        self._need_game()
+        exe = find_exe(Path(self.cfg["game_dir"]))
+        on = patch_state(exe)
+        wanted = self._choose_patches(on)
+        if wanted is not None and wanted != on:
+            set_patches(exe, wanted)
+            self._info(t("patches.done"))
 
     # ---- dialogs ---------------------------------------------------------------------------
 
@@ -1209,6 +1231,27 @@ class App(tk.Tk):
         box.pack(padx=8, fill="both", expand=True)
         self._run_modal(window, box)
         return (chosen[0] if chosen else None), ticked.get()
+
+    def _choose_patches(self, on: set[str]) -> set[str] | None:
+        """Modal list of the WAR.EXE patches, ticked as they are now: the ones wanted, or None."""
+        window = self._modal(t("dialog.patches.title"))
+        ticks = {name: tk.BooleanVar(window, name in on) for name in PATCHES}
+        chosen: list[set[str]] = []
+
+        def accept(event=None):
+            chosen.append({name for name, ticked in ticks.items() if ticked.get()})
+            window.destroy()
+
+        self._buttons(window, accept)
+        window.bind("<Return>", accept)
+        ttk.Label(window, text=t("dialog.patches.hint"), wraplength=560, padding=8, justify="left").pack(anchor="w")
+        boxes = []
+        for name, ticked in ticks.items():
+            boxes.append(ttk.Checkbutton(window, text=t(f"patch.{name}"), variable=ticked))
+            boxes[-1].pack(anchor="w", padx=8, pady=(8, 0))
+            ttk.Label(window, text=t(f"patch.{name}.about"), wraplength=540, justify="left").pack(anchor="w", padx=28)
+        self._run_modal(window, boxes[0])
+        return chosen[0] if chosen else None
 
     def _number(self, text: str, what: str, lo: int, hi: int) -> int:
         if not text.strip().isdigit() or not lo <= int(text) <= hi:
