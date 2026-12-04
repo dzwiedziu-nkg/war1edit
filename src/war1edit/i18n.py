@@ -45,6 +45,24 @@ STRINGS: dict[str, tuple[str, str]] = {
     "menu.game.install": ("Zainstaluj w slocie…", "Install into slot…"),
     "menu.game.restore_slot": ("Przywróć slot…", "Restore slot…"),
     "menu.game.restore_all": ("Przywróć oryginalną grę…", "Restore original game…"),
+    "menu.game.play": ("Zagraj teraz", "Play now"),
+    "err.no_dosbox": ("Nie znalazłem DOSBoxa. Na Windows edytor używa DOSBoxa z katalogu gry (wydanie GOG), "
+                      "gdzie indziej polecenia „dosbox” — zainstaluj go.",
+                      "DOSBox was not found. On Windows the editor uses the DOSBox in the game's folder (GOG release), "
+                      "elsewhere the “dosbox” command — please install it."),
+    "play.started": ("Gra startuje. Edytor sam przejdzie do misji „{slot}” — nie klikaj w tym czasie w inne okna.",
+                     "The game is starting. The editor will take it to the mission “{slot}” — please do not click "
+                     "other windows meanwhile."),
+    "play.done": ("Misja „{slot}” powinna już trwać.", "The mission “{slot}” should be running now."),
+    "play.manual": ("Przejdź do misji sam: rozpocznij kampanię ({race}), w misji naciśnij Enter, wpisz "
+                    "„corwin of amber”, Enter, potem Enter, „{cheat}”, Enter.",
+                    "Go to the mission yourself: start the {race} campaign, in the mission press Enter, type "
+                    "“corwin of amber”, Enter, then Enter, “{cheat}”, Enter."),
+    "play.closed": ("Gra została zamknięta.", "The game was closed."),
+    "play.focus": ("Okno gry straciło fokus, więc edytor przestał w nim pisać.",
+                   "The game's window lost the focus, so the editor stopped typing into it."),
+    "play.no_typing": ("Edytor nie umie tu pisać w oknie gry (na Linuksie potrzebny jest program xdotool).",
+                       "The editor cannot type into the game's window here (on Linux it needs the xdotool program)."),
     "menu.view": ("Widok", "View"),
     "menu.view.zoom": ("Powiększenie", "Zoom"),
     "menu.view.language": ("Język", "Language"),

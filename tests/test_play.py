@@ -1,0 +1,63 @@
+"""Starting the game straight into a scenario's mission: the DOSBox command and the keys typed into the game."""
+from pathlib import Path
+
+import pytest
+
+from war1edit.play import PlayError, dosbox_command, key_script
+
+
+def typed(script):
+    return [keys for _, keys in script]
+
+
+def test_the_first_mission_of_a_race_needs_no_cheat():
+    assert typed(key_script(117)) == [["Return"], ["Return"], ["h"], ["Return"], ["Return"]]
+    assert typed(key_script(118)) == [["Return"], ["Return"], ["o"], ["Return"], ["Return"]]
+    assert all(wait > 0 for wait, _ in key_script(117))
+
+
+def test_later_missions_are_reached_with_the_level_skip_cheat():
+    keys = typed(key_script(123))  # Humans 4
+    assert keys[:3] == [["Return"], ["Return"], ["h"]]
+    assert "corwin of amber" in keys and "human4" in keys and keys[-1] == ["Return"]
+    assert "orc12" in typed(key_script(140)) and typed(key_script(140))[2] == ["o"]
+
+
+def gog_game(root: Path, with_cd: bool = True) -> Path:
+    (root / "DOSBOX").mkdir(parents=True)
+    (root / "DOSBOX" / "DOSBox.exe").write_bytes(b"")
+    (root / "__support" / "app").mkdir(parents=True)
+    (root / "__support" / "app" / "dosbox_warcraft.conf").write_text("[cpu]\ncycles=fixed 30000\n")
+    (root / "WAR.EXE").write_bytes(b"")
+    if with_cd:
+        (root / "WAR1.CUE").write_text("FILE WAR1.BIN BINARY\n")
+    return root
+
+
+def test_windows_uses_the_dosbox_that_comes_with_the_game(tmp_path):
+    game = gog_game(tmp_path / "Warcraft")
+    command = dosbox_command(game, tmp_path / "conf", windows=True)
+    assert command[0] == str(game / "DOSBOX" / "DOSBox.exe")
+    confs = [Path(command[i + 1]) for i, arg in enumerate(command) if arg == "-conf"]
+    assert confs[0] == game / "__support" / "app" / "dosbox_warcraft.conf"  # the player's own graphics settings
+    ours = confs[-1].read_text()
+    assert f'mount c "{game}"' in ours and f'imgmount d "{game / "WAR1.CUE"}" -t iso' in ours
+    assert ours.rstrip().endswith("war.exe\nexit") and "-noconsole" in command
+
+
+def test_elsewhere_the_system_dosbox_runs_without_the_cd_if_there_is_none(tmp_path, monkeypatch):
+    game = gog_game(tmp_path / "game", with_cd=False)
+    monkeypatch.setattr("shutil.which", lambda name: "/usr/bin/dosbox" if name == "dosbox" else None)
+    command = dosbox_command(game, tmp_path / "conf", windows=False)
+    assert command[0] == "/usr/bin/dosbox" and command.count("-conf") == 1  # the Windows settings do not fit here
+    assert "imgmount" not in Path(command[command.index("-conf") + 1]).read_text()
+
+
+def test_no_dosbox_is_reported(tmp_path, monkeypatch):
+    game = tmp_path / "game"
+    game.mkdir()
+    monkeypatch.setattr("shutil.which", lambda name: None)
+    with pytest.raises(PlayError):
+        dosbox_command(game, tmp_path / "conf", windows=False)
+    with pytest.raises(PlayError):
+        dosbox_command(game, tmp_path / "conf", windows=True)

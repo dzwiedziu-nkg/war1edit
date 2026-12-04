@@ -320,3 +320,25 @@ def test_decorations_have_a_palette_of_their_own(app, game_dir):
     assert app.tile == 248
     app.new_scenario(123, False)
     assert app.decorations == list(DECORATIONS[2])
+
+
+def test_play_now_installs_and_starts_the_game_in_the_mission(app, game_dir, tmp_path, monkeypatch):
+    import shutil
+    copy = tmp_path / "game"
+    shutil.copytree(game_dir / "DATA", copy / "DATA")
+    started = []
+    monkeypatch.setattr("war1edit.app.play", lambda folder, slot, conf, done: started.append((folder, slot, done)))
+    monkeypatch.setattr(app, "_ask", lambda message: pytest.fail("no question when there is nothing to warn about"))
+    app.open_game(copy)
+    from war1edit.install import backup_path, find_data_war
+    backup_path(find_data_war(copy)).write_bytes(find_data_war(copy).read_bytes())  # installed before: no first-time question
+    app.new_scenario(123, True)
+    app.editor.update(gold=[999, 0, 0, 0, 0])
+    app._cmd_play()
+    assert [(folder, slot) for folder, slot, _ in started] == [(copy, 123)]
+    assert next(info for info in app.slots if info.slot == 123).modified and app._play_note in app.status.cget("text")
+    seen = []
+    monkeypatch.setattr(app, "_info", seen.append)
+    started[0][2]("play.focus")  # typing stopped half way: the player is told how to go on by hand
+    app.update()
+    assert seen and "corwin of amber" in seen[0] and "human4" in seen[0]

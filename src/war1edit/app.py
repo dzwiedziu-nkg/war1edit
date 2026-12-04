@@ -18,7 +18,8 @@ from .gfx import (DECORATIONS, FLAG_COLORS, TILE, UNIT_NAMES, Assets, GfxError, 
 from .i18n import LANGUAGES, default_language, set_language, t
 from .install import (InstallError, SlotInfo, backup_path, check, find_data_war, install, original_levels,
                       restore_all, restore_slot, slot_infos)
-from .level import BRIEFING_MAX, OBJECTIVES_MAX, LevelError, encode_text, read_level, slot_race
+from .level import BRIEFING_MAX, OBJECTIVES_MAX, LevelError, encode_text, read_level, slot_number, slot_race
+from .play import PlayError, play
 from .scenario import GOLD_MAX, GOLD_MINE, GOLD_STEP, MAP, PLAYERS, Scenario, ScenarioError
 from .terrain import Terrain
 
@@ -37,7 +38,7 @@ PALETTE_COLUMNS, PALETTE_CELL = 8, 2 * TILE
 MINE_GOLD_DEFAULT = 10000
 NEUTRAL = PLAYERS - 1
 EXTENSION = ".w1s"
-ERRORS = (InstallError, ScenarioError, LevelError, GfxError, ArchiveError, OSError)
+ERRORS = (InstallError, ScenarioError, LevelError, GfxError, ArchiveError, PlayError, OSError)
 TEXT_WIDGETS = ("Entry", "TEntry", "Spinbox", "TSpinbox", "Text", "TCombobox")
 
 
@@ -90,6 +91,7 @@ class App(tk.Tk):
         self._palette: dict[str, tuple] = {}   # tool -> (tiles shown, their picture, the mark around the chosen one)
         self._redraw = self._reshow = None
         self._fill_from: tuple[int, int] | None = None
+        self._play_note = ""                   # what "Play now" is doing, shown in the status bar
         self._button = 0
         self._hover = self._last = (0, 0)
         self._build_menu()
@@ -131,6 +133,7 @@ class App(tk.Tk):
                                ("menu.scenario.slot", g(self._cmd_change_slot)))),
             ("menu.game", (("menu.game.choose", g(self._cmd_choose_game)), None,
                            ("menu.game.install", g(self._cmd_install)),
+                           ("menu.game.play", g(self._cmd_play)),
                            ("menu.game.restore_slot", g(self._cmd_restore_slot)),
                            ("menu.game.restore_all", g(self._cmd_restore_all)))),
         )
@@ -711,7 +714,7 @@ class App(tk.Tk):
             tile = s.tiles[y * MAP + x] if 0 <= x < MAP and 0 <= y < MAP else "-"
             text = t("status.map", slot=self._slot_name(info), goal=info.objectives.replace("\n", " "),
                      x=x, y=y, tile=tile)
-        self.status.configure(text=text)
+        self.status.configure(text=f"{self._play_note}   ·   {text}" if self._play_note else text)
 
     def _refresh(self) -> None:
         if self._redraw is not None:
@@ -826,7 +829,9 @@ class App(tk.Tk):
             self._changed()
             self._info(t("slot.changed", slot=self._slot_label(info)))
 
-    def _cmd_install(self) -> None:
+    def _install_scenario(self, always_ask: bool) -> str | None:
+        """Installs the scenario in its slot after asking -- for Play only when there is something to warn about.
+        Returns the slot's name, or None when the player said no."""
         editor, data_war = self._need_scenario(), self._need_game()
         s = editor.scenario
         s.validate()
@@ -840,11 +845,38 @@ class App(tk.Tk):
             if len(warnings) > 12:
                 lines.append(t("install.more", n=len(warnings) - 12))
             parts.append(t("install.warnings") + "\n" + "\n".join(lines))
-        if not self._ask("\n\n".join(parts)):
-            return
+        if (always_ask or len(parts) > 1) and not self._ask("\n\n".join(parts)):
+            return None
         install(data_war, s)
         self.slots = slot_infos(data_war)
-        self._info(t("install.done", slot=label))
+        return label
+
+    def _cmd_install(self) -> None:
+        label = self._install_scenario(always_ask=True)
+        if label:
+            self._info(t("install.done", slot=label))
+
+    def _cmd_play(self) -> None:
+        """Installs the scenario and starts the game in its mission. No dialog may open while the editor types into
+        the game: it would take the focus. So progress goes to the status bar, trouble to a dialog at the end."""
+        label = self._install_scenario(always_ask=False)
+        if label is None:
+            return
+        slot = self.editor.scenario.slot
+        manual = t("play.manual", race=t(f"race.{slot_race(slot)}"),
+                   cheat=f"{('human', 'orc')[slot_race(slot)]}{slot_number(slot)}")
+
+        def done(note):
+            def show():
+                self._play_note = t("play.done", slot=label) if note is None else ""
+                self._update_status()
+                if note is not None:
+                    self._info(t(note) + ("" if note == "play.closed" else "\n\n" + manual))
+            self.after(0, show)
+
+        play(Path(self.cfg["game_dir"]), slot, (self._config_path or config.config_path()).parent, done)
+        self._play_note = t("play.started", slot=label)
+        self._update_status()
 
     def _cmd_restore_slot(self) -> None:
         data_war = self._need_game()

@@ -67,6 +67,8 @@ get a band of coast; at this size the band takes a good part of a narrow river:
 - **Python 3.12 or newer** with Tk, and [uv](https://docs.astral.sh/uv/). On Linux install the
   `python3-tk` package; the editor uses the system Python there, because only its Tk draws smooth
   fonts. On Windows `uv` fetches Python by itself.
+- For **Play now** only: DOSBox — on Windows the one in the GOG game folder is used; on Linux install the
+  `dosbox` package, and `xdotool` so that the editor can take the game to the mission.
 - For the export only: WarCraft II (Battle.net Edition) if you want to open the result.
 
 ## Getting started
@@ -88,7 +90,9 @@ uv run war1edit
    depending on the tool; the hint in the side panel says which. Undo is Ctrl+Z, redo Ctrl+Y.
 4. **Scenario → Settings…** for resources, allowed units and buildings, and the texts.
 5. **File → Save** writes a `.w1s` file (JSON, no game graphics in it).
-6. **Game → Install into slot…**, then start the game and play that mission.
+6. **Game → Install into slot…**, then start the game and play that mission. Or **Game → Play now**:
+   the editor installs the scenario, starts the game in DOSBox and takes it to that mission by typing
+   what a player would (the game's level-skip cheat); do not click other windows for those ~40 seconds.
 7. **Game → Restore slot…** or **Restore original game…** puts things back.
 
 ## Good to know

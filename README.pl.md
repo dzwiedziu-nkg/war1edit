@@ -70,6 +70,8 @@ rzeki:
 - **Python 3.12 lub nowszy** z Tk oraz [uv](https://docs.astral.sh/uv/). Na Linuksie zainstaluj
   pakiet `python3-tk`; edytor używa tam systemowego Pythona, bo tylko jego Tk rysuje wygładzone
   czcionki z polskimi znakami. Na Windows `uv` sam ściąga Pythona.
+- Tylko do **Zagraj teraz**: DOSBox — na Windows edytor bierze ten z katalogu gry (wydanie GOG); na
+  Linuksie zainstaluj pakiet `dosbox`, a także `xdotool`, żeby edytor mógł przejść w grze do misji.
 - Tylko do eksportu: WarCraft II (Battle.net Edition), jeśli chcesz otworzyć wynik.
 
 ## Pierwsze kroki
@@ -92,7 +94,9 @@ uv run war1edit
    od narzędzia — mówi o tym podpowiedź w panelu bocznym. Cofanie: Ctrl+Z, ponawianie: Ctrl+Y.
 4. **Scenariusz → Ustawienia…** — zasoby, dozwolone jednostki i budynki, teksty.
 5. **Plik → Zapisz** — scenariusz to plik `.w1s` (JSON, bez grafik z gry).
-6. **Gra → Zainstaluj w slocie…**, potem uruchom grę i zagraj tę misję.
+6. **Gra → Zainstaluj w slocie…**, potem uruchom grę i zagraj tę misję. Albo **Gra → Zagraj teraz**:
+   edytor instaluje scenariusz, uruchamia grę w DOSBox-ie i sam przechodzi do tej misji, wpisując to,
+   co wpisałby gracz (kod przeskoku poziomów gry); przez te ok. 40 sekund nie klikaj w inne okna.
 7. **Gra → Przywróć slot…** albo **Przywróć oryginalną grę…** cofa zmiany.
 
 ## Co trzeba wiedzieć
