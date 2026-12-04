@@ -195,3 +195,32 @@ def test_units_the_game_cannot_draw_for_their_side_are_reported():
     assert not invisible(s, None) and "warn.invisible" not in [key for key, _ in check(s, {})]
     s.slot, s.units = 139, [Unit(1, 1, keep, 0), Unit(9, 1, spire, 0), Unit(20, 1, spire, 1)]
     assert invisible(s, (0, 1)) == [("Blackrock Spire", 0, 1, 9, 1)]  # player 0 gets the capital of his own race
+
+
+def test_characters_have_their_pictures_only_in_their_missions_whoever_owns_them():
+    from war1edit.install import check
+    from war1edit.scenario import Scenario, Unit
+    s = Scenario.blank(117, 0, 1)
+    s.units = [Unit(1, 1, 0, 0), Unit(3, 1, 15, 4)]  # a footman and a captive (neutral) Lothar in Humans 1
+    assert [d["name"] for key, d in check(s, {}, races=(0, 1)) if key == "warn.invisible"] == ["Lothar"]
+    s.slot = 123  # Humans 4, where the game has his picture
+    assert "warn.invisible" not in [key for key, _ in check(s, {}, races=(0, 1))]
+
+
+def test_an_unwinnable_goal_is_warned_about_before_invisible_units():
+    """The install dialog shows the first twelve warnings only."""
+    from war1edit.install import check
+    from war1edit.scenario import Scenario, Unit
+    s = Scenario.blank(117, 0, 1)
+    s.units = [Unit(2 * k, 1, kind, 0) for k, kind in enumerate((1, 3, 5, 7, 9, 11, 13, 19, 22, 23, 25, 27, 28))]
+    s.victory = 4  # bring heroes to an exit: there are neither
+    keys = [key for key, _ in check(s, {}, races=(0, 1))]
+    assert keys[:2] == ["warn.no_exit", "warn.no_heroes"] and keys.count("warn.invisible") == 13
+
+
+def test_a_race_the_game_does_not_know_raises_no_picture_warnings():
+    from war1edit.install import check
+    from war1edit.scenario import Scenario, Unit
+    s = Scenario.blank(117, 0, 1)
+    s.units = [Unit(1, 1, 0, 0)]
+    assert check(s, {}, races=(2, 1)) == []

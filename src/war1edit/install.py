@@ -192,10 +192,10 @@ def original_levels(original: Archive, tileset: int) -> list[Scenario]:
 
 def invisible(kind: int, player: int, slot: int, races: tuple[int, int]) -> bool:
     """Whether the game lacks the picture of a unit type for that player in that slot (see ART)."""
-    if player == 4 or kind not in ART:  # neutral units follow rules of their own, not worked out
-        return False
-    if slot not in ART_SLOTS.get(kind, {slot}):
+    if slot not in ART_SLOTS.get(kind, {slot}):  # whoever owns it
         return True
+    if player == 4 or kind not in ART:  # otherwise neutral units follow rules of their own, not worked out
+        return False
     if player == 0 and kind not in PLAYER_SHARED_ART:
         return not ART[kind] & (HUMAN_ART, ORC_ART)[races[0]]
     return not ART[kind] & ((HUMAN_ART, ORC_ART)[races[1]] | SHARED_ART)
@@ -224,19 +224,18 @@ def check(s: Scenario, footprints: dict[int, tuple[int, int]], slot_rule: tuple[
         taken |= inside
     if not any(u.player == 0 for u in s.units):
         found.append(("warn.no_player_units", {}))
-    unseen: dict[tuple[int, int], dict] = {}
-    for u in s.units:
-        if races is not None and invisible(u.type, u.player, s.slot, races):
-            unseen.setdefault((u.type, u.player), {"name": UNIT_NAMES[u.type], "player": u.player, "count": 0,
-                                                   "x": u.x, "y": u.y})["count"] += 1
-    found += [("warn.invisible", details) for details in unseen.values()]
     victory, heroes = slot_rule if s.victory is None else (s.victory, s.heroes)
     if victory & 4:  # bringing heroes out needs heroes and somewhere to bring them
         if not any(flag & EXIT_FLAG for flag in s.flags):
             found.append(("warn.no_exit", {}))
         if sum(u.player == 0 and u.type in HEROES for u in s.units) < heroes:
             found.append(("warn.no_heroes", {"n": heroes}))
-    return found
+    unseen: dict[tuple[int, int], dict] = {}  # last: the dialog shows the first twelve warnings only
+    for u in s.units:
+        if races is not None and {*races} <= {0, 1} and invisible(u.type, u.player, s.slot, races):
+            unseen.setdefault((u.type, u.player), {"name": UNIT_NAMES[u.type], "player": u.player, "count": 0,
+                                                   "x": u.x, "y": u.y})["count"] += 1
+    return found + [("warn.invisible", details) for details in unseen.values()]
 
 
 def install(data_war: Path, s: Scenario, slot: int | None = None) -> None:
