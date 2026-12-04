@@ -280,6 +280,27 @@ def test_every_original_level_exports_to_warcraft_2(game_archive):
                 assert kinds[pud.LIGHT_GRASS] > kinds[pud.LIGHT_COAST] > 0 and kinds[pud.FOREST] > 0, (slot, kinds)
 
 
+def test_the_capital_in_the_last_missions_stays_together(game_archive):
+    import struct
+    from war1edit import pud
+    from war1edit.export import _bases, export_pud
+    from war1edit.gfx import FIRST_BUILDING, Assets
+    from war1edit.level import read_level
+    from war1edit.scenario import GOLD_MINE
+    for slot in (139, 140):  # the enemy capital, player 3, with Stormwind Keep or Blackrock Spire
+        s, assets = read_level(game_archive, slot), Assets.load(game_archive, game_archive.get(slot))
+        capital = {i for i, u in enumerate(s.units) if u.player == 3 and FIRST_BUILDING <= u.type < GOLD_MINE}
+        assert [len(capital & set(base)) for base, _ in _bases(s, assets.footprints) if capital & set(base)] == [len(capital)]
+        width = []
+        for compact in (False, True):
+            data, notes = export_pud(s, _terrains(game_archive)[s.tileset], assets.tiles, assets.footprints, 2, compact)
+            unit = pud.parse_pud(data)["UNIT"]
+            xs = [x for x, y, kind, player, _ in (struct.unpack_from("<HHBBH", unit, i) for i in range(0, len(unit), 8))
+                  if player == 3 and kind in pud.UNIT_SIZE and pud.UNIT_SIZE[kind][0] > 1]
+            width.append(max(xs) - min(xs))
+        assert width[1] < width[0] * 0.8, (slot, width)  # kept at its own size, not spread out twice as wide
+
+
 def test_a_scenario_can_choose_its_own_victory(game_archive):
     """The game reads the mission's goal from the level description (word 0x8E; 0x92 counts heroes to bring out)."""
     import struct

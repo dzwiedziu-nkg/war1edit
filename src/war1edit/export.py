@@ -31,7 +31,9 @@ ERAS = (pud.ERA_FOREST, pud.ERA_SWAMP, pud.ERA_WASTELAND)
 ON_A_TIE = (pud.LIGHT_COAST, pud.LIGHT_WATER, pud.DARK_COAST, pud.DARK_GRASS, pud.LIGHT_GRASS, pud.FOREST, pud.MOUNTAINS)
 GOLD_PER_UNIT = 2500
 NO_GOING = (pud.LIGHT_WATER, pud.DARK_WATER, pud.FOREST, pud.MOUNTAINS)
-BASE_GAP, MINE_GAP = 2, 4  # buildings this close are one base (in the originals mostly a road apart); a mine this close is its mine
+# buildings this close are one base: in the originals mostly a road apart, in the capitals of both last missions
+# up to three cells (no two bases of one player are closer than seven); a mine this close is the base's mine
+BASE_GAP, MINE_GAP = 3, 4
 WALL_GAP = 4  # a wall of the base's owner this close to its buildings is its wall (in the originals 0-3 cells out)
 STRETCH = (1, 1.25, 1.5, 1.75, 2)  # how much a base kept compact may still grow, to give its bigger buildings room
 

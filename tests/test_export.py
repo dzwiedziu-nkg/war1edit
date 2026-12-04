@@ -160,6 +160,14 @@ def placed(units):
     return {(kind, player): [(x, y) for x, y, k, p, _ in units if (k, p) == (kind, player)] for _, _, kind, player, _ in units}
 
 
+def test_buildings_a_road_and_a_cell_apart_are_still_one_base():
+    """The capitals of both last missions have parts three cells apart; no two bases of one player are that close."""
+    s = Scenario.blank(117, 0, test_terrain.LAND)
+    s.units = [Unit(10, 10, FARM_1, 0), Unit(13, 10, FARM_1, 0), Unit(18, 10, FARM_1, 0), Unit(21, 10, FARM_1, 0),
+               Unit(40, 10, FARM_1, 0), Unit(43, 10, FARM_1, 0)]  # seven cells further on: another base
+    assert sorted(sorted(base) for base, _ in _bases(s, FOOTPRINTS)) == [[0, 1, 2, 3], [4, 5]]
+
+
 def test_touching_walls_stay_with_their_owners_bases():
     s = Scenario.blank(117, 0, test_terrain.LAND)
     s.units = [Unit(10, 10, FARM_1, 0), Unit(13, 10, FARM_1, 0),
