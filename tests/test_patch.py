@@ -7,7 +7,7 @@ import pytest
 from war1edit.install import InstallError
 from war1edit.patch import backup_path, find_exe, outdated, patch_state, set_patches
 
-ALL_PICTURES = "3c9211e0171457ddd75b78a8c30c887ff6001ba4a32400d8aeb24762f9cada52"  # both verified in DOSBox
+ALL_PICTURES = "633becab594f3076b37a0d8f461ca11f58827366b46b546b58f3e813b1f04953"  # both verified in DOSBox
 # what war1edit 0.3.0 put in: every opponent's unit came out in exchanged colours
 OLD_PICTURES = ((0x1F63E, b"\x74", b"\xEB"), (0x47C15, b"\x40", b"\xE0"), (0x47C17, b"\x80", b"\xE0"))
 OLD_PICTURES_HASH = "343ca5178f30d7e3b79c0caf4bd14d8e6e7c4efb4f948313a798048aacd29b3b"
@@ -47,7 +47,7 @@ def test_the_pictures_patch_of_an_earlier_editor_is_known_and_brought_up_to_date
     exe.write_bytes(blob)
     assert hashlib.sha256(blob).hexdigest() == (OLD_ALL_THREE if others else OLD_PICTURES_HASH)
     assert patch_state(exe) == others | {"pictures"} and outdated(exe)
-    set_patches(exe, patch_state(exe))
+    set_patches(exe)  # as they are, in their present form
     assert patch_state(exe) == others | {"pictures"} and not outdated(exe)
     if not others:
         assert hashlib.sha256(exe.read_bytes()).hexdigest() == ALL_PICTURES
@@ -131,7 +131,7 @@ def test_a_units_patch_missing_one_field_is_not_recognised(exe):
 
 
 UNITS_AND_LEVEL = "0301ac3ce194c91e078e98a0041e7fef6058f511e39f25f78b8af346ccae575a"  # both verified in DOSBox
-ALL_THREE = "89ffbbf7d7e3dd4b6cf4762f3785e9a91687f0cb02cd93149229783e64f8af5b"
+ALL_THREE = "c6946f6d4d834748af79b5025adf6fb5a91ea8aa2e4d5194c641a0605e24cfe0"  # verified in DOSBox
 
 
 def test_bigger_levels_need_and_bring_the_units_patch(exe):

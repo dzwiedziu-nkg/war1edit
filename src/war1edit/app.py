@@ -1293,8 +1293,9 @@ class App(tk.Tk):
             exe = find_exe(Path(self.cfg["game_dir"]))
             on = patch_state(exe)
             if renew and outdated(exe):
-                with contextlib.suppress(InstallError):  # an unwritable WAR.EXE keeps the patch it has
-                    set_patches(exe, on)
+                # an unwritable WAR.EXE keeps the patch it has: the next install tries again, Game patches says why
+                with contextlib.suppress(InstallError):
+                    set_patches(exe)
             return on
         return set()
 

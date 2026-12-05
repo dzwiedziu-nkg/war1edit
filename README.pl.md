@@ -213,7 +213,8 @@ wartości scenariusz znów dziedziczy je ze slotu.
   dostaje kolory swojej strony: jednostki i budynki gracza mają kolor jego rasy (ludzie niebieski,
   orkowie czerwony), a przeciwników ten drugi, niezależnie od ich rasy. Stwory niczyjej rasy (ogr,
   żywiołak ognia) wyglądają jak w oryginale, gdy należą do komputera; własne stwory gracza noszą
-  niebieski. Gra zajmuje wtedy ok. 0,8 MB pamięci więcej; poza lochami żywiołak ognia i demon
+  niebieski. Medivh zachowuje swoje kolory po obu stronach. Gra zajmuje wtedy ok. 0,8 MB pamięci
+  więcej; poza lochami żywiołak ognia i demon
   mają trochę inne kolory, a stolice na bagnach i w lochach też. Gra załatana przez war1edit 0.3.0,
   który pokazywał każdego przeciwnika w złym kolorze, dostaje obecną łatkę przy najbliższej
   instalacji scenariusza albo po zatwierdzeniu okna **Łatki gry…**. Oryginalny WAR.EXE zostaje obok

@@ -77,7 +77,7 @@ _LEVEL = (
 # The end of the game's picture loader, rewritten in place. Each kind of unit gets its picture twice, once for the
 # player and once for the opponents, one of the two with red and blue exchanged: the opponents' copy for art of the
 # player's race, the player's copy for everything else. So the stock missions look as they did, and what the stock
-# game never drew comes out in its side's colours.
+# game never drew comes out in its side's colours. The two copies are always two blocks: the game frees each.
 _PICTURES_CODE = bytes.fromhex(
     "0fb711"        # cc73 movzx edx, word [ecx]   the kind's row in the table
     "894304"        # cc76 mov [ebx+4], eax        the player's copy
@@ -88,15 +88,23 @@ _PICTURES_CODE = bytes.fromhex(
     "83c304"        # cc83 add ebx, 4              no: the player's copy does
     "89f2"          # cc86 mov edx, esi
     "e8f7fdffff"    # cc88 call ca84               the game's own copy-in-the-other-colours
-    "8903"          # cc8d mov [ebx], eax
-    "5b"            # cc8f pop ebx
-    "eb28")         # cc90 jmp ccba                on to the next row
+    "6683ff0e"      # cc8d cmp di, 14              Medivh? His row says Orc, his robe is in the Human colour:
+    "7511"          # cc91 jne cca4                both of his copies keep it
+    "50"            # cc93 push eax
+    "89f2"          # cc94 mov edx, esi
+    "e8e9fdffff"    # cc96 call ca84               the colours exchanged back, in a block of its own (the game
+    "870424"        # cc9b xchg eax, [esp]         frees every copy separately)
+    "e8dd5a0100"    # cc9e call 22780              the first copy is not needed
+    "58"            # cca3 pop eax
+    "8903"          # cca4 mov [ebx], eax
+    "5b"            # cca6 pop ebx
+    "eb11")         # cca7 jmp ccba                on to the next row
 # name -> (stock file offset, stock bytes, new bytes), sorted by offset; see docs/war-exe-notes.md
 PATCHES = {
     # every unit picture for every side in every mission: every row of the table wanted, no slot check, both copies
     "pictures": ((0x1F616, b"\x09\xD0", b"\xB4\xE0"), (0x1F63E, b"\x74", b"\xEB"),
-                 (0x1F673, bytes.fromhex("31d2668b110fb76c240885ea74140fb76c240485ea740789f2e8f3fdffff89"),
-                  _PICTURES_CODE)),
+                 (0x1F673, bytes.fromhex("31d2668b110fb76c240885ea74140fb76c240485ea740789f2e8f3fdffff8903"
+                                         "eb06c7030000000031d2668b1131c0668b44240485c2"), _PICTURES_CODE)),
     "units": _units(),
     "level": _LEVEL,
 }
@@ -165,8 +173,10 @@ def outdated(exe: Path) -> bool:
     return _read(exe)[2]
 
 
-def set_patches(exe: Path, wanted: set[str]) -> None:
-    stock = _read(exe)[0]
+def set_patches(exe: Path, wanted: set[str] | None = None) -> None:
+    """Puts on exactly the wanted patches, in their present form; None renews the ones that are on."""
+    stock, on, _ = _read(exe)
+    wanted = on if wanted is None else wanted
     backup = backup_path(exe)
     if not backup.exists():
         _replace_file(backup, bytes(stock))

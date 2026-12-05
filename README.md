@@ -206,7 +206,8 @@ the scenario inherit them again.
   game never drew gets its side's colours: the player's units and buildings are in the colour of his
   race (humans blue, orcs red) and the opponents' in the other one, whichever race they are. Creatures
   of neither race (ogre, fire elemental) look as in the original when they are the computer's; the
-  player's own wear blue. The patch takes about 0.8 MB more memory; outside dungeons the
+  player's own wear blue. Medivh keeps his own colours on either side. The patch takes about 0.8 MB
+  more memory; outside dungeons the
   fire elemental and the daemon come out a little off-colour, and so do the capitals in swamps and
   dungeons. A game patched by war1edit 0.3.0, which showed every opponent in the wrong colour, gets
   the present patch the next time the editor installs a scenario or you accept **Game patches…**.
