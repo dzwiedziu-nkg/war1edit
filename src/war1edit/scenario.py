@@ -131,7 +131,7 @@ class Scenario:
             if not isinstance(getattr(self, name), str):
                 raise ScenarioError(f"{name}: expected text")
 
-    def to_json(self) -> str:
+    def to_dict(self) -> dict:
         fields = asdict(self)
         for name, default in (("routes", None), ("victory", None), ("heroes", 1)):
             if fields[name] == default:  # files without them stay as older versions wrote them
@@ -139,7 +139,10 @@ class Scenario:
         # A file without the new fields stays version 1 so older editors open it; one with them is version 2,
         # which older editors refuse instead of dropping the fields on their next save.
         version = VERSION if fields.keys() & {"routes", "victory", "heroes"} else 1
-        return json.dumps({"format": FORMAT, "version": version, **fields})
+        return {"format": FORMAT, "version": version, **fields}
+
+    def to_json(self) -> str:
+        return json.dumps(self.to_dict())
 
     @classmethod
     def from_bytes(cls, data: bytes) -> "Scenario":
@@ -153,6 +156,13 @@ class Scenario:
     def from_json(cls, text: str) -> "Scenario":
         try:
             d = json.loads(text)
+        except (ValueError, TypeError) as e:
+            raise ScenarioError(f"damaged scenario file: {e!r}") from None
+        return cls.from_dict(d)
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "Scenario":
+        try:
             if d.get("format") != FORMAT or d.get("version") not in range(1, VERSION + 1):
                 raise ScenarioError(f"not a {FORMAT} file of version 1-{VERSION}: a newer war1edit may read it")
             routes = d.get("routes")

@@ -38,6 +38,9 @@ jako mapę WarCraft II.
 - **Instalacja i przywracanie.** Scenariusz zastępuje jedną misję kampanii. Przy pierwszej
   instalacji powstaje kopia zapasowa `DATA.WAR`, której edytor nigdy nie nadpisuje; w każdej
   chwili można z niej przywrócić jedną misję albo całą grę.
+- **Pakiety kampanii.** **Plik → Eksportuj kampanię…** zapisuje wszystkie zmienione misje zainstalowane
+  w grze w jednym pliku `.w1c`, który można udostępnić. **Gra → Zainstaluj kampanię…** wyświetla
+  listę slotów, zaznacza zmienione misje i pokazuje ostrzeżenia. Po potwierdzeniu instaluje całą kampanię.
 - **Eksport do WarCraft II** (`.pud`), w rozmiarze 64×64 albo przeskalowany do 128×128, także
   z bazami w dawnym rozmiarze; na wyeksportowanych mapach da się grać w samym WarCraft II.
 - **Import z WarCraft II**: Plik → Importuj z WarCraft II… otwiera mapę `.pud` jako niezapisany scenariusz.

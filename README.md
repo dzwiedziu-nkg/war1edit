@@ -38,6 +38,9 @@ it as a WarCraft II map.
 - **Install and restore.** A scenario replaces one campaign mission. The first install makes a
   backup of `DATA.WAR` that is never overwritten; one mission or the whole game can be restored
   from it at any time.
+- **Campaign packs.** **File → Export campaign…** bundles all modified missions from your game
+  into one shareable `.w1c` file. **Game → Install campaign…** lists the destination
+  slots, marks modified missions and shows warnings. Confirm once to install the whole pack.
 - **Export to WarCraft II** (`.pud`), at 64×64 or scaled to 128×128, with bases kept at their
   own size if you like; the maps play in WarCraft II itself.
 - **Import from WarCraft II**: File → Import from WarCraft II… opens a `.pud` as an unsaved scenario.

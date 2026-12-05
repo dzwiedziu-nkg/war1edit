@@ -9,6 +9,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from .archive import Archive, ArchiveError
+from .campaign import check_slots
 from .gfx import UNIT_NAMES
 from .i18n import t
 from .level import (UNITS_MAX, LevelError, briefing_entry, build_briefing, build_info, build_passable, build_terrain,
@@ -172,7 +173,17 @@ def _slot_entries(original: Archive, slot: int) -> list[int]:
 
 def slot_infos(data_war: Path) -> list[SlotInfo]:
     """The 24 campaign slots. Also proves that every original level is readable."""
+    return _slot_infos(data_war, *_archives(data_war))
+
+
+def installed_scenarios(data_war: Path) -> list[Scenario]:
+    """Read the modified slots and their contents from the same copy of DATA.WAR."""
     original, current = _archives(data_war)
+    return [read_level(current, info.slot, original.get(info.slot))
+            for info in _slot_infos(data_war, original, current) if info.modified]
+
+
+def _slot_infos(data_war: Path, original: Archive, current: Archive) -> list[SlotInfo]:
     try:
         infos = []
         for slot in SLOTS:
@@ -241,32 +252,41 @@ def check(s: Scenario, footprints: dict[int, tuple[int, int]], slot_rule: tuple[
 
 def install(data_war: Path, s: Scenario, slot: int | None = None, limit: int = UNITS_MAX) -> None:
     """Puts the scenario into a campaign slot (its own by default), making the backup first if needed."""
-    if len(s.units) > limit:
-        raise InstallError("err.too_many_units", count=len(s.units), limit=limit)
-    slot = s.slot if slot is None else slot
+    if slot is not None and slot != s.slot:
+        if slot_race(slot) != slot_race(s.slot):
+            raise InstallError("err.slot_mismatch")
+        s = replace(s, slot=slot, routes=None)  # changing slots loads the new slot's routes
+    install_many(data_war, [s], limit)
+
+
+def install_many(data_war: Path, scenarios: list[Scenario], limit: int = UNITS_MAX) -> None:
+    """Build every replacement before making the backup and writing DATA.WAR once."""
+    for s in scenarios:
+        s.validate()
+        if len(s.units) > limit:
+            raise InstallError("err.too_many_units", count=len(s.units), limit=limit)
+    check_slots(scenarios)
     original, current = _archives(data_war)
     if original is current:  # no backup yet: this file is about to become "the original"
         _check_game(current, data_war, "err.bad_game_data")
+    changed = set()
     try:
-        template = original.get(slot)
-        entries = _slot_entries(original, slot)
-        same_kind = tileset_of(template) == s.tileset and slot_race(slot) == slot_race(s.slot)
-        tile_count = len(original.get(refs(template).tileset)) // 8
+        for s in scenarios:
+            template = original.get(s.slot)
+            if tileset_of(template) != s.tileset:
+                raise InstallError("err.slot_mismatch")
+            tile_count = len(original.get(refs(template).tileset)) // 8
+            if max(s.tiles) >= tile_count:
+                raise InstallError("err.bad_tile", tile=max(s.tiles), count=tile_count)
+            entries = _slot_entries(original, s.slot)
+            contents = [build_info(template, s), build_terrain(s), build_passable(s), build_briefing(s)]
+            for entry, data in zip(entries, contents):
+                if current.get(entry) != data:
+                    current.put(entry, data)
+                    changed.add(entry)
     except (LevelError, ArchiveError, IndexError) as e:
         raise InstallError("err.bad_game_data", path=data_war, reason=e) from None
-    if not same_kind:
-        raise InstallError("err.slot_mismatch")
-    if max(s.tiles) >= tile_count:  # 2. a damaged or hand-edited scenario must not put nonsense into the game
-        raise InstallError("err.bad_tile", tile=max(s.tiles), count=tile_count)
-    if slot != s.slot:
-        s = replace(s, slot=slot, routes=None)  # changing slots loads the new slot's routes
-    contents = [build_info(template, s), build_terrain(s), build_passable(s), build_briefing(s)]
     ensure_backup(data_war)
-    changed = set()
-    for entry, data in zip(entries, contents):
-        if current.get(entry) != data:
-            current.put(entry, data)
-            changed.add(entry)
     write_archive(data_war, current, changed)
 
 
