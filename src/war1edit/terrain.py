@@ -75,6 +75,22 @@ def _stretch(middle: list, count: int) -> list | None:
     return middle[:count - count // 2] + middle[len(middle) - count // 2:]
 
 
+def _bridge_rectangles(cells: Iterable[tuple[int, int]]) -> Iterable[tuple[list[int], list[int]]]:
+    left = set(cells)
+    while left:
+        part, edge = set(), [next(iter(left))]
+        while edge:
+            cell = edge.pop()
+            if cell in left:
+                left.remove(cell)
+                part.add(cell)
+                edge += [(cell[0] + dx, cell[1] + dy) for dx, dy in ORTHOGONAL]
+        xs, ys = sorted({x for x, _ in part}), sorted({y for _, y in part})
+        w, h = len(xs), len(ys)
+        if len(part) == w * h and min(w, h) == BRIDGE_WIDTH and max(w, h) >= 2 * BRIDGE_END:
+            yield xs, ys
+
+
 @dataclass
 class Terrain:
     land: int                                             # the everyday land tile
@@ -473,22 +489,9 @@ class Terrain:
     def _learn_bridges(self, levels: list[Scenario]) -> None:
         found: dict[bool, Counter] = {}
         for s in levels:
-            left = {(i % MAP, i // MAP) for i, flag in enumerate(s.flags) if flag == BRIDGE_FLAG}
-            while left:
-                part, edge = set(), [next(iter(left))]
-                while edge:
-                    cell = edge.pop()
-                    if cell in left:
-                        left.discard(cell)
-                        part.add(cell)
-                        edge += [(cell[0] + dx, cell[1] + dy) for dx, dy in ORTHOGONAL]
-                xs, ys = sorted({x for x, _ in part}), sorted({y for _, y in part})
-                w, h = len(xs), len(ys)
-                if len(part) != w * h or (w == BRIDGE_WIDTH) == (h == BRIDGE_WIDTH):
-                    continue  # not a plain rectangle three cells wide
-                horizontal = h == BRIDGE_WIDTH
-                if max(w, h) < 2 * BRIDGE_END:
-                    continue
+            for xs, ys in _bridge_rectangles((i % MAP, i // MAP) for i, flag in enumerate(s.flags)
+                                              if flag == BRIDGE_FLAG):
+                horizontal = len(ys) == BRIDGE_WIDTH
                 if horizontal:
                     lines = tuple(tuple(s.tiles[y * MAP + x] for y in ys) for x in xs)
                 else:
@@ -527,20 +530,82 @@ class Terrain:
         mask |= (n and w and trees(-1, -1)) * NW | (n and e and trees(1, -1)) * NE
         return mask | (south and w and trees(-1, 1)) * SW | (south and e and trees(1, 1)) * SE
 
+    def _mirror_grounds(self, reflected: dict, horizontal: bool, fixed: set[int]) -> dict[int, int]:
+        """Match variants by how often each neighbour shape lies on each side in the originals."""
+        profiles: dict[int, Counter] = {}
+        for (shape, around), seen in self.context.items():
+            if shape == ALL_LAND or shape not in self.plain:
+                continue  # open land also contains paths and scenery
+            for tile, count in seen.items():
+                if tile not in fixed and self.corners.get(tile) == shape:
+                    profile = profiles.setdefault(tile, Counter())
+                    for side, neighbour in enumerate(around):
+                        profile[side, neighbour] += count
+        for tile, counts in profiles.items():
+            total = counts.total()
+            profiles[tile] = Counter({key: count / total for key, count in counts.items()})
+
+        sides = (0, 2, 1, 3) if horizontal else (3, 1, 2, 0)  # ORTHOGONAL: N, W, E, S
+        # Some grass tiles get the same learned corners for an inner and an outer bend, leaving the opposite
+        # shape missing. For those borders match variants between the same two grounds by their neighbours.
+        incomplete = {frozenset((a, b, c, d)) for a, b, c, d in self.plain if WATER not in (a, b, c, d)
+                      and ((b, a, d, c) not in self.plain or (c, d, a, b) not in self.plain)}
+        scores = []
+        for tile, profile in profiles.items():
+            shape = reflected[self.corners[tile]]
+            grounds = frozenset(shape)
+            flipped = Counter({(sides[side], reflected.get(n)): count for (side, n), count in profile.items()})
+            for other, counts in profiles.items():
+                other_shape = self.corners[other]
+                if shape == other_shape or (grounds in incomplete and grounds == frozenset(other_shape)):
+                    overlap = (flipped & counts).total()
+                    if overlap:
+                        scores.append((overlap, tile == other, tile, other))
+        twins = {}
+        for _, _, tile, other in sorted(scores, reverse=True):
+            if tile not in twins and other not in twins:
+                twins[tile], twins[other] = other, tile  # a second mirror restores the original variant
+        return twins
+
+    def _mirror_bridges(self, s: Scenario, horizontal: bool) -> set[tuple[int, int]]:
+        """Restore the picture inside each deck and return the cells to keep out of ground fitting."""
+        # A deck can have hand-edited flags, and a bank beside it can itself be marked as a bridge.
+        art = {(i % MAP, i // MAP) for i, tile in enumerate(s.tiles) if self.usual_flag.get(tile) == BRIDGE_FLAG}
+        marked = art | {(i % MAP, i // MAP) for i, flag in enumerate(s.flags) if flag == BRIDGE_FLAG}
+        decks = set()
+        for cells in (art, marked):
+            for xs, ys in _bridge_rectangles(cells - decks):
+                deck = [(x, y) for y in ys for x in xs]
+                pieces = [s.tiles[y * MAP + x] for y in (ys if horizontal else ys[::-1])
+                          for x in (xs[::-1] if horizontal else xs)]
+                for (x, y), tile in zip(deck, pieces):
+                    s.tiles[y * MAP + x] = tile
+                decks.update(deck)
+        for x, y in marked - decks:
+            beside_deck = any((x + dx, y + dy) in decks for dx, dy in ORTHOGONAL)
+            if beside_deck and WATER in self.corners.get(s.tiles[y * MAP + x], ()):
+                marked.remove((x, y))
+        return marked
+
     def fit_mirror(self, s: Scenario, horizontal: bool, decorations: Collection[int]) -> None:
         """Orient the tiles of a spatially reflected map, preserving hand-set passability."""
         # Fit pictures by tile identity, independently of passability edits. Like bridges, a decoration
         # can span several tiles and has no ground corners even if the originals suggest a shape for it.
         fixed = set(decorations)
-        visual = replace(s, flags=[BRIDGE_FLAG if tile in fixed or flag == BRIDGE_FLAG else self.usual_flag.get(tile, 0)
-                                   for tile, flag in zip(s.tiles, s.flags)])
+        bridges = self._mirror_bridges(s, horizontal)
+        visual = replace(s, flags=[BRIDGE_FLAG if tile in fixed or (i % MAP, i // MAP) in bridges
+                                   else self.usual_flag.get(tile, 0) for i, tile in enumerate(s.tiles)])
         order = (1, 0, 3, 2) if horizontal else (2, 3, 0, 1)
         reflected = {shape: tuple(shape[i] for i in order) for shape in set(self.corners.values())}
-        # Use the mirrored neighbours' final corners even when their tiles have not been picked yet.
+        twins = self._mirror_grounds(reflected, horizontal, fixed) if self.water is not None else {}
+        # The corner fitter needs the reflected neighbourhood even before its pictures have been picked.
         shapes = {(x, y): reflected.get(self._shape(visual, x, y)) for y in range(MAP) for x in range(MAP)}
         missing = []
         for (x, y), shape in shapes.items():
             i = y * MAP + x
+            if shape is not None and s.tiles[i] in twins:
+                s.tiles[i] = twins[s.tiles[i]]
+                continue
             if shape is None or shape == self.corners[s.tiles[i]]:
                 continue  # flat tiles include hand-placed decorations and alternative ground textures
             if shape in self.plain:
