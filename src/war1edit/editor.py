@@ -3,6 +3,8 @@ import copy
 from collections.abc import Collection
 from dataclasses import dataclass, replace
 
+from PIL import Image
+
 from .scenario import MAP, Route, Routes, Scenario, Segment, Unit, compress, expand
 from .terrain import Terrain
 
@@ -235,7 +237,7 @@ class Editor:
         self.paste_area(MapArea(self.scenario.tileset, w, h, [land] * (w * h), [flag] * (w * h), [], {}, {}), x1, y1)
 
     def mirror_map(self, horizontal: bool, footprints: dict[int, tuple[int, int]],
-                   decorations: Collection[int] = ()) -> None:
+                   decorations: Collection[int] = (), pictures: list[Image.Image] | None = None) -> None:
         s = self.scenario
 
         def flip(x, y, w=1, h=1):
@@ -260,7 +262,7 @@ class Editor:
         mirrored = replace(s, tiles=[s.tiles[i] for i in order], flags=[s.flags[i] for i in order], units=units,
                            roads=segments(s.roads), walls=segments(s.walls), camera=flip(*s.camera), routes=routes)
         if self.terrain:
-            self.terrain.fit_mirror(mirrored, horizontal, decorations)
+            self.terrain.fit_mirror(mirrored, horizontal, decorations, pictures)
         self._step()
         self.scenario = mirrored
 

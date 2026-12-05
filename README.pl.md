@@ -148,11 +148,11 @@ i naciśnij **Ctrl+V**, aby zastąpić w tym miejscu teren, przejezdność, jedn
 O przynależności budynku do obszaru decyduje jego lewe górne pole. **Delete** czyści zaznaczony
 obszar do zwykłego lądu. Aby uzyskać symetryczną mapę, skopiuj jedną połowę, odbij całą mapę
 w menu **Scenariusz** (lewo–prawo lub góra–dół) i wklej skopiowaną połowę na jej dawne miejsce.
-Odbicie obejmuje też punkty tras AI, również tych odziedziczonych ze slotu. Mosty zachowują swój
-wygląd, a brzegi i płycizny są rysowane na nowo dla strony, w którą teraz patrzą. W lochach meble
-z kilku kafelków (stół, pentagram) wychodzą z zamienionymi częściami: popraw je narzędziem
-**Dekoracje**. Każde wklejenie,
-wyczyszczenie lub odbicie można cofnąć jednym krokiem.
+Odbicie obejmuje też punkty tras AI, również tych odziedziczonych ze slotu. Części mostów i mebli
+w lochach zachowują kolejność. Brzegi, płycizny oraz krawędzie posadzek i ściany w lochach są
+dopasowywane do nowego położenia. Mur w lochu zawsze pokazuje lico od południa, więc odbicie
+góra–dół rysuje go o jeden rząd wyżej, a blokada przejścia przesuwa się razem z nim. Każde
+wklejenie, wyczyszczenie lub odbicie można cofnąć jednym krokiem.
 
 ## Strony, ulepszenia i ustawienia kampanii
 

@@ -1,14 +1,15 @@
 from copy import deepcopy
 
 import pytest
+from PIL import Image
 
 from test_terrain import (DARK, GLADE, SIGNPOST, blank, block, original_level, path_cells,
                           paths_drawn_right, seams_fit, wood_cells, woods_drawn_right)
 from war1edit.archive import Archive
 from war1edit.editor import Editor
-from war1edit.gfx import DECORATIONS
-from war1edit.install import find_data_war, original_levels
-from war1edit.scenario import MAP, Route, Segment, Unit, expand
+from war1edit.gfx import DECORATIONS, Assets
+from war1edit.install import BLOCKED_FLAGS, find_data_war, original_levels
+from war1edit.scenario import MAP, Route, Scenario, Segment, Unit, expand
 from war1edit.terrain import BRIDGE_FLAG, WATER, Terrain
 
 
@@ -196,3 +197,176 @@ def test_a_crossing_marked_by_hand_moves_like_any_other_ground(terrain):
     e.mirror_map(True, {}, [SIGNPOST])
     assert e.scenario.tiles[10 * MAP + MAP - 1 - 8] == SIGNPOST
     assert e.scenario.flags[10 * MAP + MAP - 1 - 8] == BRIDGE_FLAG
+
+
+@pytest.fixture(scope="module")
+def dungeon(game_dir):
+    arc = Archive.from_bytes(find_data_war(game_dir).read_bytes())
+    levels = original_levels(arc, 2)
+    return {s.slot: s for s in levels}, Terrain.learn(levels), Assets.load(arc, arc.get(131))
+
+
+def test_dungeon_tile_with_an_exact_twin_outside_the_training_maps():
+    s = Scenario.blank(123, 2, 0, 0)
+    terrain = Terrain.learn([s])
+    floor = Image.new("RGB", (16, 16))
+    left = floor.copy()
+    left.paste("red", (0, 0, 8, 16))
+    pictures = [floor, left, left.transpose(Image.Transpose.FLIP_LEFT_RIGHT)]
+    s.tiles[:2] = [1, 9000]
+    e = Editor(s, terrain=terrain)
+    e.mirror_map(True, {}, pictures=pictures)
+    assert e.scenario.tiles[MAP - 2:MAP] == [9000, 2]
+    e.mirror_map(True, {}, pictures=pictures)
+    assert e.scenario.tiles == s.tiles
+
+
+@pytest.mark.parametrize("horizontal", [True, False])
+def test_dungeon_furniture_stays_assembled(dungeon, horizontal):
+    levels, terrain, assets = dungeon
+    s = deepcopy(levels[131])
+    s.flags[12 * MAP + 30] = 0x20  # a hand-marked quarter of the pentagram
+    e = Editor(s, terrain=terrain)
+    e.mirror_map(horizontal, assets.footprints, DECORATIONS[2], assets.tiles)
+    for x, y, w, h in ((30, 12, 2, 2),   # pentagram
+                       (26, 9, 2, 2),    # bookcase built into a wall
+                       (31, 9, 2, 2),    # cupboard and barrel
+                       (34, 12, 2, 1),   # set table
+                       (33, 14, 4, 1)):  # table with a chair at either end
+        mx, my = (MAP - x - w, y) if horizontal else (x, MAP - y - h)
+        assert block(e.scenario, mx, my, w, h) == block(s, x, y, w, h)
+    mx, my = (MAP - 1 - 30, 12) if horizontal else (30, MAP - 1 - 12)
+    assert e.scenario.flags[my * MAP + mx] == 0x20  # the mark stays where it was reflected to
+    assert sorted(e.scenario.flags) == sorted(s.flags)
+    if horizontal:  # only a wall redrawn a row higher takes passability along, and that needs a top-bottom mirror
+        assert e.scenario.flags == [s.flags[y * MAP + MAP - 1 - x] for y in range(MAP) for x in range(MAP)]
+    if horizontal:
+        e.mirror_map(horizontal, assets.footprints, DECORATIONS[2], assets.tiles)
+        assert e.scenario.tiles == s.tiles and e.scenario.flags == s.flags
+
+
+def test_dungeon_entrance_reflected_to_the_far_edge_walls_nobody_in(dungeon):
+    levels, terrain, assets = dungeon
+    s = levels[123]
+    e = Editor(s, terrain=terrain)
+    e.mirror_map(False, assets.footprints, DECORATIONS[2], assets.tiles)
+    r = e.scenario
+    # Set upright, the arch would stand between the arriving party and the cave.
+    for y in range(6):
+        assert r.flags[(MAP - 1 - y) * MAP + 53:][:4] == s.flags[y * MAP + 53:][:4]
+    assert [(u.x, u.y) for u in r.units] == [(u.x, MAP - 1 - u.y) for u in s.units]
+
+
+def test_dungeon_door_stays_upright_in_its_doorway(dungeon):
+    levels, terrain, assets = dungeon
+    s = levels[132]
+    e = Editor(s, terrain=terrain)
+    e.mirror_map(False, assets.footprints, DECORATIONS[2], assets.tiles)
+    assert block(e.scenario, 22, MAP - 1 - 7, 1, 2) == block(s, 22, 6, 1, 2)
+    assert [e.scenario.flags[y * MAP + 22] for y in (MAP - 1 - 7, MAP - 1 - 6)] == [0x0c, 0x0c]
+
+
+@pytest.mark.parametrize("horizontal", [True, False])
+def test_dungeon_floor_and_carpet_edges(dungeon, horizontal):
+    levels, terrain, assets = dungeon
+    s = levels[131]
+    e = Editor(s, terrain=terrain)
+    e.mirror_map(horizontal, assets.footprints, DECORATIONS[2], assets.tiles)
+    for x, y in ((26, 11), (28, 11), (26, 13), (28, 13)):
+        # The four intact outside corners of a rug, in the mirrored room.
+        mx, my = (MAP - 1 - x, y) if horizontal else (x, MAP - 1 - y)
+        opposite = (54 - x, y) if horizontal else (x, 24 - y)
+        assert e.scenario.tiles[my * MAP + mx] == s.tiles[opposite[1] * MAP + opposite[0]]
+    if horizontal:
+        # The slope of the paved cave wall matches the opposite slope in another paved room.
+        assert e.scenario.tiles[16 * MAP + MAP - 1 - 19] == levels[132].tiles[9 * MAP + 46]
+    else:
+        # The paved face at the foot of the original north wall becomes a plain paved floor.
+        assert e.scenario.tiles[(MAP - 1 - 5) * MAP + 24] in s.tiles[12 * MAP + 32:12 * MAP + 34]
+
+
+@pytest.mark.parametrize("slot", [123, 124, 131, 132])
+def test_dungeon_passability_goes_where_the_picture_goes(dungeon, slot):
+    levels, terrain, assets = dungeon
+    s = levels[slot]
+    seen = {pair for level in levels.values() for pair in zip(level.tiles, level.flags)}
+    e = Editor(s, terrain=terrain)
+    e.mirror_map(False, assets.footprints, DECORATIONS[2], assets.tiles)
+    r = e.scenario
+    # A wall is drawn a row higher than a plain reflection leaves it, so that its face looks south.
+    for i, pair in enumerate(zip(r.tiles, r.flags)):
+        if pair not in seen:  # only where the original already had a passability unusual for its tile
+            j = (MAP - 1 - i // MAP) * MAP + i % MAP
+            assert s.flags[j] == r.flags[i] != terrain.usual_flag[s.tiles[j]]
+    assert sorted(r.flags) == sorted(s.flags)
+
+    def in_walls(level):
+        return sum(level.flags[u.y * MAP + u.x] in BLOCKED_FLAGS for u in level.units)
+    assert in_walls(r) <= in_walls(s)
+
+
+@pytest.mark.parametrize("horizontal", [True, False])
+@pytest.mark.parametrize("slot", [123, 124, 131, 132])
+def test_dungeon_mirror_neither_loses_nor_repeats_a_cell(dungeon, slot, horizontal):
+    levels, terrain, assets = dungeon
+    s = deepcopy(levels[slot])
+    s.flags = list(range(MAP * MAP))  # every cell its own mark
+    e = Editor(s, terrain=terrain)
+    e.mirror_map(horizontal, assets.footprints, DECORATIONS[2], assets.tiles)
+    assert sorted(e.scenario.flags) == s.flags
+
+
+def test_stairs_beside_a_dungeon_entrance_stay_in_their_row(dungeon):
+    levels, terrain, assets = dungeon
+    s = levels[132]
+    e = Editor(s, terrain=terrain)
+    e.mirror_map(False, assets.footprints, DECORATIONS[2], assets.tiles)
+    assert block(e.scenario, 32, 0, 3, 3) == block(s, 32, 62, 3, 2) + block(s, 32, 61, 3, 1)
+
+
+@pytest.mark.parametrize("horizontal", [True, False])
+@pytest.mark.parametrize("slot", [123, 124, 131, 132])
+def test_mirrored_dungeon_leaves_nobody_walled_in(dungeon, slot, horizontal):
+    from war1edit.install import _walking_regions
+    levels, terrain, assets = dungeon
+    s = levels[slot]
+    e = Editor(s, terrain=terrain)
+    e.mirror_map(horizontal, assets.footprints, DECORATIONS[2], assets.tiles)
+
+    def regions(level):
+        labels = _walking_regions(level)
+        return len({labels[u.y * MAP + u.x] for u in level.units})
+    assert regions(e.scenario) <= regions(s)
+
+
+def test_unit_under_a_dungeon_wall_stays_on_its_side_of_it(dungeon):
+    levels, terrain, assets = dungeon
+    s = levels[131]
+    assert Unit(33, 59, 27, 1) in s.units and s.flags[58 * MAP + 33] == 0x80  # it stands right under a wall
+    e = Editor(s, terrain=terrain)
+    e.mirror_map(False, assets.footprints, DECORATIONS[2], assets.tiles)
+    r = e.scenario
+    assert [r.flags[y * MAP + 33] for y in (3, 4, 5, 6)] == [0, 0x80, 0x80, 0]  # the wall, a row higher
+    assert Unit(33, 3, 27, 1) in r.units
+
+
+def test_dungeon_door_stays_upright_after_both_mirrors(dungeon):
+    levels, terrain, assets = dungeon
+    s = levels[131]
+    assert block(s, 33, 9, 1, 2) == [[12], [13]]
+    e = Editor(s, terrain=terrain)
+    e.mirror_map(True, assets.footprints, DECORATIONS[2], assets.tiles)
+    door = block(e.scenario, MAP - 1 - 33, 9, 1, 2)
+    assert door == [[14], [15]]  # mirror images of the door that no original map uses
+    e.mirror_map(False, assets.footprints, DECORATIONS[2], assets.tiles)
+    assert block(e.scenario, MAP - 1 - 33, MAP - 9 - 2, 1, 2) == door
+
+
+def test_marked_dungeon_furniture_is_not_copied(dungeon):
+    levels, terrain, assets = dungeon
+    s = deepcopy(levels[131])
+    s.flags[13 * MAP + 30] = 0x80  # a lower quarter of the pentagram, blocked by hand
+    e = Editor(s, terrain=terrain)
+    e.mirror_map(False, assets.footprints, DECORATIONS[2], assets.tiles)
+    assert [e.scenario.tiles.count(tile) for tile in (262, 263, 286, 287)] == [1, 1, 1, 1]
+    assert e.scenario.flags[(MAP - 1 - 13) * MAP + 30] == 0x80

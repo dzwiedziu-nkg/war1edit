@@ -746,7 +746,7 @@ class App(tk.Tk):
     def _mirror_map(self, horizontal: bool) -> None:
         editor = self._need_scenario()
         self._gold_edited()
-        editor.mirror_map(horizontal, self.assets.footprints, self.decorations)
+        editor.mirror_map(horizontal, self.assets.footprints, self.decorations, self.assets.tiles)
         self._area = self.selected = None
         self._changed()
 

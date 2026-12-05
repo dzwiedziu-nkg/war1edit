@@ -21,6 +21,9 @@ from collections import Counter, deque
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field, replace
 
+from PIL import Image
+
+from .dungeon import DungeonMirror
 from .scenario import MAP, Scenario
 
 LAND, WATER = 0, 1    # grounds; further ones (grass shades) are numbered from 2
@@ -97,6 +100,8 @@ class Terrain:
     foot_tiles: set[int] = field(default_factory=set)             # floor tiles that are part of a rock wall
     ruins: int | None = None                                      # first of the nine tiles of burnt ground
     usual_flag: dict[int, int] = field(default_factory=dict)      # tile -> the passability it usually has
+    dungeon_maps: list[list[int]] = field(default_factory=list, repr=False)
+    dungeon_mirror: DungeonMirror | None = field(default=None, repr=False, compare=False)
 
     @property
     def kinds(self) -> tuple[str, ...]:
@@ -146,6 +151,8 @@ class Terrain:
             t.corners.update({tile: ALL_LAND for tile, flag in usual.items() if flag == FOREST_FLAG})
         t._learn_paths(levels)
         t._learn_bridges(levels)
+        if levels[0].tileset == 2:
+            t.dungeon_maps = [s.tiles.copy() for s in levels]
         if t.ruins is not None and t.corners:
             # Burnt ground lies on plain land. Saying so lets a ground painted beside it nibble at the ruin
             # with a proper border, instead of stopping dead at its edge.
@@ -585,8 +592,15 @@ class Terrain:
         return decks | {(x, y) for x, y in marked if WATER not in self.corners.get(s.tiles[y * MAP + x], ())
                         or not any((x + dx, y + dy) in decks for dx, dy in ORTHOGONAL)}
 
-    def fit_mirror(self, s: Scenario, horizontal: bool, decorations: Collection[int]) -> None:
+    def fit_mirror(self, s: Scenario, horizontal: bool, decorations: Collection[int],
+                   pictures: list[Image.Image] | None = None) -> None:
         """Orient the tiles of a spatially reflected map, preserving hand-set passability."""
+        if s.tileset == 2 and self.dungeon_maps and pictures and max(self.usual_flag) < len(pictures):
+            if (self.dungeon_mirror is None or self.dungeon_mirror.source is not pictures
+                    or self.dungeon_mirror.decorations != frozenset(decorations)):
+                self.dungeon_mirror = DungeonMirror(self.dungeon_maps, pictures, decorations, self)
+            self.dungeon_mirror.apply(s, horizontal)
+            return
         # Fit pictures by tile identity, independently of passability edits. Like bridges, a decoration
         # can span several tiles and has no ground corners even if the originals suggest a shape for it.
         fixed = set(decorations)
