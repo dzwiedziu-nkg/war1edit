@@ -523,3 +523,87 @@ def test_a_bookcase_does_not_take_the_place_of_a_wall_corner(dungeon):
     tops = [(i % MAP, i // MAP) for i, tile in enumerate(r.tiles) if tile == 260]
     assert all(r.tiles[(y + 1) * MAP + x] == 284 and r.tiles[y * MAP + x + 1] == 261 for x, y in tops)
     assert r.tiles[44 * MAP + 23] == 324 and r.tiles[44 * MAP + 22] == 323  # the corner of that wall, as it was
+
+
+def test_furniture_takes_a_door_for_no_way_round(dungeon):
+    levels, terrain, assets = dungeon
+    s = deepcopy(levels[124])
+    for x in (2, 3, 4):  # the room of the bench and the bookcase again, the ground under its wall shut by doors
+        s.flags[(MAP - 1 - 36) * MAP + x] = 0x0C
+    e = Editor(s, terrain=terrain)
+    e.mirror_map(False, assets.footprints, DECORATIONS[2], assets.tiles)
+    r = e.scenario
+    free = [x for x in range(1, 8) if r.flags[35 * MAP + x] == 0]
+    # the game lets nobody through a door, so free ground under the wall needs free ground beside it
+    assert free and all(any(r.flags[(35 + dy) * MAP + x + dx] == 0 for dx in (-1, 0, 1) for dy in (-1, 0, 1)
+                            if dx or dy) for x in free)
+
+
+def _way_off(s, x, y):
+    """Whether a cell has a neighbour the game lets a unit walk on: no wall, water or door, and no placed wall."""
+    walls = expand(s.walls)
+    return any(not s.flags[(y + dy) * MAP + x + dx] & 0xCC and (x + dx, y + dy) not in walls
+               for dx in (-1, 0, 1) for dy in (-1, 0, 1) if dx or dy)
+
+
+def test_furniture_marked_as_a_door_shuts_no_exit(dungeon):
+    levels, terrain, assets = dungeon
+    s = deepcopy(levels[132])
+    # one barrel free and the wall across a door, both by hand, and an exit that the door would shut in
+    s.flags[3 * MAP + 41], s.flags[9 * MAP + 41], s.flags[4 * MAP + 40] = 0, 0x0C, 0x20
+    e = Editor(s, terrain=terrain)
+    e.mirror_map(False, assets.footprints, DECORATIONS[2], assets.tiles)
+    assert e.scenario.flags[60 * MAP + 40] == 0x20 and _way_off(e.scenario, 40, 60)
+
+
+def test_furniture_takes_a_placed_wall_for_no_way_round(dungeon):
+    levels, terrain, assets = dungeon
+    s = deepcopy(levels[124])
+    s.flags[29 * MAP + 3] = 0x20  # the exit under the far wall again, and a wall placed at its only other side
+    s.walls.append(Segment(4, 27, 4, 27, 0))
+    e = Editor(s, terrain=terrain)
+    e.mirror_map(False, assets.footprints, DECORATIONS[2], assets.tiles)
+    (ex, ey), = [(i % MAP, i // MAP) for i, flag in enumerate(e.scenario.flags) if flag == 0x20 and i // MAP in (34, 35, 36)]
+    assert _way_off(e.scenario, ex, ey)
+
+
+def test_furniture_keeps_off_a_marked_exit(dungeon):
+    levels, terrain, assets = dungeon
+    s = deepcopy(levels[124])
+    s.flags[29 * MAP + 3] = 0x20  # an exit where the bookcase goes once the ground below is shut
+    for x in (2, 3, 4):
+        s.flags[27 * MAP + x] = 0x80
+    e = Editor(s, terrain=terrain)
+    e.mirror_map(False, assets.footprints, DECORATIONS[2], assets.tiles)
+    assert e.scenario.flags[35 * MAP + 3] == 0x20  # the mark is where the mirror put it, not carried off
+
+
+def test_furniture_shuts_in_nobody_beside_a_small_building(dungeon):
+    levels, terrain, assets = dungeon
+    s = deepcopy(levels[131])
+    s.flags[18 * MAP + 23:18 * MAP + 26] = [0, 0, 0]  # room for a farm, a footman beside it, walls placed round him
+    s.units += [Unit(23, 17, 32, 0), Unit(26, 17, 0, 0)]
+    s.walls += [Segment(26, 16, 27, 16, 0), Segment(27, 17, 27, 17, 0)]
+    e = Editor(s, terrain=terrain)
+    e.mirror_map(False, {**assets.footprints, 32: (2, 2)}, DECORATIONS[2], assets.tiles)
+    footman = e.scenario.units[-1]
+    assert _way_off(e.scenario, footman.x, footman.y)
+
+
+def test_furniture_keeps_off_an_exit_marked_at_both_ends(dungeon):
+    levels, terrain, assets = dungeon
+    s = deepcopy(levels[124])
+    s.flags[34 * MAP + 40] = s.flags[39 * MAP + 40] = 0x20  # under the chest and where it would go
+    e = Editor(s, terrain=terrain)
+    e.mirror_map(False, assets.footprints, DECORATIONS[2], assets.tiles)
+    r = e.scenario
+    assert r.flags[25 * MAP + 40] == 0x20 and r.tiles[25 * MAP + 40] in terrain.dungeon_mirror.bare
+
+
+def test_furniture_does_not_go_through_a_doorway_made_by_a_placed_wall(dungeon):
+    levels, terrain, assets = dungeon
+    s = deepcopy(levels[123])
+    s.walls.append(Segment(35, 6, 38, 6, 0))  # across the prison, with a gap one cell wide before the chest
+    e = Editor(s, terrain=terrain)
+    e.mirror_map(False, assets.footprints, DECORATIONS[2], assets.tiles)
+    assert e.scenario.tiles[61 * MAP + 39] == 90 and e.scenario.tiles[53 * MAP + 39] != 90  # it stays where it was

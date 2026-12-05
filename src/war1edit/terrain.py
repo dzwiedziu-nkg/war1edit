@@ -622,13 +622,14 @@ class Terrain:
                         or not any((x + dx, y + dy) in decks for dx, dy in ORTHOGONAL)}
 
     def fit_mirror(self, s: Scenario, horizontal: bool, decorations: Collection[int],
-                   pictures: list[Image.Image] | None = None) -> None:
+                   pictures: list[Image.Image] | None = None,
+                   footprints: dict[int, tuple[int, int]] | None = None) -> None:
         """Orient the tiles of a spatially reflected map, preserving hand-set passability."""
         if s.tileset == 2 and self.dungeon_maps and pictures and max(self.usual_flag) < len(pictures):
             if (self.dungeon_mirror is None or self.dungeon_mirror.source is not pictures
                     or self.dungeon_mirror.decorations != frozenset(decorations)):
                 self.dungeon_mirror = DungeonMirror(self.dungeon_maps, pictures, decorations, self)
-            self.dungeon_mirror.apply(s, horizontal)
+            self.dungeon_mirror.apply(s, horizontal, footprints)
             return
         # Fit pictures by tile identity, independently of passability edits. Like bridges, a decoration
         # can span several tiles and has no ground corners even if the originals suggest a shape for it.

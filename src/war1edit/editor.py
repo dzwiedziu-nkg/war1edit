@@ -263,7 +263,7 @@ class Editor:
         mirrored = replace(s, tiles=[s.tiles[i] for i in order], flags=[s.flags[i] for i in order], units=units,
                            roads=segments(s.roads), walls=segments(s.walls), camera=flip(*s.camera), routes=routes)
         if self.terrain:
-            self.terrain.fit_mirror(mirrored, horizontal, decorations, pictures)
+            self.terrain.fit_mirror(mirrored, horizontal, decorations, pictures, footprints)
         self._step()
         self.scenario = mirrored
 

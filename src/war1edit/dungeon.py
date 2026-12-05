@@ -7,10 +7,11 @@ from math import dist
 from PIL import Image, ImageChops
 
 from .gfx import special_look
-from .scenario import MAP
+from .scenario import MAP, expand
 
 SIDES = ((0, -1), (-1, 0), (1, 0), (0, 1))
 REACH = 3  # how far aside of its place a piece of furniture may go to stand against the wall across the room
+SHUT = 0xCC  # wall, water and door: the game lets nobody through a door either
 
 
 def _adjacent(maps):
@@ -133,7 +134,7 @@ class DungeonMirror:
                     links.update((j, i) for i in above if i in solid and i != j and i not in below)
         return links
 
-    def apply(self, s, horizontal):
+    def apply(self, s, horizontal, footprints=None):
         if horizontal not in self.axes:
             self.axes[horizontal] = self._axis(horizontal)
         twins, links = self.axes[horizontal]
@@ -187,15 +188,18 @@ class DungeonMirror:
         for route in s.routes or ():
             route.points = [stepped(x, y) for x, y in route.points]
         if not horizontal:
-            self._refurnish(s)
+            self._refurnish(s, footprints or {})
 
-    def _refurnish(self, s):
+    def _refurnish(self, s, footprints):
         """A wall shows its south face. So a chest or a bookcase that stood against the far wall of a room is, after
         the mirror, at the back of that wall, outside the room. It goes to the wall the room now has at its far
         side: straight across, or to the nearest place there that holds the whole piece."""
         tiles, flags = s.tiles, s.flags
-        # shortcut: a building is taken for four cells square, the most one covers; no footprints come this far
-        built = {(u.x + dx, u.y + dy) for u in s.units if u.type >= 32 for dx in range(4) for dy in range(4)}
+        # shortcut: a building of unknown size is taken for four cells square, the most one covers
+        built = {(u.x + dx, u.y + dy) for u in s.units if u.type >= 32
+                 for w, h in [footprints.get(u.type, (4, 4))] for dx in range(w) for dy in range(h)}
+        walled = {y * MAP + x for x, y in expand(s.walls)}  # a placed wall stands in the way like a building
+        built |= expand(s.walls).keys()
         busy = built | {(u.x, u.y) for u in s.units}
         busy |= {tuple(point) for route in s.routes or () for point in route.points}
 
@@ -203,7 +207,7 @@ class DungeonMirror:
             return i >= MAP and tiles[i] in self.face and tiles[i - MAP] in self.masonry
 
         def open_(i):
-            return tiles[i] not in self.masonry and tiles[i] not in self.rock
+            return tiles[i] not in self.masonry and tiles[i] not in self.rock and i not in walled
 
         def far(i):
             """From a cell of the room, the cell of the wall face straight north of it, if a wall ends the room."""
@@ -216,7 +220,7 @@ class DungeonMirror:
             xs, ys = [c % MAP for c in shut], [c // MAP for c in shut]
             window = {y * MAP + x for y in range(max(0, min(ys) - 4), min(MAP, max(ys) + 5))
                       for x in range(max(0, min(xs) - 4), min(MAP, max(xs) + 5))
-                      if not flags[y * MAP + x] & 0xC0 and (x, y) not in built} - shut
+                      if not flags[y * MAP + x] & SHUT and (x, y) not in built} - shut
             ring = {c for c in window
                     if any(abs(c % MAP - k % MAP) <= 1 and abs(c // MAP - k // MAP) <= 1 for k in shut)}
             reached, todo = set(), [next(iter(ring))] if ring else []
@@ -264,8 +268,10 @@ class DungeonMirror:
                          for up in ((0, MAP) if tiles[b - MAP] in self.tops else (0,))]
                 changed = [(a, b) for a, b in swaps if flags[a] != flags[b]]
                 shut = {c for pair in changed for c, other in (pair, pair[::-1])  # at either end of the exchange
-                        if flags[other] & 0xC0 and not flags[c] & 0xC0}
+                        if flags[other] & SHUT and not flags[c] & SHUT}
                 if (any((c % MAP, c // MAP) in busy for pair in changed for c in pair)  # nobody's ground changes
+                        # an exit or a door marked on either cell stays where it is
+                        or any(flags[c] not in (0, 0x80) for pair in swaps for c in pair)
                         or shut and cuts(shut)):
                     continue
                 for a, b in swaps:
