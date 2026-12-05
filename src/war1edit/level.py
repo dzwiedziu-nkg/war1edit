@@ -97,6 +97,28 @@ def victory_rule(info: bytes) -> tuple[int, int]:
     return struct.unpack("<H2xH", _take(info, 0x8E, 6))
 
 
+def header_settings(info: bytes, original: bytes | None = None) -> dict:
+    """Starting sides, technology and campaign settings, omitting inherited fields when comparing."""
+    def changed(start, end):
+        return original is None or info[start:end] != original[start:end]
+
+    fields = {}
+    if changed(0x84, 0x88):
+        fields["races"] = list(races(info))
+    if changed(0x89, 0x8C):
+        fields["controllers"] = list(info[0x89:0x8C])
+    if changed(0x04, 0x36):
+        fields["upgrades"] = [list(row) for row in struct.iter_unpack("5B", info[0x04:0x36])]
+    if changed(0xC8, 0xCA):
+        fields["music"], = struct.unpack_from("<H", info, 0xC8)
+    if changed(0xCA, 0xCC):
+        successor, = struct.unpack_from("<H", info, 0xCA)
+        if successor != 0xFFFF and successor - 2 not in SLOTS:
+            raise LevelError(t("err.next_slot"))
+        fields["next_slot"] = 0 if successor == 0xFFFF else successor - 2
+    return fields
+
+
 def _parse(info: bytes) -> tuple[_Layout, list[Unit], list[Segment], list[Segment]]:
     try:
         (text,) = struct.unpack_from("<H", info, 0x94)
@@ -212,6 +234,12 @@ def _apply_ai(head: bytearray, name: str) -> bytearray:
     return head
 
 
+def ai_preset(info: bytes, template: bytes) -> str | None:
+    """Which preset applied to the slot template gives these AI parameters."""
+    return next((name for name in AI_PRESETS
+                 if _ai_words(info) == _ai_words(_apply_ai(bytearray(template[:0xC2]), name))), None)
+
+
 def decode_level(slot: int, info: bytes, terrain: bytes, passable: bytes, briefing: bytes,
                  original: bytes | None = None) -> Scenario:
     layout, units, roads, walls = _parse(info)
@@ -226,8 +254,10 @@ def decode_level(slot: int, info: bytes, terrain: bytes, passable: bytes, briefi
         allowed=struct.unpack_from("<I", info)[0], camera=(camera[0], camera[1]),
         objectives=decode_text(info[layout.text:]), briefing=decode_text(briefing))
     if original is not None:
-        s.ai = next((name for name in AI_PRESETS if _ai_words(info) != _ai_words(original)
-                     and _ai_words(info) == _ai_words(_apply_ai(bytearray(original[:0xC2]), name))), None)
+        for field, value in header_settings(info, original).items():
+            setattr(s, field, value)
+        if _ai_words(info) != _ai_words(original):
+            s.ai = ai_preset(info, original)
         goal, heroes = victory_rule(info)
         old_goal, old_heroes = victory_rule(original)
         goal &= VICTORY_BITS
@@ -243,7 +273,7 @@ def decode_level(slot: int, info: bytes, terrain: bytes, passable: bytes, briefi
 
 
 def read_level(arc: Archive, slot: int, original: bytes | None = None) -> Scenario:
-    """Read the installed level, retaining victory overrides when given the original slot description."""
+    """Read the installed level, retaining header overrides when given the original slot description."""
     try:
         info = arc.get(slot)
         r = refs(info)
@@ -263,11 +293,7 @@ def _segment(s: Segment) -> bytes:
 
 
 def build_info(template: bytes, s: Scenario, size_limit: int = LEVEL_MAX) -> bytes:
-    """The slot's original description with the scenario's data in place of its own.
-
-    Everything the editor does not understand (AI parameters, upgrades, race,
-    references to other entries) is carried over from the template untouched.
-    """
+    """The original slot description with the scenario's data and explicit overrides."""
     s.validate()
     layout = _parse(template)[0]
     head = bytearray(template[:layout.head_end])
@@ -279,6 +305,16 @@ def build_info(template: bytes, s: Scenario, size_limit: int = LEVEL_MAX) -> byt
             struct.pack_into("<H", head, 0x92, s.heroes)
     if s.ai is not None:
         _apply_ai(head, s.ai)
+    if s.races is not None:
+        struct.pack_into("<2H", head, 0x84, *s.races)
+    if s.upgrades is not None:
+        head[0x04:0x36] = b"".join(bytes(row) for row in s.upgrades)
+    if s.next_slot is not None:
+        struct.pack_into("<H", head, 0xCA, 0xFFFF if s.next_slot == 0 else s.next_slot + 2)
+    if s.controllers is not None:
+        head[0x89:0x8C] = bytes(s.controllers)
+    if s.music is not None:
+        struct.pack_into("<H", head, 0xC8, s.music)
     struct.pack_into("<5I", head, 0x5C, *s.lumber)
     struct.pack_into("<5I", head, 0x70, *s.gold)
     struct.pack_into("<2H", head, 0xCC, s.camera[0] * 2, s.camera[1] * 2)

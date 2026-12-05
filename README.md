@@ -144,6 +144,22 @@ copy one side, mirror the whole map left–right or top–bottom from **Scenario
 original side back. Mirroring also reflects AI waypoints, including those inherited from the slot.
 Each paste, clear or mirror takes one undo step.
 
+## Sides, upgrades and campaign settings
+
+Open **Scenario → Settings…** to edit these settings. Choosing the slot’s original values makes
+the scenario inherit them again.
+
+- **Sides** sets the player’s race and the opponents’ race independently. Easy, Normal and Hard
+  change how often enemy buildings train reinforcements and how many troops gather for an attack.
+  An owner set to **No strategic AI** runs no economy and sends no attacks. Its soldiers still
+  fight nearby enemies, and its buildings still count toward a destroy-all victory.
+- **Upgrades** sets starting equipment tiers and learned spells for each of the five owners.
+  Computer casters use player 1’s spells, even when they belong to player 2 or 3.
+- **Campaign** selects one of six map music tracks and what follows victory. Choose any of the
+  24 missions or end the campaign. The next briefing uses the outgoing player’s race and the
+  destination’s mission number. Winning as Humans and linking to Orcs 2 plays the Humans 2
+  briefing before loading the Orcs 2 map.
+
 ## Good to know
 
 - **Victory condition.** By default a scenario keeps the goal of the mission it replaces (the
@@ -188,7 +204,7 @@ Each paste, clear or mirror takes one undo step.
 - The game's font has plain letters only, so accented letters in the texts lose their marks when
   the scenario is installed (ą → a, Ł → L). Texts are no longer than the longest originals: 39
   characters for objectives, 629 for the briefing. The briefing voice-over stays the original one.
-- A scenario fits only slots of the same tileset (forest, swamp, dungeon) and race.
+- When changing slots, choose one in the same campaign (Human or Orc) with the same tileset.
 - The game silently drops a building placed on trees or water; the editor warns before installing.
 - Before installing, the editor warns if none of a player's workers can reach a gold mine. It also
   checks for a route to an enemy or a hero's route to an exit when the victory condition calls for it.

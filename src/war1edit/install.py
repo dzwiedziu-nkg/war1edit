@@ -290,8 +290,7 @@ def _reachability_warnings(s: Scenario, footprints: dict[int, tuple[int, int]], 
 
 def check(s: Scenario, footprints: dict[int, tuple[int, int]], slot_rule: tuple[int, int] = (0, 0),
           races: tuple[int, int] | None = None, limit: int = UNITS_MAX) -> list[tuple[str, dict]]:
-    """Warnings before installing, using the original slot's goal and races (level.races) when supplied, and the
-    game's unit limit (higher with the units patch)."""
+    """Warnings before installing, using the slot's goal, the effective picture races and the game's unit limit."""
     found = []
     if len(s.units) > limit:
         found.append(("err.too_many_units", {"count": len(s.units), "limit": limit}))

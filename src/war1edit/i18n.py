@@ -253,15 +253,68 @@ STRINGS: dict[str, tuple[str, str]] = {
     "dialog.new.from_original": ("Zacznij od oryginalnej mapy tego slotu (odznacz, żeby zacząć od pustej)",
                                  "Start from this slot's original map (untick to start from an empty one)"),
     "dialog.slot.title": ("Zmień slot", "Change slot"),
-    "dialog.slot.hint": ("Do wyboru są tylko sloty o tym samym zestawie kafelków i tej samej rasie gracza. "
+    "dialog.slot.hint": ("Do wyboru są sloty z tej samej kampanii z tym samym zestawem kafelków. "
                          "Zmiana slotu wczytuje jego warunek zwycięstwa i trasy AI.",
-                         "Only slots with the same tileset and player race are offered. "
+                         "Choose a slot in the same campaign with the same tileset. "
                          "Changing slots loads the new slot’s win condition and AI routes."),
     "dialog.restore.title": ("Przywróć slot", "Restore slot"),
     "dialog.restore.hint": ("Wybierz zmieniony slot, w którym ma wrócić oryginalna misja.",
                             "Choose a modified slot to put the original mission back into."),
     "dialog.restore.none": ("Żaden slot nie jest zmieniony.", "No slot is modified."),
     "dialog.settings.title": ("Ustawienia scenariusza", "Scenario settings"),
+    "settings.general": ("Ogólne", "General"),
+    "settings.sides": ("Strony", "Sides"),
+    "settings.upgrades": ("Ulepszenia", "Upgrades"),
+    "settings.campaign": ("Kampania", "Campaign"),
+    "settings.player_race": ("Rasa gracza", "Player race"),
+    "settings.enemy_race": ("Rasa przeciwników", "Opponents’ race"),
+    "settings.owner": ("Gracz {n}", "Player {n}"),
+    "settings.computer": ("Komputer", "Computer"),
+    "settings.no_ai": ("Bez strategicznej SI", "No strategic AI"),
+    "settings.controller_note": ("Bez strategicznej SI gracz nie prowadzi gospodarki ani nie wysyła oddziałów "
+                                 "do ataku. Jego żołnierze walczą z pobliskimi wrogami, a budynki liczą się "
+                                 "przy sprawdzaniu zwycięstwa.",
+                                 "An owner with no strategic AI runs no economy and sends no attacks. Its soldiers "
+                                 "still fight nearby enemies and its buildings count for victory."),
+    "settings.ai": ("Komputerowy przeciwnik", "Computer opponent"),
+    "ai.none": ("Jak w slocie", "Slot's own"),
+    "ai.easy": ("Łatwy", "Easy"),
+    "ai.normal": ("Normalny", "Normal"),
+    "ai.hard": ("Trudny", "Hard"),
+    "settings.ai_note": ("Poziom określa, jak często budynki przeciwnika zaczynają szkolić jednostki "
+                         "i jak duże oddziały wyruszają na trasy ataku.",
+                         "The preset sets how often enemy buildings start training units and how many troops "
+                         "gather before leaving on an attack route."),
+    "settings.tier.0": ("Podstawowe", "Base"),
+    "settings.tier.1": ("I", "I"),
+    "settings.tier.2": ("II", "II"),
+    "upgrade.0": ("Siła strzał / włóczni", "Arrow / spear strength"),
+    "upgrade.1": ("Siła mieczy / toporów", "Sword / axe strength"),
+    "upgrade.2": ("Szybsze konie / wilki", "Faster horses / wolves"),
+    "upgrade.3": ("Przywołanie skorpionów / pająków", "Summon scorpions / spiders"),
+    "upgrade.4": ("Ognisty deszcz / trująca chmura", "Rain of Fire / Cloud of Poison"),
+    "upgrade.5": ("Przywołanie żywiołaka wody / demona", "Summon water elemental / daemon"),
+    "upgrade.6": ("Leczenie / wskrzeszanie zmarłych", "Healing / Raise Dead"),
+    "upgrade.7": ("Dalekowidzenie / mroczny wzrok", "Far Seeing / Dark Vision"),
+    "upgrade.8": ("Niewidzialność / przeklęta zbroja", "Invisibility / Unholy Armour"),
+    "upgrade.9": ("Wytrzymałość tarcz", "Shield strength"),
+    "settings.spell_note": ("Jednostki sterowane przez komputer korzystają z zaklęć gracza 1.",
+                            "Computer casters use player 1’s spells."),
+    "settings.after": ("Po zwycięstwie", "After victory"),
+    "settings.end": ("Koniec kampanii", "End of campaign"),
+    "settings.music": ("Muzyka na mapie", "Map music"),
+    "music.2": ("Ludzie I", "Human I"),
+    "music.3": ("Ludzie II", "Human II"),
+    "music.4": ("Ludzie III", "Human III"),
+    "music.5": ("Orkowie I", "Orc I"),
+    "music.6": ("Orkowie II", "Orc II"),
+    "music.7": ("Orkowie III", "Orc III"),
+    "settings.briefing_note": ("Gra wybiera odprawę według rasy gracza kończącego misję "
+                               "i numeru misji docelowej.",
+                               "The next briefing uses the current player’s race and the destination mission number."),
+    "err.upgrade_rows": ("Ulepszenia muszą mieć 10 wierszy.", "Upgrades must have 10 rows."),
+    "err.next_slot": ("Następny slot musi być liczbą całkowitą od 117 do 140 lub 0 (koniec kampanii).",
+                      "The next slot must be a whole number from 117 to 140, or 0 to end the campaign."),
     "settings.gold": ("Złoto", "Gold"),
     "settings.lumber": ("Drewno", "Lumber"),
     "settings.allowed": ("Co gracz może szkolić, budować i rzucać", "What the player may train, build and cast"),
@@ -367,10 +420,8 @@ STRINGS: dict[str, tuple[str, str]] = {
                           "Czy to pełna wersja Warcraft: Orcs & Humans?",
                           "Could not read the levels from {path}: {reason}. "
                           "Is this the full version of Warcraft: Orcs & Humans?"),
-    "err.slot_mismatch": ("Tego scenariusza nie da się zainstalować w tym slocie: slot ma inny zestaw "
-                          "kafelków albo inną rasę gracza.",
-                          "This scenario cannot be installed in this slot: the slot uses a different "
-                          "tileset or a different player race."),
+    "err.slot_mismatch": ("Ten scenariusz wymaga slotu z tej samej kampanii z tym samym zestawem kafelków.",
+                          "This scenario needs a slot in the same campaign with the same tileset."),
     "err.bad_tile": ("Scenariusz używa kafelka nr {tile}, a zestaw kafelków tego slotu ma ich tylko {count}. "
                      "Plik scenariusza jest uszkodzony albo powstał dla innej gry.",
                      "The scenario uses tile no. {tile}, but this slot's tileset has only {count}. "

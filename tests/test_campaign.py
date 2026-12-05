@@ -153,3 +153,16 @@ def test_exported_routes_are_only_the_edited_ones(game_blob, tmp_path):
     assert read_level(arc, 125).routes
     install.install_many(data_war, [plain, cleared])
     assert {s.slot: s.routes for s in install.installed_scenarios(data_war)} == {121: None, 125: []}
+
+
+def test_campaign_reinstalls_header_settings(fake_game):
+    upgrades = [[2 if row in (0, 1, 2, 9) else 1] * 5 for row in range(10)]
+    s = replace(Scenario.blank(117, 0, 1), races=[1, 0], controllers=[1, 2, 1], upgrades=upgrades,
+                next_slot=0, music=7, ai="hard")
+    install.install(fake_game, s)
+    installed = fake_game.read_bytes()
+    exported = unpack(pack(install.installed_scenarios(fake_game)))
+    assert exported == [s]
+    install.restore_slot(fake_game, s.slot)
+    install.install_many(fake_game, exported)
+    assert fake_game.read_bytes() == installed

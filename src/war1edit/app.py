@@ -22,13 +22,14 @@ from .i18n import LANGUAGES, default_language, set_language, t
 from .import_pud import import_pud, pud_tileset
 from .install import (InstallError, SlotInfo, backup_path, check, find_data_war, install, install_many,
                       installed_scenarios, original_levels, restore_all, restore_slot, slot_infos)
-from .level import (BRIEFING_MAX, LEVEL_MAX, OBJECTIVES_MAX, UNITS_MAX, LevelError, build_info, encode_text, races, read_level,
-                    slot_number, slot_race, victory_rule)
+from .level import (BRIEFING_MAX, LEVEL_MAX, OBJECTIVES_MAX, UNITS_MAX, VICTORY_BITS, LevelError, ai_preset,
+                    build_info, encode_text, header_settings, races, read_level, slot_number, slot_race, victory_rule)
 from .patch import LEVEL_PATCHED, NEEDS, PATCHES, UNITS_PATCHED, find_exe, patch_state, set_patches
 from .patch import backup_path as patch_backup  # install.backup_path is the one of DATA.WAR
 from .play import PlayError, dosbox_command, play
 from .pud import PudError
-from .scenario import GOLD_MAX, GOLD_MINE, GOLD_STEP, HEROES_MAX, MAP, PLAYERS, VICTORIES, Scenario, ScenarioError
+from .scenario import (AI_LEVELS, GOLD_MAX, GOLD_MINE, GOLD_STEP, HEROES_MAX, MAP, PLAYERS, UPGRADE_MAX,
+                       VICTORIES, Scenario, ScenarioError)
 from .terrain import Terrain
 
 TOOLS = ("smart", "terrain", "decor", "units", "roads", "walls", "flags", "routes", "select", "area")
@@ -1149,7 +1150,7 @@ class App(tk.Tk):
 
     def _install_warnings(self, s: Scenario, patches: set[str], limit: int) -> str:
         template = self.original.get(s.slot)
-        unseen = None if "pictures" in patches else races(template)
+        unseen = None if "pictures" in patches else tuple(s.races or races(template))
         warnings = check(s, self._tileset(s.tileset)[0].footprints, victory_rule(template), unseen, limit)
         if not warnings:
             return ""
@@ -1387,9 +1388,87 @@ class App(tk.Tk):
             return self._slot_info(s.slot).objectives.replace("\n", " ")
         return t(f"victory.{s.victory}")
 
+    def _header_tabs(self, book: ttk.Notebook, s: Scenario, template: bytes):
+        defaults = header_settings(template)
+        defaults["ai"] = ai_preset(template, template)
+
+        def current(name):
+            value = getattr(s, name)
+            return defaults[name] if value is None else value
+
+        def tab(key):
+            page = ttk.Frame(book, padding=10)
+            book.add(page, text=t(key))
+            return page
+
+        def choice(page, row, label, values, index):
+            ttk.Label(page, text=label).grid(row=row, column=0, sticky="w", padx=(0, 10))
+            box = ttk.Combobox(page, values=values, state="readonly", width=28)
+            box.current(index)
+            box.grid(row=row, column=1, sticky="w", pady=2)
+            return box
+
+        def note(page, row, key, columns=2):
+            ttk.Label(page, text=t(key), wraplength=680, justify="left").grid(
+                row=row, column=0, columnspan=columns, sticky="w", pady=(4, 10))
+
+        sides = tab("settings.sides")
+        race_names = [t("race.0"), t("race.1")]
+        player = choice(sides, 0, t("settings.player_race"), race_names, current("races")[0])
+        opponents = choice(sides, 1, t("settings.enemy_race"), race_names, current("races")[1])
+        modes = [t("settings.computer"), t("settings.no_ai")]
+        controllers = [choice(sides, owner + 1, t("settings.owner", n=owner), modes, mode - 1)
+                       for owner, mode in enumerate(current("controllers"), 1)]
+        note(sides, 5, "settings.controller_note")
+        presets = (None, *AI_LEVELS)
+        ai = choice(sides, 6, t("settings.ai"), [t(f"ai.{name or 'none'}") for name in presets],
+                    presets.index(current("ai")))
+        note(sides, 7, "settings.ai_note")
+
+        upgrades = tab("settings.upgrades")
+        for owner in range(PLAYERS):
+            ttk.Label(upgrades, text=t("settings.owner", n=owner)).grid(row=0, column=owner + 1)
+        tiers = [t(f"settings.tier.{i}") for i in range(3)]
+        upgrade_rows = []
+        for row, levels in enumerate(current("upgrades")):
+            ttk.Label(upgrades, text=t(f"upgrade.{row}")).grid(row=row + 1, column=0, sticky="w", padx=(0, 8))
+            cells = []
+            for owner, level in enumerate(levels):
+                if UPGRADE_MAX[row] == 2:
+                    cell = ttk.Combobox(upgrades, values=tiers, state="readonly", width=max(map(len, tiers)))
+                    cell.current(level)
+                    cells.append(cell.current)
+                else:
+                    learned = tk.IntVar(upgrades, level)
+                    cell = ttk.Checkbutton(upgrades, variable=learned)
+                    cells.append(learned.get)
+                cell.grid(row=row + 1, column=owner + 1, padx=2, pady=2)
+            upgrade_rows.append(cells)
+        note(upgrades, len(upgrade_rows) + 1, "settings.spell_note", PLAYERS + 1)
+
+        campaign_tab = tab("settings.campaign")
+        destinations = [0, *(info.slot for info in self.slots)]
+        after = choice(campaign_tab, 0, t("settings.after"), [t("settings.end"), *map(self._slot_name, self.slots)],
+                       destinations.index(current("next_slot")))
+        note(campaign_tab, 1, "settings.briefing_note")
+        music = choice(campaign_tab, 2, t("settings.music"), [t(f"music.{i}") for i in range(2, 8)],
+                       current("music") - 2)
+
+        def overrides():
+            values = {"races": [player.current(), opponents.current()],
+                      "controllers": [box.current() + 1 for box in controllers],
+                      "upgrades": [[get() for get in row] for row in upgrade_rows],
+                      "next_slot": destinations[after.current()], "music": music.current() + 2,
+                      "ai": presets[ai.current()]}
+            return {name: None if value == defaults[name] else value for name, value in values.items()}
+
+        return player, overrides
+
     def _cmd_settings(self) -> None:
         editor = self._need_scenario()
         s = editor.scenario
+        template = self.original.get(s.slot)
+        slot_victory, slot_heroes = victory_rule(template)
         window = self._modal(t("dialog.settings.title"))
         victories = (None, *VICTORIES)
 
@@ -1403,23 +1482,32 @@ class App(tk.Tk):
                 story = " ".join(briefing.get("1.0", "end-1c").split("\n")).strip()
                 encode_text(goal, OBJECTIVES_MAX, "text.objectives")
                 encode_text(story, BRIEFING_MAX, "text.briefing", newlines=False)
+                victory = victories[victory_box.current()]
+                heroes = s.heroes
+                if victory and victory & 4:
+                    heroes = self._number(heroes_var.get(), t("settings.heroes"), 1, HEROES_MAX)
+                if victory == (slot_victory & VICTORY_BITS) and (not victory & 4 or heroes == slot_heroes):
+                    victory, heroes = None, 1
             except ScenarioError as e:
                 messagebox.showerror(t("app.title"), str(e), parent=window)
                 return
             known = (1 << len(FEATURES)) - 1  # bits beyond the known features stay as they were
             allowed = s.allowed & ~known | sum(var.get() << bit for bit, var in enumerate(feature_vars))
-            victory = victories[victory_box.current()]
-            heroes = self._number(heroes_var.get(), t("settings.heroes"), 1, HEROES_MAX) if victory and victory & 4 else s.heroes
             editor.update(gold=gold, lumber=lumber, camera=camera, allowed=allowed, objectives=goal, briefing=story,
-                          victory=victory, heroes=heroes)
+                          victory=victory, heroes=heroes, **header_overrides())
             window.destroy()
             self._changed()
 
         self._buttons(window, accept)
-        body = ttk.Frame(window, padding=10)
-        body.pack(fill="both", expand=True)
-        table = ttk.Frame(body)
-        table.pack(anchor="w")
+        book = ttk.Notebook(window)
+        book.pack(fill="both", expand=True, padx=6, pady=(6, 0))
+        body = ttk.Frame(book, padding=8)
+        book.add(body, text=t("settings.general"))
+        player_race, header_overrides = self._header_tabs(book, s, template)
+        top = ttk.Frame(body)
+        top.pack(fill="x")
+        table = ttk.Frame(top)
+        table.pack(side="left", anchor="n", padx=(0, 8))
         ttk.Label(table, text=t("settings.gold")).grid(row=0, column=1)
         ttk.Label(table, text=t("settings.lumber")).grid(row=0, column=2)
         gold_vars, lumber_vars = [], []
@@ -1428,18 +1516,28 @@ class App(tk.Tk):
             for column, amounts, variables in ((1, s.gold, gold_vars), (2, s.lumber, lumber_vars)):
                 variables.append(tk.StringVar(window, str(amounts[player])))
                 ttk.Entry(table, textvariable=variables[-1], width=10).grid(row=player + 1, column=column, padx=2, pady=1)
-        ttk.Label(table, text=t("settings.camera")).grid(row=1, column=3, padx=(24, 4), sticky="w")
+        camera_box = ttk.Frame(body)
+        camera_box.pack(anchor="w", pady=4)
+        ttk.Label(camera_box, text=t("settings.camera")).pack(side="left", padx=(0, 4))
         camera_x, camera_y = tk.StringVar(window, str(s.camera[0])), tk.StringVar(window, str(s.camera[1]))
-        for column, variable in ((4, camera_x), (5, camera_y)):
-            ttk.Spinbox(table, from_=0, to=MAP - 1, textvariable=variable, width=4).grid(row=1, column=column, padx=2)
+        for variable in (camera_x, camera_y):
+            ttk.Spinbox(camera_box, from_=0, to=MAP - 1, textvariable=variable, width=4).pack(side="left", padx=2)
 
-        box = ttk.LabelFrame(body, text=t("settings.allowed"), padding=6)
-        box.pack(fill="x", pady=8)
-        feature_vars = []
-        for bit, names in enumerate(FEATURES):
+        box = ttk.LabelFrame(top, text=t("settings.allowed"), padding=4)
+        box.pack(side="left", fill="x", expand=True)
+        feature_vars, feature_boxes = [], []
+        for bit in range(len(FEATURES)):
             feature_vars.append(tk.BooleanVar(window, bool(s.allowed >> bit & 1)))
-            ttk.Checkbutton(box, text=names[slot_race(s.slot)], variable=feature_vars[-1]).grid(
-                row=bit % 6, column=bit // 6, sticky="w", padx=6)
+            feature = ttk.Checkbutton(box, variable=feature_vars[-1])
+            feature.grid(row=bit % 6, column=bit // 6, sticky="w", padx=2)
+            feature_boxes.append(feature)
+
+        def race_chosen(event=None):
+            for feature, names in zip(feature_boxes, FEATURES):
+                feature.configure(text=names[player_race.current()])
+
+        player_race.bind("<<ComboboxSelected>>", race_chosen)
+        race_chosen()
 
         goal_box = ttk.Frame(body)
         goal_box.pack(fill="x", pady=(0, 8))
@@ -1456,20 +1554,28 @@ class App(tk.Tk):
 
         def victory_chosen(event=None):
             choice = victories[victory_box.current()]
+            if choice is None and slot_victory & 4:
+                heroes_var.set(str(slot_heroes))
             heroes_spin.configure(state="normal" if choice and choice & 4 else "disabled")
 
         victory_box.bind("<<ComboboxSelected>>", victory_chosen)
         victory_chosen()
         ttk.Label(goal_box, text=t("settings.victory_note"), wraplength=700, justify="left").grid(
             row=2, column=0, columnspan=2, sticky="w", pady=(4, 0))
-        ttk.Label(body, text=t("settings.objectives", limit=OBJECTIVES_MAX)).pack(anchor="w")
-        objectives = tk.Text(body, width=30, height=5)
+        texts = ttk.Frame(body)
+        texts.pack(fill="both", expand=True)
+        texts.columnconfigure(1, weight=1)
+        texts.rowconfigure(1, weight=1)
+        ttk.Label(texts, text=t("settings.objectives", limit=OBJECTIVES_MAX), wraplength=250).grid(
+            row=0, column=0, sticky="sw", padx=(0, 8))
+        objectives = tk.Text(texts, width=28, height=5)
         objectives.insert("1.0", s.objectives)
-        objectives.pack(anchor="w", pady=(0, 8))
-        ttk.Label(body, text=t("settings.briefing", limit=BRIEFING_MAX)).pack(anchor="w")
-        briefing = tk.Text(body, width=78, height=9, wrap="word")
+        objectives.grid(row=1, column=0, sticky="nsew", padx=(0, 8))
+        ttk.Label(texts, text=t("settings.briefing", limit=BRIEFING_MAX), wraplength=440).grid(
+            row=0, column=1, sticky="sw")
+        briefing = ScrolledText(texts, width=48, height=5, wrap="word")
         briefing.insert("1.0", s.briefing)
-        briefing.pack(fill="both", expand=True)
+        briefing.grid(row=1, column=1, sticky="nsew")
         self._run_modal(window, objectives)
 
 

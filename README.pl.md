@@ -149,6 +149,24 @@ w menu **Scenariusz** (lewo–prawo lub góra–dół) i wklej skopiowaną poło
 Odbicie obejmuje też punkty tras AI, również tych odziedziczonych ze slotu. Każde wklejenie,
 wyczyszczenie lub odbicie można cofnąć jednym krokiem.
 
+## Strony, ulepszenia i ustawienia kampanii
+
+Otwórz **Scenariusz → Ustawienia…**, aby zmienić te ustawienia. Po wybraniu oryginalnych
+wartości scenariusz znów dziedziczy je ze slotu.
+
+- **Strony** pozwalają osobno wybrać rasę gracza i rasę przeciwników. Poziom trudności określa,
+  jak często budynki przeciwnika szkolą posiłki i jak duże oddziały zbierają się do ataku.
+  Gracz z opcją **Bez strategicznej SI** nie prowadzi gospodarki ani nie wysyła oddziałów do ataku.
+  Jego żołnierze nadal walczą z pobliskimi wrogami, a zwycięstwo przez zniszczenie wszystkich
+  przeciwników wymaga także zniszczenia jego budynków.
+- **Ulepszenia** określają początkowy poziom wyposażenia i poznane zaklęcia każdego z pięciu
+  graczy. Jednostki sterowane przez komputer korzystają z zaklęć gracza 1, nawet gdy należą
+  do gracza 2 lub 3.
+- **Kampania** pozwala wybrać jeden z sześciu utworów na mapę i wskazać, co nastąpi po zwycięstwie.
+  Możesz przejść do dowolnej z 24 misji lub zakończyć kampanię. Gra wybiera odprawę według rasy
+  gracza kończącego misję i numeru misji docelowej. Jeśli wygrasz ludźmi i przejdziesz do misji
+  Orkowie 2, zobaczysz odprawę misji Ludzie 2, po której wczyta się mapa Orkowie 2.
+
 ## Co trzeba wiedzieć
 
 - **Warunek zwycięstwa.** Domyślnie scenariusz zachowuje cel misji, którą zastępuje (edytor
@@ -193,7 +211,7 @@ wyczyszczenie lub odbicie można cofnąć jednym krokiem.
 - Czcionka gry nie ma polskich liter, więc przy instalacji tracą one ogonki (ą → a, Ł → L);
   w pliku scenariusza tekst zostaje taki, jak go wpisano. Teksty nie mogą być dłuższe niż
   najdłuższe oryginalne: cele 39 znaków, odprawa 629. Lektor odprawy zostaje oryginalny.
-- Scenariusz pasuje tylko do slotów z tym samym zestawem kafelków (las, bagno, loch) i tą samą rasą.
+- Przy zmianie slotu wybierz misję z tej samej kampanii (ludzi lub orków) z tym samym zestawem kafelków.
 - Budynek postawiony na drzewach albo wodzie gra po cichu pomija; edytor ostrzega przed instalacją.
 - Przed instalacją edytor ostrzega, jeśli żaden robotnik danego gracza nie ma dojścia do kopalni
   złota. Jeśli wymaga tego cel misji, sprawdza też, czy jednostki mogą dojść do wroga, a bohaterowie do wyjścia.
