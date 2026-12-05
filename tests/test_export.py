@@ -413,3 +413,13 @@ def test_anything_at_all_can_be_exported(forest):
                  for dy in range(pud.UNIT_SIZE.get(kind, (1, 1))[1])]
         assert len(taken) == len(set(taken)) and all(0 <= x < size and 0 <= y < size for x, y in taken)
         assert sections["SIDE"][0] == pud.SIDE_ORC  # slot 118 is an orc mission, so the player is an orc
+
+
+def test_the_scenarios_own_races_and_passive_owners_go_to_warcraft_2(forest):
+    s = scenario(forest)
+    s.races, s.controllers = [1, 0], [2, 1, 1]  # the player leads orcs, player 1 has no strategy
+    sections, _, _, units = read(export_pud(s, forest, FOREST_LOOKS, FOOTPRINTS)[0])
+    assert list(sections["SIDE"][:2]) == [pud.SIDE_ORC, pud.SIDE_HUMAN]
+    assert list(sections["OWNR"][:2]) == [pud.OWNR_PERSON, pud.OWNR_PASSIVE_COMPUTER]
+    starts = {(kind, player) for _, _, kind, player, _ in units if kind in (pud.HUMAN_START, pud.ORC_START)}
+    assert starts == {(pud.ORC_START, 0), (pud.HUMAN_START, 1)}

@@ -114,3 +114,12 @@ def test_bigger_levels_need_and_bring_the_units_patch(exe):
     assert hashlib.sha256(exe.read_bytes()).hexdigest() == ALL_PICTURES
     set_patches(exe, set())
     assert exe.read_bytes() == stock
+
+
+def test_bigger_levels_without_the_units_patch_are_not_ours(exe):
+    from war1edit.patch import PATCHES, _put
+    blob = bytearray(exe.read_bytes())
+    _put(blob, PATCHES["level"])  # nothing to hold the bigger level: the game would break
+    exe.write_bytes(blob)
+    with pytest.raises(InstallError):
+        patch_state(exe)

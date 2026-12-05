@@ -761,7 +761,7 @@ def test_settings_edit_and_inherit_the_slot_header(app, game_dir, monkeypatch):
         feature.invoke()
         victory, = widgets(general, ttk.Combobox)
         assert victory.current() == (1 if restoring else 0)
-        victory.current(2 if restoring else 1)  # Humans 8's original goal is to destroy all enemies
+        victory.current(0 if restoring else 1)  # back to the slot's own goal
 
         book.select(sides)
         window.update_idletasks()
@@ -807,3 +807,36 @@ def test_settings_edit_and_inherit_the_slot_header(app, game_dir, monkeypatch):
     s = app.editor.scenario
     assert s.allowed == allowed and s.victory is None
     assert s.races is s.controllers is s.upgrades is s.ai is s.next_slot is s.music is None
+
+
+def test_an_explicit_goal_equal_to_the_slots_stays_explicit(app, game_dir, monkeypatch):
+    """It is the author's choice: moved to another slot, the scenario keeps it."""
+    app.open_game(game_dir)
+    app.new_scenario(125, True)  # Humans 5: destroy all enemies
+    app.editor.update(victory=2)
+    monkeypatch.setattr(app, "_run_modal", lambda window, first: next(
+        b for b in window.winfo_children()[0].winfo_children() if isinstance(b, ttk.Button)
+        and b.cget("text") in ("OK",)).invoke())
+    app._cmd_settings()
+    assert app.editor.scenario.victory == 2
+
+
+def test_taking_a_patch_off_looks_at_the_game_as_it_is_now(app, game_dir, tmp_path, monkeypatch):
+    import shutil
+    from war1edit.install import install
+    from war1edit.patch import set_patches
+    copy = tmp_path / "game"
+    shutil.copytree(game_dir / "DATA", copy / "DATA")
+    shutil.copy(game_dir / "WAR.EXE", copy / "WAR.EXE")
+    set_patches(copy / "WAR.EXE", {"units"})
+    app.open_game(copy)  # nothing installed yet as far as this window knows
+    app.new_scenario(117, False)
+    big = app.editor.scenario
+    big.units[:] = [Unit(x, y, 1, 1) for x in range(0, 60, 2) for y in range(0, 20, 2)]
+    install(copy / "DATA" / "DATA.WAR", big, limit=712)  # another window
+    asked = []
+    monkeypatch.setattr(app, "_ask", lambda message: asked.append(message) or False)
+    monkeypatch.setattr(app, "_choose_patches", lambda on: set())
+    monkeypatch.setattr(app, "_info", lambda message: None)
+    app._cmd_patches()
+    assert asked

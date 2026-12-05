@@ -248,7 +248,9 @@ def _corners(s: Scenario, terrain: Terrain, kinds: dict[int, int]) -> list[list[
 
 
 def _race(s: Scenario, player: int) -> int:
-    """Human or orc, by what the player owns; the one who plays the slot is of the slot's race."""
+    """Human or orc: as the scenario sets it, or else by what the player owns; the player is of the slot's race."""
+    if s.races is not None:
+        return (pud.SIDE_HUMAN, pud.SIDE_ORC)[s.races[min(player, 1)]]
     mine = slot_race(s.slot) == 1
     if player == 0:
         return pud.SIDE_ORC if mine else pud.SIDE_HUMAN
@@ -358,7 +360,9 @@ def export_pud(s: Scenario, terrain: Terrain, tiles, footprints: dict[int, tuple
         if not mine and player:
             continue
         side = _race(s, player)
-        players[player] = pud.PudPlayer(pud.OWNR_PERSON if player == 0 else pud.OWNR_COMPUTER, side,
+        passive = player and s.controllers is not None and s.controllers[player - 1] == 2
+        kind = pud.OWNR_PERSON if player == 0 else pud.OWNR_PASSIVE_COMPUTER if passive else pud.OWNR_COMPUTER
+        players[player] = pud.PudPlayer(kind, side,
                                         s.gold[player], s.lumber[player], 0)
         home = next((u for u in mine if u.type in HALLS), mine[0] if mine else None)
         x, y = (home.x - 1, home.y) if home else ((s.camera[0] + 7) * scale, (s.camera[1] + 5) * scale)

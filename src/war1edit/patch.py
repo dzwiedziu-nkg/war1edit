@@ -125,6 +125,8 @@ def _read(exe: Path) -> tuple[bytearray, set[str]]:
         raise InstallError("err.io", path=exe, reason=e) from None
     for count in range(len(PATCHES) + 1):
         for on in combinations(PATCHES, count):
+            if any(name in NEEDS and NEEDS[name] not in on for name in on):
+                continue  # e.g. bigger levels without the object the units patch adds: a broken game, not ours
             stock = bytearray(blob)
             if all(_take_out(stock, PATCHES[name]) for name in on) and hashlib.sha256(stock).hexdigest() == STOCK:
                 return stock, set(on)

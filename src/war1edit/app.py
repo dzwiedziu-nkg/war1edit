@@ -22,7 +22,7 @@ from .i18n import LANGUAGES, default_language, set_language, t
 from .import_pud import import_pud, pud_tileset
 from .install import (InstallError, SlotInfo, backup_path, check, find_data_war, install, install_many,
                       installed_scenarios, original_levels, restore_all, restore_slot, slot_infos)
-from .level import (BRIEFING_MAX, LEVEL_MAX, OBJECTIVES_MAX, UNITS_MAX, VICTORY_BITS, LevelError, ai_preset,
+from .level import (BRIEFING_MAX, LEVEL_MAX, OBJECTIVES_MAX, UNITS_MAX, LevelError, ai_preset,
                     build_info, encode_text, header_settings, races, read_level, slot_number, slot_race, victory_rule)
 from .patch import LEVEL_PATCHED, NEEDS, PATCHES, UNITS_PATCHED, find_exe, patch_state, set_patches
 from .patch import backup_path as patch_backup  # install.backup_path is the one of DATA.WAR
@@ -1294,6 +1294,7 @@ class App(tk.Tk):
             return
         wanted |= {NEEDS[name] for name in wanted if name in NEEDS}
         current = Archive.from_bytes(data_war.read_bytes())
+        self.slots = slot_infos(data_war)  # another window may have installed something since
         installed = [info for info in self.slots if info.modified]
         if "units" in on - wanted:  # the stock game silently leaves out every unit past its 200th
             big = [self._slot_name(info) for info in installed if len(read_level(current, info.slot).units) > UNITS_MAX]
@@ -1486,8 +1487,6 @@ class App(tk.Tk):
                 heroes = s.heroes
                 if victory and victory & 4:
                     heroes = self._number(heroes_var.get(), t("settings.heroes"), 1, HEROES_MAX)
-                if victory == (slot_victory & VICTORY_BITS) and (not victory & 4 or heroes == slot_heroes):
-                    victory, heroes = None, 1
             except ScenarioError as e:
                 messagebox.showerror(t("app.title"), str(e), parent=window)
                 return
