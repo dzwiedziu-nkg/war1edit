@@ -228,13 +228,21 @@ def test_dungeon_furniture_stays_assembled(dungeon, horizontal):
     s.flags[12 * MAP + 30] = 0x20  # a hand-marked quarter of the pentagram
     e = Editor(s, terrain=terrain)
     e.mirror_map(horizontal, assets.footprints, DECORATIONS[2], assets.tiles)
+    against_a_wall = ((26, 9, 2, 2),   # bookcase built into a wall
+                      (31, 9, 2, 2))   # cupboard and barrel
     for x, y, w, h in ((30, 12, 2, 2),   # pentagram
-                       (26, 9, 2, 2),    # bookcase built into a wall
-                       (31, 9, 2, 2),    # cupboard and barrel
                        (34, 12, 2, 1),   # set table
-                       (33, 14, 4, 1)):  # table with a chair at either end
+                       (33, 14, 4, 1),   # table with a chair at either end
+                       *(against_a_wall if horizontal else ())):
         mx, my = (MAP - x - w, y) if horizontal else (x, MAP - y - h)
         assert block(e.scenario, mx, my, w, h) == block(s, x, y, w, h)
+    if not horizontal:  # these went to the wall across their room, each still whole
+        r = e.scenario
+        places = {tuple(row): [(x, y) for y in range(MAP) for x in range(MAP - 1) if block(r, x, y, 2, 1) == [row]]
+                  for row in ([284, 285], [238, 239])}
+        (bx, by), (cx, cy) = places[284, 285] + places[238, 239]  # one of each
+        assert block(r, bx, by - 1, 2, 1) == [[260, 261]] and r.tiles[(cy - 1) * MAP + cx] == 219  # with their tops
+        assert (by, cy) == (45, 45) and block(r, 26, MAP - 9 - 2, 2, 2) != block(s, 26, 9, 2, 2)
     mx, my = (MAP - 1 - 30, 12) if horizontal else (30, MAP - 1 - 12)
     assert e.scenario.flags[my * MAP + mx] == 0x20  # the mark stays where it was reflected to
     assert sorted(e.scenario.flags) == sorted(s.flags)
@@ -370,3 +378,45 @@ def test_marked_dungeon_furniture_is_not_copied(dungeon):
     e.mirror_map(False, assets.footprints, DECORATIONS[2], assets.tiles)
     assert [e.scenario.tiles.count(tile) for tile in (262, 263, 286, 287)] == [1, 1, 1, 1]
     assert e.scenario.flags[(MAP - 1 - 13) * MAP + 30] == 0x80
+
+
+def test_furniture_against_a_wall_stays_in_its_room_after_a_top_bottom_mirror(dungeon):
+    levels, terrain, assets = dungeon
+    s = levels[124]
+    # a room with a chest and a barrel against its far wall; the wall at its near side is bare outside
+    assert block(s, 40, 35, 2, 1) == [[90, 93]] and block(s, 40, 39, 2, 1) == [[88, 88]]
+    e = Editor(s, terrain=terrain)
+    e.mirror_map(False, assets.footprints, DECORATIONS[2], assets.tiles)
+    r = e.scenario
+    # A wall shows its south face, so a plain reflection leaves them outside, at the back of the same wall.
+    assert block(r, 40, 25, 2, 1) == [[90, 93]] and block(r, 40, 29, 2, 1) == [[88, 88]]
+    assert [r.flags[y * MAP + x] for y in (25, 29) for x in (40, 41)] == [0x80, 0, 0, 0]  # what blocks goes along
+
+
+def test_a_bookcase_moves_with_its_top_and_beside_a_door_in_its_way(dungeon):
+    levels, terrain, assets = dungeon
+    s = levels[124]
+    assert block(s, 6, 23, 2, 2) == [[260, 261], [284, 285]]  # against the far wall of a room
+    assert block(s, 6, 28, 1, 2) == [[12], [13]]  # whose door is straight across from it
+    e = Editor(s, terrain=terrain)
+    e.mirror_map(False, assets.footprints, DECORATIONS[2], assets.tiles)
+    r = e.scenario
+    assert block(r, 6, 34, 1, 2) == [[12], [13]]
+    assert block(r, 4, 34, 2, 2) == [[260, 261], [284, 285]]  # two cells aside: the nearest place that holds it
+    assert block(r, 1, 35, 2, 1) == [[177, 178]]  # the bench of the same wall, straight across
+    # Where the bookcase would have been left, at the back of the wall, is the far wall of the next room:
+    # the cupboard and the barrels of that room stand there now.
+    assert block(s, 6, 18, 3, 2) == [[219, 220, 64], [238, 239, 92]]
+    assert block(r, 6, 39, 2, 2) == [[219, 220], [238, 239]] and r.tiles[40 * MAP + 8] == 92
+
+
+def test_furniture_does_not_land_on_somebody(dungeon):
+    levels, terrain, assets = dungeon
+    s = deepcopy(levels[124])
+    s.units.append(Unit(40, 38, 0, 0))  # put by hand into the wall that becomes the room's far wall
+    e = Editor(s, terrain=terrain)
+    e.mirror_map(False, assets.footprints, DECORATIONS[2], assets.tiles)
+    r = e.scenario
+    assert Unit(40, 25, 0, 0) in r.units and r.flags[25 * MAP + 40] == 0
+    assert any((u.x, u.y) == (41, 25) for u in r.units)  # the map's own guard stands next to him
+    assert block(r, 42, 25, 2, 1) == [[90, 93]]  # so the chest stands past both

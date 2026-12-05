@@ -9,6 +9,7 @@ from .gfx import special_look
 from .scenario import MAP
 
 SIDES = ((0, -1), (-1, 0), (1, 0), (0, 1))
+REACH = 3  # how far aside of its place a piece of furniture may go to stand against the wall across the room
 
 
 def _adjacent(maps):
@@ -184,6 +185,59 @@ class DungeonMirror:
                 s.units[k] = replace(u, x=spot[0], y=spot[1])
         for route in s.routes or ():
             route.points = [stepped(x, y) for x, y in route.points]
+        if not horizontal:
+            self._refurnish(s)
+
+    def _refurnish(self, s):
+        """A wall shows its south face. So a chest or a bookcase that stood against the far wall of a room is, after
+        the mirror, at the back of that wall, outside the room. It goes to the wall the room now has at its far
+        side: straight across, or to the nearest place there that holds the whole piece."""
+        tiles, flags = s.tiles, s.flags
+        busy = {(u.x, u.y) for u in s.units} | {tuple(point) for route in s.routes or () for point in route.points}
+
+        def faced(i):
+            return i >= MAP and tiles[i] in self.face and tiles[i - MAP] in self.masonry
+
+        def open_(i):
+            return tiles[i] not in self.masonry and tiles[i] not in self.rock
+
+        def far(i):
+            """From a cell of the room, the cell of the wall face straight north of it, if a wall ends the room."""
+            while i >= MAP and open_(i) and not faced(i):
+                i -= MAP
+            return i if faced(i) else None
+
+        i = 2 * MAP
+        while i < len(tiles):
+            j = i
+            while j // MAP == i // MAP and tiles[j] in self.fittings and faced(j):
+                j += 1
+            piece, i = range(i, j), max(j, i + 1)
+            # the room is the open ground along the other side of the wall
+            if not piece or not all(open_(b - 2 * MAP) for b in piece):
+                continue
+            left, right = piece[0] - 2 * MAP, piece[-1] - 2 * MAP
+            while left % MAP and open_(left - 1):
+                left -= 1
+            while (right + 1) % MAP and open_(right + 1):
+                right += 1
+            reach = {c: far(c) for c in range(left, right + 1)}
+            rows = Counter(k // MAP for k in reach.values() if k is not None)
+            if not rows:
+                continue
+            row = max(rows, key=lambda y: (rows[y], y))  # where most of the room ends: a doorway lets through
+            for shift in sorted(range(-REACH, REACH + 1), key=abs):
+                pairs = [(reach.get(b - 2 * MAP + shift), b) for b in piece]
+                # a place holds the piece where the wall is bare and nobody stands whose ground would change
+                if all(a is not None and a // MAP == row and tiles[a] in self.bare
+                       and tiles[a - MAP] not in self.tops
+                       and (flags[a] == flags[b] or not {(a % MAP, a // MAP), (b % MAP, b // MAP)} & busy)
+                       for a, b in pairs):
+                    for a, b in pairs:
+                        for up in (0, MAP) if tiles[b - MAP] in self.tops else (0,):  # a bookcase with its top
+                            tiles[a - up], tiles[b - up] = tiles[b - up], tiles[a - up]
+                            flags[a - up], flags[b - up] = flags[b - up], flags[a - up]
+                    break
 
     def _stamped(self, moved, flags, horizontal):
         """The cells of whole entrances and cabinets, and for each the cell its picture comes from."""
@@ -300,6 +354,16 @@ class DungeonMirror:
                         and i not in self.rock and i not in self.decorations}
         self.wall_feet = {i for i, (above, _, _, _) in self.neighbours.items() if not self.flags[i] and len(above) > 1
                           and above.keys() <= self.masonry and i not in self.decorations}
+        # What a wall's face shows under its cap: bare, or with a chest, a shelf, a bookcase standing against it.
+        # A bookcase has a top of its own in the cap's row.
+        solid = {i for i in self.neighbours if self.flags[i] and i not in self.rock}
+        self.face = {i for i, (above, _, _, _) in self.neighbours.items()
+                     if above and i not in self.rock and i not in self.masonry and self.flags[i] != 0x20
+                     and sum(n for k, n in above.items() if k in solid) >= .93 * above.total()}
+        self.fittings = self.face & self.decorations
+        self.bare = {i for i in self.face - self.fittings if not self.flags[i]}
+        self.tops = {i for i in self.masonry
+                     if self.neighbours[i][3] and self.neighbours[i][3].keys() <= self.fittings}
         self.stamps = self._stamps()
         fixtures = {v for parts in self.stamps.values() for _, _, v in parts}
         self.solid = solid
