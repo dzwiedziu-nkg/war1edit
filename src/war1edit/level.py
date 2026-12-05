@@ -194,7 +194,8 @@ def encode_text(text: str, limit: int, what: str, newlines: bool = True) -> byte
     return text.encode("ascii")
 
 
-def decode_level(slot: int, info: bytes, terrain: bytes, passable: bytes, briefing: bytes) -> Scenario:
+def decode_level(slot: int, info: bytes, terrain: bytes, passable: bytes, briefing: bytes,
+                 original: bytes | None = None) -> Scenario:
     layout, units, roads, walls = _parse(info)
     if len(terrain) != 2 * CELLS or len(passable) != 2 * CELLS:
         raise LevelError("terrain or passability map is not 64x64")
@@ -206,6 +207,14 @@ def decode_level(slot: int, info: bytes, terrain: bytes, passable: bytes, briefi
         gold=list(struct.unpack_from("<5I", info, 0x70)), lumber=list(struct.unpack_from("<5I", info, 0x5C)),
         allowed=struct.unpack_from("<I", info)[0], camera=(camera[0], camera[1]),
         objectives=decode_text(info[layout.text:]), briefing=decode_text(briefing))
+    if original is not None:
+        goal, heroes = victory_rule(info)
+        old_goal, old_heroes = victory_rule(original)
+        goal &= VICTORY_BITS
+        if goal != (old_goal & VICTORY_BITS) or (goal & 4 and heroes != old_heroes):
+            s.victory = goal
+            if goal & 4:
+                s.heroes = heroes
     try:
         s.validate()
     except ScenarioError as e:
@@ -213,11 +222,13 @@ def decode_level(slot: int, info: bytes, terrain: bytes, passable: bytes, briefi
     return s
 
 
-def read_level(arc: Archive, slot: int) -> Scenario:
+def read_level(arc: Archive, slot: int, original: bytes | None = None) -> Scenario:
+    """Read the installed level, retaining victory overrides when given the original slot description."""
     try:
         info = arc.get(slot)
         r = refs(info)
-        return decode_level(slot, info, arc.get(r.terrain), arc.get(r.passable), arc.get(briefing_entry(slot)))
+        return decode_level(slot, info, arc.get(r.terrain), arc.get(r.passable), arc.get(briefing_entry(slot)),
+                            original)
     except (ArchiveError, IndexError) as e:
         raise LevelError(f"cannot read level {slot}: {e}") from None
 

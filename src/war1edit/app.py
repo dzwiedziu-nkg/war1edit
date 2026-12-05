@@ -8,10 +8,11 @@ from colorsys import hsv_to_rgb
 from dataclasses import replace
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
+from tkinter.scrolledtext import ScrolledText
 
 from PIL import Image, ImageTk
 
-from . import config
+from . import campaign, config
 from .archive import Archive, ArchiveError
 from .editor import Editor, MapArea
 from .export import export_pud
@@ -19,8 +20,8 @@ from .gfx import (DECORATIONS, FLAG_COLORS, TILE, UNIT_NAMES, Assets, GfxError, 
                   special_look)
 from .i18n import LANGUAGES, default_language, set_language, t
 from .import_pud import import_pud, pud_tileset
-from .install import (InstallError, SlotInfo, backup_path, check, find_data_war, install, original_levels,
-                      restore_all, restore_slot, slot_infos)
+from .install import (InstallError, SlotInfo, backup_path, check, find_data_war, install, install_many,
+                      installed_scenarios, original_levels, restore_all, restore_slot, slot_infos)
 from .level import (BRIEFING_MAX, OBJECTIVES_MAX, UNITS_MAX, LevelError, build_info, encode_text, races, read_level,
                     slot_number, slot_race, victory_rule)
 from .patch import PATCHES, UNITS_PATCHED, find_exe, patch_state, set_patches
@@ -46,6 +47,7 @@ PALETTE_COLUMNS, PALETTE_CELL = 8, 2 * TILE
 MINE_GOLD_DEFAULT = 10000
 NEUTRAL = PLAYERS - 1
 EXTENSION = ".w1s"
+CAMPAIGN_EXTENSION = ".w1c"
 ERRORS = (InstallError, ScenarioError, LevelError, GfxError, ArchiveError, PlayError, PudError, OSError)
 TEXT_WIDGETS = ("Entry", "TEntry", "Spinbox", "TSpinbox", "Text", "TCombobox")
 
@@ -146,7 +148,8 @@ class App(tk.Tk):
         menus = (
             ("menu.file", (("menu.file.new", g(self._cmd_new)), ("menu.file.open", g(self._cmd_open)),
                            ("menu.file.save", g(self._cmd_save)), ("menu.file.save_as", g(self._cmd_save_as)),
-                           None, ("menu.file.import", g(self._cmd_import)),
+                           None, ("menu.file.export_campaign", g(self._cmd_export_campaign)),
+                           ("menu.file.import", g(self._cmd_import)),
                            ("menu.file.export64", g(lambda: self._cmd_export(1))),
                            ("menu.file.export128", g(lambda: self._cmd_export(2))),
                            ("menu.file.export128c", g(lambda: self._cmd_export(2, True))),
@@ -158,6 +161,7 @@ class App(tk.Tk):
                                ("menu.scenario.mirror_tb", g(lambda: self._mirror_map(False))))),
             ("menu.game", (("menu.game.choose", g(self._cmd_choose_game)), None,
                            ("menu.game.install", g(self._cmd_install)),
+                           ("menu.game.install_campaign", g(self._cmd_install_campaign)),
                            ("menu.game.play", g(self._cmd_play)),
                            ("menu.game.restore_slot", g(self._cmd_restore_slot)),
                            ("menu.game.restore_all", g(self._cmd_restore_all)), None,
@@ -1084,6 +1088,80 @@ class App(tk.Tk):
             self._changed()
             self._info(t("slot.changed", slot=self._slot_label(info)))
 
+    def _cmd_export_campaign(self) -> None:
+        scenarios = installed_scenarios(self._need_game())
+        if not scenarios:
+            self._info(t("campaign.nothing"))
+            return
+        path = filedialog.asksaveasfilename(parent=self, defaultextension=CAMPAIGN_EXTENSION,
+                                            filetypes=[(t("file.type.campaign"), "*" + CAMPAIGN_EXTENSION)])
+        if path:
+            _save(Path(path), campaign.pack(scenarios))
+
+    def _cmd_install_campaign(self) -> None:
+        data_war = self._need_game()
+        path = filedialog.askopenfilename(parent=self, filetypes=[(t("file.type.campaign"), "*" + CAMPAIGN_EXTENSION)])
+        if not path:
+            return
+        scenarios = campaign.unpack(Path(path).read_bytes())
+        ours = self._our_slots(data_war)
+        self.slots = slot_infos(data_war)
+        patches = self._game_patches()
+        limit = self._units_limit(patches)
+        parts = [t("campaign.confirm")]
+        if not backup_path(data_war).exists():
+            parts.append(t("install.first_backup", path=backup_path(data_war)))
+        for s in scenarios:
+            info = self._slot_info(s.slot)
+            if info.tileset != s.tileset or info.race != slot_race(s.slot):
+                raise InstallError("err.slot_mismatch")
+            label = self._slot_name(info) + (t("slot.modified") if info.modified else "")
+            warnings = self._install_warnings(s, patches, limit)
+            parts.append(label + ("\n" + warnings if warnings else ""))
+        if self._confirm_campaign("\n\n".join(parts)):
+            install_many(data_war, scenarios, limit)
+            self._remember_install(data_war, ours | {s.slot for s in scenarios})
+            self._info(t("campaign.installed"))
+
+    def _confirm_campaign(self, message: str) -> bool:
+        """A campaign can have up to 24 slots, each with its own warnings."""
+        window = self._modal(t("menu.game.install_campaign"))
+        confirmed = False
+
+        def accept(event=None):
+            nonlocal confirmed
+            confirmed = True
+            window.destroy()
+
+        self._buttons(window, accept)
+        box = ScrolledText(window, width=76, height=min(22, message.count("\n") + 4), wrap="word",
+                           font="TkDefaultFont", padx=8, pady=8)
+        box.insert("1.0", message)
+        box.configure(state="disabled")
+        box.pack(fill="both", expand=True)
+        window.bind("<Return>", accept)
+        self._run_modal(window, box)
+        return confirmed
+
+    def _install_warnings(self, s: Scenario, patches: set[str], limit: int) -> str:
+        template = self.original.get(s.slot)
+        unseen = None if "pictures" in patches else races(template)
+        warnings = check(s, self._tileset(s.tileset)[0].footprints, victory_rule(template), unseen, limit)
+        if not warnings:
+            return ""
+        lines = ["• " + t(key, **details) for key, details in warnings[:12]]
+        if len(warnings) > 12:
+            lines.append(t("install.more", n=len(warnings) - 12))
+        return t("install.warnings") + "\n" + "\n".join(lines)
+
+    def _our_slots(self, data_war: Path) -> set[int]:
+        digest, ours = self._installed.get(data_war, (b"", set()))
+        return ours if digest == hashlib.sha256(data_war.read_bytes()).digest() else set()
+
+    def _remember_install(self, data_war: Path, slots: set[int]) -> None:
+        self._installed[data_war] = (hashlib.sha256(data_war.read_bytes()).digest(), slots)
+        self.slots = slot_infos(data_war)
+
     def _install_scenario(self, always_ask: bool) -> str | None:
         """Installs the scenario in its slot after asking -- for Play only when there is something to warn about,
         or when the slot holds a mission this window did not put there (it may be the only copy of somebody's work).
@@ -1095,27 +1173,21 @@ class App(tk.Tk):
         parts = [t("install.confirm", slot=label)]
         if not backup_path(data_war).exists():
             parts.append(t("install.first_backup", path=backup_path(data_war)))
-        template = self.original.get(s.slot)
         patches = self._game_patches()
-        unseen = None if "pictures" in patches else races(template)  # the patched game draws them all
         limit = self._units_limit(patches)
-        warnings = check(s, self.assets.footprints, victory_rule(template), unseen, limit)
+        warnings = self._install_warnings(s, patches, limit)
         if warnings:
-            lines = ["• " + t(key, **details) for key, details in warnings[:12]]
-            if len(warnings) > 12:
-                lines.append(t("install.more", n=len(warnings) - 12))
-            parts.append(t("install.warnings") + "\n" + "\n".join(lines))
-        digest, ours = self._installed.get(data_war, (b"", set()))
-        if digest != hashlib.sha256(data_war.read_bytes()).digest():  # changed elsewhere: nothing in it is ours
-            self.slots, ours = slot_infos(data_war), set()
+            parts.append(warnings)
+        ours = self._our_slots(data_war)
+        if not ours:
+            self.slots = slot_infos(data_war)
         if self._slot_info(s.slot).modified and s.slot not in ours:
             parts.append(t("install.replaces"))
         if (always_ask or len(parts) > 1) and not self._ask("\n\n".join(parts)):
             return None
         # shortcut: no lock against another window writing between this check and the install; rare, and asked above
         install(data_war, s, limit=limit)
-        self._installed[data_war] = (hashlib.sha256(data_war.read_bytes()).digest(), ours | {s.slot})
-        self.slots = slot_infos(data_war)
+        self._remember_install(data_war, ours | {s.slot})
         return label
 
     def _play_dir(self) -> Path:
