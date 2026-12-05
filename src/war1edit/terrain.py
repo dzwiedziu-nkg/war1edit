@@ -75,22 +75,6 @@ def _stretch(middle: list, count: int) -> list | None:
     return middle[:count - count // 2] + middle[len(middle) - count // 2:]
 
 
-def _bridge_rectangles(cells: Iterable[tuple[int, int]]) -> Iterable[tuple[list[int], list[int]]]:
-    left = set(cells)
-    while left:
-        part, edge = set(), [next(iter(left))]
-        while edge:
-            cell = edge.pop()
-            if cell in left:
-                left.remove(cell)
-                part.add(cell)
-                edge += [(cell[0] + dx, cell[1] + dy) for dx, dy in ORTHOGONAL]
-        xs, ys = sorted({x for x, _ in part}), sorted({y for _, y in part})
-        w, h = len(xs), len(ys)
-        if len(part) == w * h and min(w, h) == BRIDGE_WIDTH and max(w, h) >= 2 * BRIDGE_END:
-            yield xs, ys
-
-
 @dataclass
 class Terrain:
     land: int                                             # the everyday land tile
@@ -489,9 +473,22 @@ class Terrain:
     def _learn_bridges(self, levels: list[Scenario]) -> None:
         found: dict[bool, Counter] = {}
         for s in levels:
-            for xs, ys in _bridge_rectangles((i % MAP, i // MAP) for i, flag in enumerate(s.flags)
-                                              if flag == BRIDGE_FLAG):
-                horizontal = len(ys) == BRIDGE_WIDTH
+            left = {(i % MAP, i // MAP) for i, flag in enumerate(s.flags) if flag == BRIDGE_FLAG}
+            while left:
+                part, edge = set(), [next(iter(left))]
+                while edge:
+                    cell = edge.pop()
+                    if cell in left:
+                        left.discard(cell)
+                        part.add(cell)
+                        edge += [(cell[0] + dx, cell[1] + dy) for dx, dy in ORTHOGONAL]
+                xs, ys = sorted({x for x, _ in part}), sorted({y for _, y in part})
+                w, h = len(xs), len(ys)
+                if len(part) != w * h or (w == BRIDGE_WIDTH) == (h == BRIDGE_WIDTH):
+                    continue  # not a plain rectangle three cells wide
+                horizontal = h == BRIDGE_WIDTH
+                if max(w, h) < 2 * BRIDGE_END:
+                    continue
                 if horizontal:
                     lines = tuple(tuple(s.tiles[y * MAP + x] for y in ys) for x in xs)
                 else:
@@ -568,24 +565,25 @@ class Terrain:
         return twins
 
     def _mirror_bridges(self, s: Scenario, horizontal: bool) -> set[tuple[int, int]]:
-        """Restore the picture inside each deck and return the cells to keep out of ground fitting."""
-        # A deck can have hand-edited flags, and a bank beside it can itself be marked as a bridge.
-        art = {(i % MAP, i // MAP) for i, tile in enumerate(s.tiles) if self.usual_flag.get(tile) == BRIDGE_FLAG}
-        marked = art | {(i % MAP, i // MAP) for i, flag in enumerate(s.flags) if flag == BRIDGE_FLAG}
-        decks = set()
-        for cells in (art, marked):
-            for xs, ys in _bridge_rectangles(cells - decks):
-                deck = [(x, y) for y in ys for x in xs]
-                pieces = [s.tiles[y * MAP + x] for y in (ys if horizontal else ys[::-1])
-                          for x in (xs[::-1] if horizontal else xs)]
-                for (x, y), tile in zip(deck, pieces):
-                    s.tiles[y * MAP + x] = tile
-                decks.update(deck)
-        for x, y in marked - decks:
-            beside_deck = any((x + dx, y + dy) in decks for dx, dy in ORTHOGONAL)
-            if beside_deck and WATER in self.corners.get(s.tiles[y * MAP + x], ()):
-                marked.remove((x, y))
-        return marked
+        """Put the pieces of every bridge back in their own order: a mirrored bridge is drawn like any other.
+        Returns the cells to keep out of ground fitting."""
+        # Bridge pictures only, whatever their passability: a crossing the mapper merely marked has none to keep.
+        decks = {(i % MAP, i // MAP) for i, tile in enumerate(s.tiles) if self.usual_flag.get(tile) == BRIDGE_FLAG}
+        dx, dy = (1, 0) if horizontal else (0, 1)
+        for x, y in decks:
+            if (x - dx, y - dy) in decks:
+                continue  # inside a run that starts further back
+            run = [y * MAP + x]
+            while (x + dx, y + dy) in decks:
+                x, y = x + dx, y + dy
+                run.append(y * MAP + x)
+            for cell, tile in zip(run, [s.tiles[cell] for cell in reversed(run)]):
+                s.tiles[cell] = tile
+        # Ground the mapper marked as a bridge keeps its picture too -- except a bank marked along with the
+        # bridge beside it, which gets the picture of the side it now faces.
+        marked = {(i % MAP, i // MAP) for i, flag in enumerate(s.flags) if flag == BRIDGE_FLAG} - decks
+        return decks | {(x, y) for x, y in marked if WATER not in self.corners.get(s.tiles[y * MAP + x], ())
+                        or not any((x + dx, y + dy) in decks for dx, dy in ORTHOGONAL)}
 
     def fit_mirror(self, s: Scenario, horizontal: bool, decorations: Collection[int]) -> None:
         """Orient the tiles of a spatially reflected map, preserving hand-set passability."""

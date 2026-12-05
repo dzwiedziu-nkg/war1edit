@@ -173,3 +173,26 @@ def test_mirrored_dungeon_redraws_walls_and_the_floor_below_them():
     e.mirror_map(False, {}, decorations={CHEST})
     assert e.scenario.tiles[54 * MAP + 10] == CHEST
     assert cave_drawn_right(e.scenario, but={(10, 54)})
+
+
+@pytest.mark.parametrize("horizontal", [True, False])
+def test_two_bridges_side_by_side_keep_their_pictures(terrain, horizontal):
+    s = blank()
+    assert terrain.bridge(s, 1, 1, 9, 1) and terrain.bridge(s, 1, 4, 9, 4)  # a crossing six cells wide
+    picture = block(s, 1, 0, 9, 6)
+    e = Editor(s, terrain=terrain)
+    e.mirror_map(horizontal, {})
+    mx, my = (MAP - 1 - 9, 0) if horizontal else (1, MAP - 6)
+    assert block(e.scenario, mx, my, 9, 6) == picture
+
+
+def test_a_crossing_marked_by_hand_moves_like_any_other_ground(terrain):
+    s = blank()
+    for y in range(9, 12):
+        for x in range(8, 15):
+            s.flags[y * MAP + x] = BRIDGE_FLAG  # passable like a bridge, but with no bridge drawn
+    s.tiles[10 * MAP + 8] = SIGNPOST
+    e = Editor(s, terrain=terrain)
+    e.mirror_map(True, {}, [SIGNPOST])
+    assert e.scenario.tiles[10 * MAP + MAP - 1 - 8] == SIGNPOST
+    assert e.scenario.flags[10 * MAP + MAP - 1 - 8] == BRIDGE_FLAG

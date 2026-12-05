@@ -971,3 +971,34 @@ def test_play_now_is_on_the_toolbar_and_explains_itself_until_told_not_to(app, g
     monkeypatch.setattr(app, "_run_modal", lambda window, first: pytest.fail("told not to show it again"))
     play.invoke()
     assert started == [117] * 3
+
+
+def test_enter_presses_the_button_that_has_the_keyboard(app, game_dir, tmp_path, monkeypatch):
+    import shutil
+    from war1edit.i18n import t
+    copy = tmp_path / "game"
+    shutil.copytree(game_dir / "DATA", copy / "DATA")
+    started = []
+    monkeypatch.setattr("war1edit.app.play", lambda folder, slot, conf, done: started.append(slot))
+    monkeypatch.setattr("war1edit.app.dosbox_command", lambda *a, **k: ["dosbox"])
+    monkeypatch.setattr(app, "_ask", lambda message: True)
+    app.cfg["hide_play_note"] = False
+    app.open_game(copy)
+    app.new_scenario(117, True)
+    stock = (copy / "DATA" / "DATA.WAR").read_bytes()
+    app.deiconify()
+    app.update()
+
+    def tab_to_cancel_and_press_enter(window):
+        window.update()
+        cancel = _button(window, t("button.cancel"))
+        cancel.focus_force()
+        window.update()
+        cancel.event_generate("<Return>")
+        app.update()
+        if window.winfo_exists():
+            window.destroy()
+
+    monkeypatch.setattr(app, "wait_window", tab_to_cancel_and_press_enter)
+    app._cmd_play()
+    assert not started and (copy / "DATA" / "DATA.WAR").read_bytes() == stock

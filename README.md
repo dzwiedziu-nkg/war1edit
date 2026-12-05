@@ -145,6 +145,9 @@ Press **Ctrl+C** to copy. Point at the new top-left cell and press
 the cell at their top left. **Delete** clears the selected area to plain land. For a symmetric map,
 copy one side, mirror the whole map left–right or top–bottom from **Scenario**, then paste the
 original side back. Mirroring also reflects AI waypoints, including those inherited from the slot.
+Bridges keep their picture, and shores and shallows are redrawn for the side they now face. In
+dungeons, furniture made of several tiles (a table, the pentagram) comes out with its parts swapped:
+repaint it with **Decorations**.
 Each paste, clear or mirror takes one undo step.
 
 ## Sides, upgrades and campaign settings

@@ -121,6 +121,8 @@ class App(tk.Tk):
         self._build_toolbar()
         self._build_body()
         self.protocol("WM_DELETE_WINDOW", self._cmd_quit)
+        # Enter presses the button that has the keyboard, before a dialog takes it for its OK
+        self.bind_class("TButton", "<Return>", lambda event: [event.widget.invoke(), "break"][1])
         for keys, action in (("<Control-z>", self.undo), ("<Control-y>", self.redo),
                              ("<Control-s>", self._guard(self._cmd_save)), ("<Delete>", self._delete_selected),
                              ("<Control-c>", self._copy_area), ("<Control-v>", self._paste_area)):
