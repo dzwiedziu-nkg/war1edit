@@ -180,8 +180,8 @@ wartości scenariusz znów dziedziczy je ze slotu.
 
 ## Edycja zapisu gry
 
-**Gra → Edytuj zapis gry…** otwiera grę zapisaną przez oryginalną grę (jeden gracz; pliki to
-`SAVE1.SAV` i kolejne w katalogu gry) z obrazkiem całej mapy i listą wszystkiego, co na niej
+**Gra → Edytuj zapis gry…** otwiera zapisaną grę dla jednego gracza (pliki to `SAVE1.SAV`
+i kolejne w katalogu gry) z obrazkiem całej mapy i listą wszystkiego, co na niej
 stoi. Kliknij mapę, żeby wybrać jednostkę albo pole. Przed zmianą pliku jego poprzednia wersja
 trafia obok jako `SAVE?.SAV.war1edit-before`.
 
@@ -202,9 +202,10 @@ jednostkę, która idzie, pracuje, walczy albo jest pod czarem. Po zmianie wczyt
 - inny kafelek i przejezdność pustego pola naturalnego terenu;
 - inny warunek zwycięstwa (edytor nie sprawdza, czy da się go spełnić).
 
-Nieobsługiwane: gry zapisane z łatkami **Do 712 jednostek** albo **Większe poziomy** (ich plik ma
-inny układ), gry sieciowe oraz wszystko, czego zapis nie przechowuje, na przykład rozmiar mapy
-i statystyki jednostek. Życie jest ograniczone do wartości z oryginalnej gry.
+Otwierane są także gry zapisane z łatkami **Do 712 jednostek** i **Większe poziomy**: ich pliki są
+dłuższe, z 712 miejscami na jednostki, i wracają na dysk w tej samej postaci. Nieobsługiwane:
+gry sieciowe oraz wszystko, czego zapis nie przechowuje, na przykład rozmiar mapy i statystyki
+jednostek. Życie jest ograniczone do wartości z oryginalnej gry.
 
 ## Co trzeba wiedzieć
 

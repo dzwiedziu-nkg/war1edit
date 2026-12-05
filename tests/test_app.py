@@ -1154,16 +1154,20 @@ def test_a_refused_change_to_a_save_is_reported_and_cancel_leaves_the_file_alone
     assert path.read_bytes() == fake_save and not (tmp_path / "SAVE1.SAV.war1edit-before").exists()
 
 
-def test_a_save_of_a_patched_game_is_not_opened(app, game_dir, tmp_path, monkeypatch, fake_save):
+def test_a_save_of_a_patched_game_is_edited_too(app, game_dir, tmp_path, monkeypatch, fake_saves):
     from war1edit.i18n import t
+    from war1edit.savegame import Save
     path = tmp_path / "SAVE1.SAV"
-    path.write_bytes(fake_save + bytes(115226 - len(fake_save)))
+    path.write_bytes(fake_saves(8192, 712, b"\x44\x01"))  # 712 units and bigger levels
     app.open_game(game_dir)
-    monkeypatch.setattr("war1edit.app.filedialog.askopenfilename", lambda **kw: str(path))
-    seen = []
-    monkeypatch.setattr(app, "_error", lambda message: seen.append(str(message)))
-    app._guard(app._cmd_edit_save)()
-    assert seen == [t("err.save_patched")]
+
+    def steps(dialog, buttons, units, picture):
+        app.setvar("save.gold", "4567")
+        buttons[t("button.ok")].invoke()
+
+    _edit_save_with(app, monkeypatch, path, steps)
+    app._cmd_edit_save()
+    assert Save(path.read_bytes()).gold == 4567 and len(path.read_bytes()) == 120418 and not app.problems
 
 
 def _edit_save_with(app, monkeypatch, path, steps):

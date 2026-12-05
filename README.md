@@ -174,8 +174,8 @@ the scenario inherit them again.
 
 ## Editing a saved game
 
-**Game → Edit saved game…** opens a game saved by the stock game (one player; the files are
-`SAVE1.SAV` and so on in the game folder) with a picture of the whole map and a list of
+**Game → Edit saved game…** opens a saved game for one player (the files are `SAVE1.SAV` and so on
+in the game folder) with a picture of the whole map and a list of
 everything on it. Click the map to choose a unit or a cell. Before the file is changed, its previous version is
 put beside it as `SAVE?.SAV.war1edit-before`.
 
@@ -196,9 +196,10 @@ that is moving, working, fighting or under a spell. Load the save afterwards and
 - another tile and passability for an empty cell of natural ground;
 - another victory condition (the editor does not check that it can be met).
 
-Not supported: games saved with the patches **Up to 712 units** or **Bigger levels** (their file
-has another layout), network games, and anything a save does not hold, such as the map's size
-or the units' statistics. Hit points are limited to the stock game's values.
+Games saved with the patches **Up to 712 units** and **Bigger levels** are opened as well: their
+files are longer, with 712 places for units, and are written back in the same form. Not
+supported: network games, and anything a save does not hold, such as the map's size or the
+units' statistics. Hit points are limited to the stock game's values.
 
 ## Good to know
 

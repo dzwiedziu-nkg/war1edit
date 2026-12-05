@@ -26,7 +26,7 @@ def test_a_save_reads_and_writes_back_byte_for_byte(fake_save):
 
 
 @pytest.mark.parametrize("damage, key", [
-    (lambda b: b + bytes(115226 - SIZE), "err.save_patched"),  # written by a game with the 712 units patch
+    (lambda b: b + bytes(115226 - SIZE), "err.save_format"),  # as long as a patched game's, marked as stock
     (lambda b: b[:-1], "err.save_format"),
     (lambda b: b[:0x28] + b"WarX" + b[0x2C:], "err.save_format"),
     (lambda b: b[:0x2C] + b"\x42" + b[0x2D:], "err.save_format"),
@@ -282,3 +282,69 @@ def test_a_game_with_a_victory_rule_of_another_kind_keeps_it(fake_save):
     with pytest.raises(InstallError) as refusal:
         save.set_victory(2, 0)
     assert refusal.value.key == "err.save_victory"
+
+
+PATCHED = {"units": (3000, 712, b"\x44\x00", 115226), "level": (8192, 712, b"\x44\x01", 120418)}
+
+
+@pytest.mark.parametrize("patches", ["units", "level"])
+def test_a_save_of_a_patched_game_is_read_and_changed_like_a_stock_one(fake_save, fake_saves, patches):
+    level, slots, version, size = PATCHED[patches]
+    blob = fake_saves(level, slots, version)
+    assert len(blob) == size and Save(blob).to_bytes() == blob
+    results = []
+    for data in (blob, fake_save):  # the same changes to both: all that differs is where things are in the file
+        save = Save(data)
+        save.set_resources(4567, 2345)
+        save.set_hp(0, 23)
+        save.set_objectives("Hold farm")
+        save.set_victory(4, 2)
+        save.reveal()
+        save.move(0, 11, 12)
+        save.take_over(2)
+        save.take_over(3)
+        save.remove(5)
+        save.set_cell(5, 6, 20, 0x40, 30)
+        assert save.add_unit(12, 11, 11) == 5
+        again = Save(save.to_bytes())
+        results.append((again.name, again.slot, again.race, again.gold, again.lumber, again.objectives, again.victory,
+                        again.units(), again.tiles, again.flags))
+    assert results[0] == results[1] and results[0][3:7] == (4567, 2345, "Hold farm", (4, 2))
+
+
+def test_the_last_of_712_slots_is_used_like_the_first(fake_saves):
+    level, slots, version, size = PATCHED["units"]
+    data = bytearray(fake_saves(level, slots, version))
+    pool = size - 3800 - 92 * slots
+    for slot in range(7, 711):
+        struct.pack_into("<H", data, pool + 92 * slot + 0x10, 0x200)  # kept by the game, not free
+    save = Save(_resealed(data))
+    assert save.add_unit(0, 5, 5) == 711
+    save.move(711, 6, 5)
+    save.set_hp(711, 7)
+    last = Save(save.to_bytes()).units()[-1]
+    assert (last.slot, last.x, last.y, last.hp) == (711, 6, 5, 7)
+    with pytest.raises(InstallError) as refusal:
+        save.add_unit(0, 7, 7)
+    assert refusal.value.key == "err.save_full"
+
+
+@pytest.mark.parametrize("size, version", [(115226, b"\x44\x01"), (120418, b"\x44\x00"), (120418, b"\x43\x00")])
+def test_a_size_that_does_not_go_with_its_format_is_refused(fake_saves, size, version):
+    level, slots, _, _ = PATCHED["units" if size == 115226 else "level"]
+    with pytest.raises(InstallError) as refusal:
+        Save(fake_saves(level, slots, version))
+    assert refusal.value.key == "err.save_format"
+
+
+@real
+def test_real_saves_of_patched_games_round_trip_and_crossed_ones_are_refused():
+    for name, units in (("units-pool", 402), ("units-full", 712), ("level-full", 712), ("level-route", 712)):
+        blob = (REAL / f"{name}.sav").read_bytes()
+        save = Save(blob)
+        assert save.to_bytes() == blob, name
+        assert len(save.units()) == units, name
+        assert all(0 <= u.x < 64 and 0 <= u.y < 64 for u in save.units()), name
+    for name in ("crossed-short", "crossed-long"):  # the game refuses these two as well
+        with pytest.raises(InstallError):
+            Save((REAL / f"{name}.sav").read_bytes())
