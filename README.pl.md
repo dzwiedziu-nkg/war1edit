@@ -220,7 +220,7 @@ jednostek. Życie jest ograniczone do wartości z oryginalnej gry.
   Pierwsza zasada działa nawet wtedy, gdy Lothar albo Garona należy do gracza komputerowego: zabij
   go, a przegrasz. Łatka gry **Lothar i Garona komputera mogą zginąć** (Gra → Łatki gry…) zostawia
   tę zasadę tylko dla bohatera gracza i neutralnego jeńca; bez niej edytor ostrzega przed
-  instalacją scenariusza z takim bohaterem.
+  instalacją scenariusza, w którym Lothara albo Garonę ma gracz komputerowy.
   Jeśli zachowasz cel misji Ludzie 4 lub Orkowie 8, edytor sprawdzi też bohaterów i pola wyjścia.
 - **Trasy AI.** Kod gry potwierdza, że w pierwszym punkcie przeciwnik zbiera oddział do ataku,
   a przez kolejne punkty prowadzi go do celu. W panelu bocznym możesz dodawać i usuwać trasy

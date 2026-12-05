@@ -214,7 +214,7 @@ units' statistics. Hit points are limited to the stock game's values.
   The first rule holds even for a Lothar or Garona of a computer player: kill him and you lose.
   The game patch **The computer's Lothar and Garona may die** (Game → Game patches…) keeps the
   rule for the player's own hero and a neutral captive only; without it the editor warns before
-  installing a scenario with such a hero.
+  installing a scenario where a computer player has a Lothar or a Garona.
   If you keep the Humans 4 or Orcs 8 goal, the editor also checks for heroes and marked exits.
 - **AI routes.** The game code confirms that the first point is a rally point for an enemy
   attack and the rest are waypoints. Add or remove routes and set their weights in the side

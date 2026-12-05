@@ -483,3 +483,43 @@ def test_a_cupboard_that_cannot_go_whole_stays_whole(dungeon):
     e.mirror_map(False, assets.footprints, DECORATIONS[2], assets.tiles)
     r = e.scenario
     assert [(x, y) for y in range(MAP) for x in range(MAP - 1) if block(r, x, y, 2, 1) == [[238, 239]]] == [(31, 54)]
+
+
+def test_furniture_shuts_no_way_where_it_came_from_either(dungeon):
+    from war1edit.install import _walking_regions
+    levels, terrain, assets = dungeon
+    s = deepcopy(levels[132])
+    s.flags[3 * MAP + 41], s.flags[9 * MAP + 41] = 0, 0x80  # the barrels passable by hand, the wall across shut
+    e = Editor(s, terrain=terrain)
+    e.mirror_map(False, assets.footprints, DECORATIONS[2], assets.tiles)
+    labels = _walking_regions(e.scenario)
+    assert labels.count(labels[60 * MAP + 40]) > 1000  # the cell beside them is still part of the dungeon
+
+
+def test_furniture_minds_a_building_in_the_way_round(dungeon):
+    from war1edit.scenario import GOLD_MINE
+    levels, terrain, assets = dungeon
+    s = deepcopy(levels[124])
+    s.flags[29 * MAP + 3] = 0x20  # an exit under the far wall of the room with the bench and the bookcase
+    s.units.append(Unit(4, 25, GOLD_MINE, 4, gold=10000))  # and a mine right before it
+    e = Editor(s, terrain=terrain)
+    e.mirror_map(False, {**assets.footprints, GOLD_MINE: (3, 3)}, DECORATIONS[2], assets.tiles)
+    r = e.scenario
+    mine = next(u for u in r.units if u.type == GOLD_MINE and u.gold == 10000)
+    covered = {(mine.x + dx, mine.y + dy) for dx in range(3) for dy in range(3)}
+    (ex, ey), = [(i % MAP, i // MAP) for i, flag in enumerate(r.flags) if flag == 0x20 and i // MAP in (34, 35, 36)]
+    assert any(not r.flags[(ey + dy) * MAP + ex + dx] & 0xC0 and (ex + dx, ey + dy) not in covered
+               for dx in (-1, 0, 1) for dy in (-1, 0, 1) if dx or dy)  # there is a way off the exit
+
+
+def test_a_bookcase_does_not_take_the_place_of_a_wall_corner(dungeon):
+    levels, terrain, assets = dungeon
+    s = deepcopy(levels[131])
+    assert block(s, 23, 10, 2, 1) == [[90, 91]]  # two chests; give the wall a bookcase in their place
+    s.tiles[9 * MAP + 23:9 * MAP + 25], s.tiles[10 * MAP + 23:10 * MAP + 25] = [260, 261], [284, 285]
+    e = Editor(s, terrain=terrain)
+    e.mirror_map(False, assets.footprints, DECORATIONS[2], assets.tiles)
+    r = e.scenario
+    tops = [(i % MAP, i // MAP) for i, tile in enumerate(r.tiles) if tile == 260]
+    assert all(r.tiles[(y + 1) * MAP + x] == 284 and r.tiles[y * MAP + x + 1] == 261 for x, y in tops)
+    assert r.tiles[44 * MAP + 23] == 324 and r.tiles[44 * MAP + 22] == 323  # the corner of that wall, as it was

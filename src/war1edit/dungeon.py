@@ -195,8 +195,8 @@ class DungeonMirror:
         side: straight across, or to the nearest place there that holds the whole piece."""
         tiles, flags = s.tiles, s.flags
         # shortcut: a building is taken for four cells square, the most one covers; no footprints come this far
-        busy = {(u.x + dx, u.y + dy) for u in s.units for side in ((4 if u.type >= 32 else 1),)
-                for dx in range(side) for dy in range(side)}
+        built = {(u.x + dx, u.y + dy) for u in s.units if u.type >= 32 for dx in range(4) for dy in range(4)}
+        busy = built | {(u.x, u.y) for u in s.units}
         busy |= {tuple(point) for route in s.routes or () for point in route.points}
 
         def faced(i):
@@ -216,7 +216,7 @@ class DungeonMirror:
             xs, ys = [c % MAP for c in shut], [c // MAP for c in shut]
             window = {y * MAP + x for y in range(max(0, min(ys) - 4), min(MAP, max(ys) + 5))
                       for x in range(max(0, min(xs) - 4), min(MAP, max(xs) + 5))
-                      if not flags[y * MAP + x] & 0xC0} - shut
+                      if not flags[y * MAP + x] & 0xC0 and (x, y) not in built} - shut
             ring = {c for c in window
                     if any(abs(c % MAP - k % MAP) <= 1 and abs(c // MAP - k // MAP) <= 1 for k in shut)}
             reached, todo = set(), [next(iter(ring))] if ring else []
@@ -247,20 +247,24 @@ class DungeonMirror:
                 pairs = [(reach.get(b - 2 * MAP + shift), b) for b in piece]
                 # the wall straight across has to be bare for the whole piece, in one row
                 if not all(a is not None and a // MAP == pairs[0][0] // MAP and tiles[a] in self.bare
-                           and tiles[a - MAP] not in self.tops for a, b in pairs):
+                           and tiles[a - MAP] not in self.tops
+                           # a top stands in for an everyday cap, not for a rare one such as a corner at the rock
+                           and (tiles[b - MAP] not in self.tops or tiles[a - MAP] in self.caps)
+                           for a, b in pairs):
                     continue
                 # and the way there may not lead through an opening just as wide, with more room on either side of
                 # it: that is a doorway to another room
                 west, east = pairs[0][0] % MAP - 1, pairs[-1][0] % MAP + 1
-                way = "".join("=" if not (west >= 0 and open_(y * MAP + west)) and not (east < MAP and open_(y * MAP + east))
-                              else " " for y in range(piece[0] // MAP - 2, pairs[0][0] // MAP, -1))
+                way = "".join(" " if west >= 0 and open_(y * MAP + west) or east < MAP and open_(y * MAP + east)
+                              else "=" for y in range(piece[0] // MAP - 2, pairs[0][0] // MAP, -1))
                 if " = " in "".join(kind for kind, _ in groupby(way)):
                     continue
                 # a bookcase goes with its top
                 swaps = [(a - up, b - up) for a, b in pairs
                          for up in ((0, MAP) if tiles[b - MAP] in self.tops else (0,))]
                 changed = [(a, b) for a, b in swaps if flags[a] != flags[b]]
-                shut = {a for a, b in changed if flags[b] & 0xC0 and not flags[a] & 0xC0}
+                shut = {c for pair in changed for c, other in (pair, pair[::-1])  # at either end of the exchange
+                        if flags[other] & 0xC0 and not flags[c] & 0xC0}
                 if (any((c % MAP, c // MAP) in busy for pair in changed for c in pair)  # nobody's ground changes
                         or shut and cuts(shut)):
                     continue
@@ -394,6 +398,10 @@ class DungeonMirror:
         self.bare = {i for i in self.face - self.fittings if not self.flags[i]}
         self.tops = {i for i in self.masonry
                      if self.neighbours[i][3] and self.neighbours[i][3].keys() <= self.fittings}
+        over = Counter()
+        for i in self.face:
+            over.update({k: n for k, n in self.neighbours[i][0].items() if k in self.masonry - self.tops})
+        self.caps = {i for i, n in over.items() if n >= .03 * over.total()}  # what walls usually have above a face
         self.stamps = self._stamps()
         fixtures = {v for parts in self.stamps.values() for _, _, v in parts}
         self.solid = solid
