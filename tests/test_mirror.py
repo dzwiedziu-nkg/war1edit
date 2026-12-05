@@ -420,3 +420,66 @@ def test_furniture_does_not_land_on_somebody(dungeon):
     assert Unit(40, 25, 0, 0) in r.units and r.flags[25 * MAP + 40] == 0
     assert any((u.x, u.y) == (41, 25) for u in r.units)  # the map's own guard stands next to him
     assert block(r, 42, 25, 2, 1) == [[90, 93]]  # so the chest stands past both
+
+
+def test_the_top_bottom_mirror_keeps_solid_rock_solid(dungeon):
+    levels, terrain, assets = dungeon
+    e = Editor(levels[123], terrain=terrain)
+    e.mirror_map(False, assets.footprints, DECORATIONS[2], assets.tiles)
+    # cliff edges are drawn at the caves, not inside the rock: as many cells of solid rock as 0.4.0 left
+    assert terrain.dungeon_mirror.solid == 52 and e.scenario.tiles.count(52) == 1093
+
+
+def test_furniture_shuts_nobody_in_and_no_way_off(dungeon):
+    from war1edit.install import _walking_regions
+    levels, terrain, assets = dungeon
+    s = deepcopy(levels[124])
+    # The bench and the bookcase of this room would stand left and right of (3, 35). Shut the cell below it, and the
+    # ground it stands on is reached only past where they go.
+    for x in (2, 3, 4):
+        s.flags[(MAP - 1 - 36) * MAP + x] = 0x80
+    e = Editor(s, terrain=terrain)
+    e.mirror_map(False, assets.footprints, DECORATIONS[2], assets.tiles)
+    r = e.scenario
+    labels = _walking_regions(r)
+    room = {labels[y * MAP + x] for y in range(35, 39) for x in range(1, 8)} - {0}
+    assert len(room) == 1 and block(r, 6, 34, 1, 2) == [[12], [13]]  # one piece, its door with it
+
+
+def test_furniture_changes_nobodys_ground_under_a_top_or_a_building(dungeon):
+    levels, terrain, assets = dungeon
+    s = deepcopy(levels[124])
+    s.flags[28 * MAP + 4] = 0  # a gap in the wall, where the top of the bookcase would go
+    s.units.append(Unit(4, 29, 0, 0))
+    s.flags[38 * MAP + 40] = s.flags[38 * MAP + 41] = 0  # and room for a farm where the chest would go
+    s.units.append(Unit(40, 38, 32, 0))
+    e = Editor(s, terrain=terrain)
+    e.mirror_map(False, {**assets.footprints, 32: (2, 2)}, DECORATIONS[2], assets.tiles)
+    r = e.scenario
+    for u in r.units[-2:]:
+        w, h = (2, 2) if u.type == 32 else (1, 1)
+        assert all(r.flags[(u.y + dy) * MAP + u.x + dx] == 0 for dx in range(w) for dy in range(h)), u
+
+
+def test_furniture_does_not_go_through_a_doorway_into_the_next_room(dungeon):
+    levels, terrain, assets = dungeon
+    s = deepcopy(levels[123])
+    e = Editor(deepcopy(s), terrain=terrain)
+    e.mirror_map(False, assets.footprints, DECORATIONS[2], assets.tiles)
+    assert e.scenario.tiles[53 * MAP + 39] == 90  # the chest of the prison, against its far wall
+    for x in (37, 38, 40):  # a rock across the prison, with a gap one cell wide straight before the chest
+        s.tiles[7 * MAP + x], s.flags[7 * MAP + x] = 52, 0x80
+    e = Editor(s, terrain=terrain)
+    e.mirror_map(False, assets.footprints, DECORATIONS[2], assets.tiles)
+    assert e.scenario.tiles[61 * MAP + 39] == 90 and e.scenario.tiles[53 * MAP + 39] != 90  # it stays where it was
+
+
+def test_a_cupboard_that_cannot_go_whole_stays_whole(dungeon):
+    levels, terrain, assets = dungeon
+    s = deepcopy(levels[131])
+    assert block(s, 31, 9, 2, 2) == [[219, 64], [238, 239]]
+    s.tiles[9 * MAP + 32] = 52  # rock where the wall held the barrel beside the cupboard
+    e = Editor(s, terrain=terrain)
+    e.mirror_map(False, assets.footprints, DECORATIONS[2], assets.tiles)
+    r = e.scenario
+    assert [(x, y) for y in range(MAP) for x in range(MAP - 1) if block(r, x, y, 2, 1) == [[238, 239]]] == [(31, 54)]

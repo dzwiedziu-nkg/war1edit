@@ -197,11 +197,13 @@ STRINGS: dict[str, tuple[str, str]] = {
     "victory.4": ("doprowadź bohaterów do wyjścia", "bring the heroes to the exit"),
     "victory.6": ("zniszcz wrogów i doprowadź bohaterów do wyjścia", "destroy the enemies and bring the heroes out"),
     "settings.victory_note": ("Bohaterowie to Lothar i Garona gracza 0; wyjście zaznacz narzędziem Przejezdność. "
-                              "Śmierć Lothara albo Garony to zawsze porażka. W misji Orkowie 6 gra dodatkowo "
-                              "przegrywa, gdy padnie wieża ludzi.",
+                              "Śmierć Lothara albo Garony to zawsze porażka (z łatką „Lothar i Garona komputera "
+                              "mogą zginąć” tylko śmierć bohatera gracza albo neutralnego). W misji Orkowie 6 gra "
+                              "dodatkowo przegrywa, gdy padnie wieża ludzi.",
                               "Heroes are player 0's Lothar and Garona; mark the exit with the Passability tool. "
-                              "If Lothar or Garona dies, the mission is lost. In the Orcs 6 slot the game also "
-                              "counts the loss of a human tower as a defeat."),
+                              "If Lothar or Garona dies, the mission is lost (with the patch “The computer's Lothar "
+                              "and Garona may die”, only if the hero was the player's own or neutral). In the Orcs 6 "
+                              "slot the game also counts the loss of a human tower as a defeat."),
     "warn.invisible": ("Gra nie ma w tym slocie obrazka: {name}, gracz {player} ({count}×, pierwsza na {x},{y}). "
                        "Jednostka będzie w grze, ale niewidzialna. Gracz ma obrazki swojej rasy, komputer rasy "
                        "wrogów i stworów z lochów; postacie i stolice są tylko w swoich misjach.",

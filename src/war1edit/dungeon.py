@@ -1,6 +1,7 @@
 """Orient dungeon tile pictures using the art and the adjacencies in the original levels."""
 from collections import Counter, defaultdict
 from dataclasses import replace
+from itertools import groupby
 from math import dist
 
 from PIL import Image, ImageChops
@@ -193,7 +194,10 @@ class DungeonMirror:
         the mirror, at the back of that wall, outside the room. It goes to the wall the room now has at its far
         side: straight across, or to the nearest place there that holds the whole piece."""
         tiles, flags = s.tiles, s.flags
-        busy = {(u.x, u.y) for u in s.units} | {tuple(point) for route in s.routes or () for point in route.points}
+        # shortcut: a building is taken for four cells square, the most one covers; no footprints come this far
+        busy = {(u.x + dx, u.y + dy) for u in s.units for side in ((4 if u.type >= 32 else 1),)
+                for dx in range(side) for dy in range(side)}
+        busy |= {tuple(point) for route in s.routes or () for point in route.points}
 
         def faced(i):
             return i >= MAP and tiles[i] in self.face and tiles[i - MAP] in self.masonry
@@ -207,14 +211,31 @@ class DungeonMirror:
                 i -= MAP
             return i if faced(i) else None
 
+        def cuts(shut):
+            """Whether the ground around these cells, once they are shut, falls apart: looked at four cells around."""
+            xs, ys = [c % MAP for c in shut], [c // MAP for c in shut]
+            window = {y * MAP + x for y in range(max(0, min(ys) - 4), min(MAP, max(ys) + 5))
+                      for x in range(max(0, min(xs) - 4), min(MAP, max(xs) + 5))
+                      if not flags[y * MAP + x] & 0xC0} - shut
+            ring = {c for c in window
+                    if any(abs(c % MAP - k % MAP) <= 1 and abs(c // MAP - k // MAP) <= 1 for k in shut)}
+            reached, todo = set(), [next(iter(ring))] if ring else []
+            while todo:
+                c = todo.pop()
+                if c not in reached:
+                    reached.add(c)
+                    todo += [k for dy in (-MAP, 0, MAP) for dx in (-1, 0, 1)
+                             if (k := c + dy + dx) in window and abs(k % MAP - c % MAP) <= 1]
+            return not ring <= reached
+
         i = 2 * MAP
         while i < len(tiles):
             j = i
-            while j // MAP == i // MAP and tiles[j] in self.fittings and faced(j):
+            while j // MAP == i // MAP and tiles[j] in self.fittings:
                 j += 1
             piece, i = range(i, j), max(j, i + 1)
-            # the room is the open ground along the other side of the wall
-            if not piece or not all(open_(b - 2 * MAP) for b in piece):
+            # whole or not at all; the room is the open ground along the other side of the wall
+            if not piece or not all(faced(b) and open_(b - 2 * MAP) for b in piece):
                 continue
             left, right = piece[0] - 2 * MAP, piece[-1] - 2 * MAP
             while left % MAP and open_(left - 1):
@@ -222,22 +243,31 @@ class DungeonMirror:
             while (right + 1) % MAP and open_(right + 1):
                 right += 1
             reach = {c: far(c) for c in range(left, right + 1)}
-            rows = Counter(k // MAP for k in reach.values() if k is not None)
-            if not rows:
-                continue
-            row = max(rows, key=lambda y: (rows[y], y))  # where most of the room ends: a doorway lets through
             for shift in sorted(range(-REACH, REACH + 1), key=abs):
                 pairs = [(reach.get(b - 2 * MAP + shift), b) for b in piece]
-                # a place holds the piece where the wall is bare and nobody stands whose ground would change
-                if all(a is not None and a // MAP == row and tiles[a] in self.bare
-                       and tiles[a - MAP] not in self.tops
-                       and (flags[a] == flags[b] or not {(a % MAP, a // MAP), (b % MAP, b // MAP)} & busy)
-                       for a, b in pairs):
-                    for a, b in pairs:
-                        for up in (0, MAP) if tiles[b - MAP] in self.tops else (0,):  # a bookcase with its top
-                            tiles[a - up], tiles[b - up] = tiles[b - up], tiles[a - up]
-                            flags[a - up], flags[b - up] = flags[b - up], flags[a - up]
-                    break
+                # the wall straight across has to be bare for the whole piece, in one row
+                if not all(a is not None and a // MAP == pairs[0][0] // MAP and tiles[a] in self.bare
+                           and tiles[a - MAP] not in self.tops for a, b in pairs):
+                    continue
+                # and the way there may not lead through an opening just as wide, with more room on either side of
+                # it: that is a doorway to another room
+                west, east = pairs[0][0] % MAP - 1, pairs[-1][0] % MAP + 1
+                way = "".join("=" if not (west >= 0 and open_(y * MAP + west)) and not (east < MAP and open_(y * MAP + east))
+                              else " " for y in range(piece[0] // MAP - 2, pairs[0][0] // MAP, -1))
+                if " = " in "".join(kind for kind, _ in groupby(way)):
+                    continue
+                # a bookcase goes with its top
+                swaps = [(a - up, b - up) for a, b in pairs
+                         for up in ((0, MAP) if tiles[b - MAP] in self.tops else (0,))]
+                changed = [(a, b) for a, b in swaps if flags[a] != flags[b]]
+                shut = {a for a, b in changed if flags[b] & 0xC0 and not flags[a] & 0xC0}
+                if (any((c % MAP, c // MAP) in busy for pair in changed for c in pair)  # nobody's ground changes
+                        or shut and cuts(shut)):
+                    continue
+                for a, b in swaps:
+                    tiles[a], tiles[b] = tiles[b], tiles[a]
+                    flags[a], flags[b] = flags[b], flags[a]
+                break
 
     def _stamped(self, moved, flags, horizontal):
         """The cells of whole entrances and cabinets, and for each the cell its picture comes from."""
@@ -356,10 +386,10 @@ class DungeonMirror:
                           and above.keys() <= self.masonry and i not in self.decorations}
         # What a wall's face shows under its cap: bare, or with a chest, a shelf, a bookcase standing against it.
         # A bookcase has a top of its own in the cap's row.
-        solid = {i for i in self.neighbours if self.flags[i] and i not in self.rock}
+        built = {i for i in self.neighbours if self.flags[i] and i not in self.rock}
         self.face = {i for i, (above, _, _, _) in self.neighbours.items()
                      if above and i not in self.rock and i not in self.masonry and self.flags[i] != 0x20
-                     and sum(n for k, n in above.items() if k in solid) >= .93 * above.total()}
+                     and sum(n for k, n in above.items() if k in built) >= .93 * above.total()}
         self.fittings = self.face & self.decorations
         self.bare = {i for i in self.face - self.fittings if not self.flags[i]}
         self.tops = {i for i in self.masonry
