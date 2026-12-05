@@ -20,17 +20,18 @@ from .gfx import (DECORATIONS, FLAG_COLORS, TILE, UNIT_NAMES, Assets, GfxError, 
                   special_look)
 from .i18n import LANGUAGES, default_language, set_language, t
 from .import_pud import import_pud, pud_tileset
-from .install import (InstallError, SlotInfo, backup_path, check, find_data_war, install, install_many,
-                      installed_scenarios, original_levels, restore_all, restore_slot, slot_infos)
-from .level import (BRIEFING_MAX, LEVEL_MAX, OBJECTIVES_MAX, UNITS_MAX, LevelError, ai_preset,
-                    build_info, encode_text, header_settings, races, read_level, slot_number, slot_race, victory_rule)
+from .install import (InstallError, SlotInfo, _replace_file, backup_path, check, find_data_war, install,
+                      install_many, installed_scenarios, original_levels, restore_all, restore_slot, slot_infos)
+from .level import (BRIEFING_MAX, LEVEL_MAX, OBJECTIVES_MAX, UNITS_MAX, LevelError, ai_preset, build_info,
+                    encode_text, header_settings, races, read_level, slot_number, slot_race, tileset_of, victory_rule)
 from .patch import (LEVEL_PATCHED, MEDIVH, NEEDS, PATCHES, UNITS_PATCHED, find_exe, outdated, patch_state,
                     set_patches)
 from .patch import backup_path as patch_backup  # install.backup_path is the one of DATA.WAR
 from .play import PlayError, dosbox_command, play
 from .pud import PudError
+from .savegame import ORDINARY, Save
 from .scenario import (AI_LEVELS, GOLD_MAX, GOLD_MINE, GOLD_STEP, HEROES_MAX, MAP, PLAYERS, UPGRADE_MAX,
-                       VICTORIES, Scenario, ScenarioError)
+                       VICTORIES, Scenario, ScenarioError, Unit)
 from .terrain import Terrain
 
 TOOLS = ("smart", "terrain", "decor", "units", "roads", "walls", "flags", "routes", "select", "area")
@@ -51,6 +52,8 @@ NEUTRAL = PLAYERS - 1
 EXTENSION = ".w1s"
 CAMPAIGN_EXTENSION = ".w1c"
 OTHER = object()  # from the list of slots: the extra button was chosen, not a slot
+SAVE_BEFORE = ".war1edit-before"  # beside a saved game the editor changed: the file as it was before that
+SAVE_PREVIEW = 512  # pixels of the map in the saved-game dialog: eight per cell
 ERRORS = (InstallError, ScenarioError, LevelError, GfxError, ArchiveError, PlayError, PudError, OSError)
 TEXT_WIDGETS = ("Entry", "TEntry", "Spinbox", "TSpinbox", "Text", "TCombobox")
 
@@ -170,7 +173,8 @@ class App(tk.Tk):
                            ("menu.game.play", g(self._cmd_play)),
                            ("menu.game.restore_slot", g(self._cmd_restore_slot)),
                            ("menu.game.restore_all", g(self._cmd_restore_all)), None,
-                           ("menu.game.patches", g(self._cmd_patches)))),
+                           ("menu.game.patches", g(self._cmd_patches)),
+                           ("menu.game.edit_save", g(self._cmd_edit_save)))),
         )
         for title, items in menus:
             menu = tk.Menu(bar, tearoff=False)
@@ -1340,6 +1344,24 @@ class App(tk.Tk):
         set_patches(exe, wanted)
         self._info(t("patches.done"))
 
+    def _cmd_edit_save(self) -> None:
+        self._need_game()
+        path = filedialog.askopenfilename(parent=self, initialdir=self.cfg["game_dir"],
+                                          filetypes=[(t("file.type.save"), ("*.SAV", "*.sav"))])
+        if not path:
+            return
+        path = Path(path)
+        try:
+            before = path.read_bytes()
+        except OSError as e:
+            raise InstallError("err.io", path=path, reason=e) from None
+        save = Save(before)
+        if self._edit_save(save):
+            backup = path.with_name(path.name + SAVE_BEFORE)
+            _replace_file(backup, before)
+            _replace_file(path, save.to_bytes())
+            self._info(t("save.done", backup=backup.name))
+
     # ---- dialogs ---------------------------------------------------------------------------
 
     def _modal(self, title: str) -> tk.Toplevel:
@@ -1443,6 +1465,190 @@ class App(tk.Tk):
             ttk.Label(window, text=t(f"patch.{name}.about"), wraplength=540, justify="left").pack(anchor="w", padx=28)
         self._run_modal(window, boxes[0])
         return chosen[0] if chosen else None
+
+    def _edit_save(self, save: Save) -> bool:
+        """Modal editor of a saved game; True when it was accepted. The buttons change the save in memory at once,
+        the fields are read when the dialog is accepted."""
+        assets = self._tileset(tileset_of(save.level))[0]
+        mission = next((self._slot_name(info) for info in self.slots if info.slot == save.slot), f"#{save.slot}")
+        window = self._modal(t("dialog.save.title", name=save.name, mission=mission))
+        ground = Scenario.blank(save.slot, assets.tileset, 0)
+        accepted: list[bool] = []
+        # named, so that each has one place in Tk whatever the dialog looks like
+        values = {name: tk.StringVar(window, str(value), name=f"save.{name}") for name, value in (
+            ("gold", save.gold), ("lumber", save.lumber), ("hp", ""), ("mana", ""), ("x", ""), ("y", ""),
+            ("tile", ""), ("heroes", save.victory[1] or 1))}
+        reveal = tk.BooleanVar(window, False, name="save.reveal")
+        passes = (0x00, 0x80, 0x40, 0x20)
+        kinds = [kind for kind in range(ORDINARY) if kind % 2 == save.race]
+
+        def number(name, what, lo, hi):
+            return self._number(values[name].get(), what, lo, hi)
+
+        def cell():
+            return number("x", t("save.cell"), 0, MAP - 1), number("y", t("save.cell"), 0, MAP - 1)
+
+        def chosen():
+            if not units.selection():
+                raise InstallError("err.save_pick")
+            return int(units.selection()[0])
+
+        def mark():
+            picture.delete("mark")
+            if values["x"].get().isdigit() and values["y"].get().isdigit():
+                step, x, y = SAVE_PREVIEW // MAP, int(values["x"].get()), int(values["y"].get())
+                picture.create_rectangle(x * step, y * step, (x + 1) * step, (y + 1) * step, outline="white",
+                                         tags="mark")
+                if x < MAP and y < MAP:
+                    flag = save.flags[y * MAP + x] & 0xE0  # the terrain's own bits; roads and walls have others
+                    here.configure(text=t("save.cell_now", tile=save.tiles[y * MAP + x],
+                                          flag=t(f"flag.{flag}") if flag in passes else hex(flag)))
+
+        def refresh():
+            listed, keep = save.units(), units.selection()
+            units.delete(*units.get_children())
+            for u in sorted(listed, key=lambda u: u.owner):  # the player's first
+                units.insert("", "end", iid=str(u.slot), values=(
+                    UNIT_NAMES.get(u.type, f"#{u.type}"), self._player_name(u.owner), f"{u.x},{u.y}", u.hp,
+                    "" if u.mana is None else u.mana))
+            units.selection_set([iid for iid in keep if units.exists(iid)])
+            image = render_map(replace(ground, tiles=save.tiles,
+                                       units=[Unit(u.x, u.y, u.type, u.owner) for u in listed]), assets)
+            window.photo = ImageTk.PhotoImage(image.resize((SAVE_PREVIEW, SAVE_PREVIEW)), master=window)
+            picture.delete("all")
+            picture.create_image(0, 0, anchor="nw", image=window.photo)
+            mark()
+
+        def attempt(change) -> bool:
+            """One change: what the save refuses, or a bad number, is said and the dialog goes on."""
+            try:
+                change()
+            except (InstallError, ScenarioError) as e:
+                messagebox.showerror(t("app.title"), str(e), parent=window)
+                return False
+            refresh()
+            return True
+
+        def unit_chosen(event=None):
+            if units.selection():
+                values["hp"].set(units.set(units.selection()[0], "hp"))
+                values["mana"].set(units.set(units.selection()[0], "mana"))
+
+        def clicked(event):
+            x, y = (min(max(at, 0) * MAP // SAVE_PREVIEW, MAP - 1) for at in (event.x, event.y))
+            values["x"].set(str(x))
+            values["y"].set(str(y))
+            for u in save.units():
+                w, h = assets.footprints.get(u.type, (1, 1))
+                if u.x <= x < u.x + w and u.y <= y < u.y + h:
+                    units.selection_set(str(u.slot))
+                    units.see(str(u.slot))
+            mark()
+
+        def set_vitals():
+            slot = chosen()
+            save.set_hp(slot, number("hp", t("save.col.hp"), 1, 0xFFFF))
+            if values["mana"].get().strip():
+                save.set_mana(slot, number("mana", t("save.col.mana"), 0, 255))
+
+        def accept():
+            def fields():
+                save.set_resources(number("gold", t("settings.gold"), 0, 2**31 - 1),
+                                   number("lumber", t("settings.lumber"), 0, 2**31 - 1))
+                text = objectives.get("1.0", "end-1c").rstrip("\n")
+                if text != save.objectives:
+                    save.set_objectives(text)
+                if victory.current() > 0:
+                    rule = VICTORIES[victory.current() - 1]
+                    save.set_victory(rule, number("heroes", t("settings.heroes"), 1, HEROES_MAX) if rule & 4 else 0)
+                if reveal.get():
+                    save.reveal()
+            if attempt(fields):
+                accepted.append(True)
+                window.destroy()
+
+        def row(parent, pady=(4, 0)):
+            line = ttk.Frame(parent)
+            line.pack(fill="x", pady=pady)
+            return line
+
+        def field(parent, label, name, width=6):
+            ttk.Label(parent, text=label).pack(side="left")
+            ttk.Entry(parent, textvariable=values[name], width=width).pack(side="left", padx=(4, 10))
+
+        self._buttons(window, accept)
+        picture = tk.Canvas(window, width=SAVE_PREVIEW, height=SAVE_PREVIEW, highlightthickness=0,
+                            cursor="crosshair")
+        picture.pack(side="left", padx=(8, 0), pady=8, anchor="n")
+        picture.bind("<Button-1>", clicked)
+        side = ttk.Frame(window, padding=8)
+        side.pack(side="left", fill="both", expand=True)
+
+        safe = ttk.LabelFrame(side, text=t("save.safe"), padding=6)
+        safe.pack(fill="x")
+        line = row(safe, 0)
+        field(line, t("settings.gold"), "gold", 9)
+        field(line, t("settings.lumber"), "lumber", 9)
+        ttk.Checkbutton(line, text=t("save.reveal"), variable=reveal).pack(side="left")
+        ttk.Label(safe, text=t("save.objectives", limit=len(save.objectives))).pack(anchor="w", pady=(6, 0))
+        objectives = tk.Text(safe, width=44, height=3)
+        objectives.insert("1.0", save.objectives)
+        objectives.pack(fill="x")
+        listing = row(safe, (6, 0))
+        units = ttk.Treeview(listing, columns=("unit", "owner", "cell", "hp", "mana"), show="headings", height=5,
+                             selectmode="browse")
+        for column, width in (("unit", 150), ("owner", 110), ("cell", 60), ("hp", 60), ("mana", 60)):
+            units.heading(column, text=t(f"save.col.{column}"))
+            units.column(column, width=width, stretch=column == "unit")
+        scroll = ttk.Scrollbar(listing, orient="vertical", command=units.yview)
+        units.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right", fill="y")
+        units.pack(side="left", fill="x", expand=True)
+        units.bind("<<TreeviewSelect>>", unit_chosen)
+        line = row(safe)
+        field(line, t("save.col.hp") + ":", "hp")
+        field(line, t("save.col.mana") + ":", "mana")
+        ttk.Button(line, text=t("save.set"), command=lambda: attempt(set_vitals)).pack(side="left")
+
+        careful = ttk.LabelFrame(side, text=t("save.careful"), padding=6)
+        careful.pack(fill="x", pady=(8, 0))
+        ttk.Label(careful, text=t("save.careful.note"), wraplength=520, justify="left").pack(anchor="w")
+        line = row(careful)
+        field(line, t("save.cell") + " x:", "x", 3)
+        field(line, "y:", "y", 3)
+        here = ttk.Label(line, text=t("save.cell.hint"))
+        here.pack(side="left")
+        line = row(careful)
+        for key, change in (("save.move", lambda: save.move(chosen(), *cell())),
+                            ("save.remove", lambda: save.remove(chosen())),
+                            ("save.take_over", lambda: save.take_over(chosen()))):
+            ttk.Button(line, text=t(key), command=lambda change=change: attempt(change)).pack(side="left", padx=(0, 6))
+        line = row(careful)
+        added = ttk.Combobox(line, values=[UNIT_NAMES[kind] for kind in kinds], state="readonly", width=18)
+        added.current(0)
+        added.pack(side="left", padx=(0, 6))
+        ttk.Button(line, text=t("save.add"),
+                   command=lambda: attempt(lambda: save.add_unit(kinds[added.current()], *cell()))).pack(side="left")
+        line = row(careful)
+        field(line, t("save.tile"), "tile", 4)
+        passable = ttk.Combobox(line, values=[t(f"flag.{flag}") for flag in passes], state="readonly", width=24)
+        passable.current(0)
+        passable.pack(side="left", padx=(0, 6))
+        ttk.Button(line, text=t("save.set_cell"), command=lambda: attempt(lambda: save.set_cell(
+            *cell(), number("tile", t("save.tile"), 0, len(assets.tiles) - 1), passes[passable.current()],
+            len(assets.tiles)))).pack(side="left")
+        line = row(careful)
+        ttk.Label(line, text=t("save.victory")).pack(side="left")
+        victory = ttk.Combobox(line, state="readonly", width=44,
+                               values=[t("save.victory.same"), *(t(f"victory.{rule}") for rule in VICTORIES)])
+        victory.current(0)
+        victory.pack(side="left", padx=(4, 0))
+        line = row(careful)
+        field(line, t("settings.heroes"), "heroes", 3)
+
+        refresh()
+        self._run_modal(window, units)
+        return bool(accepted)
 
     def _number(self, text: str, what: str, lo: int, hi: int) -> int:
         if not text.strip().isdigit() or not lo <= int(text) <= hi:

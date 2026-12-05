@@ -38,6 +38,9 @@ jako mapę WarCraft II.
 - **Instalacja i przywracanie.** Scenariusz zastępuje jedną misję kampanii. Przy pierwszej
   instalacji powstaje kopia zapasowa `DATA.WAR`, której edytor nigdy nie nadpisuje; w każdej
   chwili można z niej przywrócić jedną misję albo całą grę.
+- **Zapisy gry.** **Gra → Edytuj zapis gry…** otwiera plik `SAVE?.SAV` gry i zmienia złoto i drewno
+  gracza, życie i manę jednostek, tekst celów, odkrywa mapę, a z oznaczeniem „do sprawdzenia”
+  także przenosi, usuwa, dodaje i przejmuje jednostki. Szczegóły niżej.
 - **Pakiety kampanii.** **Plik → Eksportuj kampanię…** zapisuje wszystkie zmienione misje zainstalowane
   w grze w jednym pliku `.w1c`, który można udostępnić. **Gra → Zainstaluj kampanię…** wyświetla
   listę slotów, zaznacza zmienione misje i pokazuje ostrzeżenia. Po potwierdzeniu instaluje całą kampanię.
@@ -172,6 +175,34 @@ wartości scenariusz znów dziedziczy je ze slotu.
   gracza kończącego misję i numeru misji docelowej. Jeśli wygrasz ludźmi i przejdziesz do misji
   Orkowie 2, zobaczysz odprawę misji Ludzie 2, po której wczyta się mapa Orkowie 2.
 
+## Edycja zapisu gry
+
+**Gra → Edytuj zapis gry…** otwiera grę zapisaną przez oryginalną grę (jeden gracz; pliki to
+`SAVE1.SAV` i kolejne w katalogu gry) z obrazkiem całej mapy i listą wszystkiego, co na niej
+stoi. Kliknij mapę, żeby wybrać jednostkę albo pole. Przed zmianą pliku jego poprzednia wersja
+trafia obok jako `SAVE?.SAV.war1edit-before`.
+
+Zmiany bezpieczne, każda sprawdzona wczytaniem w grze:
+
+- złoto i drewno gracza;
+- życie jednostki, najwyżej tyle, ile ma jej typ, oraz mana czarodzieja;
+- odkrycie całej mapy;
+- tekst celów misji, nie dłuższy niż ten, który zastępuje.
+
+Zmiany „do sprawdzenia w grze”. Dotykają kilku miejsc zapisu naraz i wypróbowano je tylko na
+bezczynnych zwykłych jednostkach (od piechura do nekromanty) i farmach, więc edytor odrzuca
+jednostkę, która idzie, pracuje, walczy albo jest pod czarem. Po zmianie wczytaj zapis i zobacz:
+
+- przeniesienie jednostki na wolne pole albo jej usunięcie;
+- dodanie graczowi jednostki jego rasy;
+- przejęcie jednostki albo farmy przeciwnika, tej samej rasy co gracz;
+- inny kafelek i przejezdność pustego pola naturalnego terenu;
+- inny warunek zwycięstwa.
+
+Nieobsługiwane: gry zapisane z łatkami **Do 712 jednostek** albo **Większe poziomy** (ich plik ma
+inny układ), gry sieciowe oraz wszystko, czego zapis nie przechowuje, na przykład rozmiar mapy
+i statystyki jednostek. Życie jest ograniczone do wartości z oryginalnej gry.
+
 ## Co trzeba wiedzieć
 
 - **Warunek zwycięstwa.** Domyślnie scenariusz zachowuje cel misji, którą zastępuje (edytor
@@ -291,7 +322,8 @@ uv run pytest
 Testy na prawdziwych danych szukają gry w `./game` albo w katalogu ze zmiennej `WAR1EDIT_GAME`
 i są pomijane, gdy jej nie ma; nigdy nie zapisują do tego katalogu. Testy okna wymagają ekranu.
 Testy zapisu map WarCraft II porównują się z mapami z Twojej kopii tej gry, jeśli zmienna
-`WAR1EDIT_WAR2_MAPS` wskazuje jej katalog `Maps`.
+`WAR1EDIT_WAR2_MAPS` wskazuje jej katalog `Maps`. Testy zapisów gry używają sztucznego zapisu;
+zmienna `WAR1EDIT_SAVES` może wskazać katalog z prawdziwymi do porównania.
 
 ## Paczka dla Windows
 

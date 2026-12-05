@@ -67,6 +67,7 @@ STRINGS: dict[str, tuple[str, str]] = {
     "menu.game.restore_all": ("Przywróć oryginalną grę…", "Restore original game…"),
     "menu.game.play": ("Zagraj teraz", "Play now"),
     "menu.game.patches": ("Łatki gry…", "Game patches…"),
+    "menu.game.edit_save": ("Edytuj zapis gry…", "Edit saved game…"),
     "install.replaces": ("W tym slocie jest już inna, zmieniona misja (nie zainstalowana teraz z tego okna). "
                          "Zostanie zastąpiona — jeśli to jedyna kopia czyjejś pracy, najpierw ją zachowaj.",
                          "This slot already holds another changed mission (not installed from this window now). "
@@ -369,6 +370,74 @@ STRINGS: dict[str, tuple[str, str]] = {
                             "The patches change a few bytes of WAR.EXE and work in every game started from this "
                             "folder, the campaign and saved games too. The original stays beside it as "
                             "WAR.EXE.war1edit-orig; untick a patch to take it off."),
+    "file.type.save": ("Zapisy gry Warcrafta", "Warcraft saved games"),
+    "dialog.save.title": ("Zapis gry „{name}” · {mission}", "Saved game “{name}” · {mission}"),
+    "save.safe": ("Zmiany bezpieczne", "Safe changes"),
+    "save.reveal": ("Odkryj całą mapę", "Reveal the whole map"),
+    "save.objectives": ("Cele misji (najwyżej {limit} znaków, tyle co teraz):",
+                        "Mission objectives (at most {limit} characters, as many as now):"),
+    "save.col.unit": ("Jednostka", "Unit"),
+    "save.col.owner": ("Właściciel", "Owner"),
+    "save.col.cell": ("Pole", "Cell"),
+    "save.col.hp": ("Życie", "HP"),
+    "save.col.mana": ("Mana", "Mana"),
+    "save.set": ("Ustaw wybranej jednostce", "Set for the chosen unit"),
+    "save.careful": ("Do sprawdzenia w grze", "To be checked in the game"),
+    "save.careful.note": ("Te zmiany dotykają kilku miejsc zapisu naraz. Wypróbowano je tylko na bezczynnych "
+                          "zwykłych jednostkach i farmach, więc inne przypadki edytor odrzuca. Po zmianie wczytaj "
+                          "zapis w grze i sprawdź wynik.",
+                          "These changes touch several places of the save at once. They were tried only on idle "
+                          "ordinary units and farms, so the editor refuses other cases. After a change, load the "
+                          "save in the game and check the result."),
+    "save.cell": ("Pole", "Cell"),
+    "save.cell.hint": ("kliknij pole na mapie", "click a cell on the map"),
+    "save.cell_now": ("teraz: kafelek {tile}, {flag}", "now: tile {tile}, {flag}"),
+    "save.move": ("Przenieś tu jednostkę", "Move the unit here"),
+    "save.remove": ("Usuń jednostkę", "Remove the unit"),
+    "save.take_over": ("Przejmij dla gracza", "Take over for the player"),
+    "save.add": ("Dodaj na tym polu", "Add on this cell"),
+    "save.tile": ("Kafelek:", "Tile:"),
+    "save.set_cell": ("Zmień pole", "Change the cell"),
+    "save.victory": ("Warunek zwycięstwa:", "Victory:"),
+    "save.victory.same": ("bez zmian", "unchanged"),
+    "save.done": ("Zapis gry zmieniony. Poprzednia wersja pliku została obok jako {backup}.",
+                  "The saved game is changed. The file's previous version stays beside it as {backup}."),
+    "err.save_patched": ("To zapis gry z łatką „Do 712 jednostek” albo „Większe poziomy”. Ma inny układ, którego "
+                         "edytor jeszcze nie zmienia.",
+                         "This game was saved with the patch “Up to 712 units” or “Bigger levels”. Its layout is "
+                         "different, and the editor does not change it yet."),
+    "err.save_format": ("To nie jest zapis gry dla jednego gracza z wersji 1.22h albo plik jest uszkodzony.",
+                        "This is not a single-player saved game of version 1.22h, or the file is damaged."),
+    "err.save_pick": ("Najpierw wybierz jednostkę z listy albo kliknij ją na mapie.",
+                      "First choose a unit in the list or click it on the map."),
+    "err.save_unit": ("W tym miejscu zapisu nie ma jednostki w grze.", "There is no unit in play in that slot."),
+    "err.save_building": ("Życie i manę można zmieniać tylko jednostkom, nie budynkom.",
+                          "Hit points and mana can be changed for units only, not for buildings."),
+    "err.save_hp": ("Życie tej jednostki może wynosić od 1 do {limit}.",
+                    "This unit's hit points can be from 1 to {limit}."),
+    "err.save_mana": ("Manę mają tylko czarodzieje; może wynosić od 0 do 255.",
+                      "Only casters have mana; it can be from 0 to 255."),
+    "err.save_text": ("Cele misji mogą mieć tu najwyżej {limit} znaków: tyle, ile ma obecny tekst.",
+                      "The objectives can take at most {limit} characters here: as many as the present text."),
+    "err.save_busy": ("Tę zmianę da się zrobić tylko bezczynnej zwykłej jednostce (od piechura do nekromanty): bez "
+                      "rozkazu, stojącej w miejscu, bez czaru na sobie i takiej, której nie pamięta żadna inna "
+                      "jednostka.",
+                      "This change works only for an idle ordinary unit (footman to necrolyte): one with no orders, "
+                      "standing still, under no spell, and remembered by no other unit."),
+    "err.save_cell": ("To pole jest zajęte, nieprzejezdne albo poza mapą.",
+                      "That cell is taken, impassable or off the map."),
+    "err.save_kind": ("Dodać można tylko zwykłą jednostkę rasy gracza.",
+                      "Only an ordinary unit of the player's race can be added."),
+    "err.save_full": ("Gra nie ma już wolnego miejsca na jednostkę (limit to 200).",
+                      "The game has no free slot left for a unit (the limit is 200)."),
+    "err.save_owner": ("Przejąć można tylko bezczynną zwykłą jednostkę albo farmę przeciwnika, tej samej rasy co "
+                       "gracz.",
+                       "Only an opponent's idle ordinary unit or farm, of the player's own race, can be taken over."),
+    "err.save_terrain": ("Zmienić można tylko puste pole naturalnego terenu (bez jednostki, budynku, drogi i muru), "
+                         "na kafelek z tego zestawu.",
+                         "Only an empty cell of natural ground (no unit, building, road or wall) can be changed, to "
+                         "a tile of this tileset."),
+    "err.save_value": ("Ta wartość jest poza zakresem.", "That value is out of range."),
     "patch.pictures": ("Wszystkie jednostki widoczne w każdej misji", "Every unit visible in every mission"),
     "patch.pictures.about": ("Stwory z lochów, postacie i stolice mają obrazki u każdego gracza i w każdej misji. "
                              "Oryginalne misje wyglądają jak dotąd; jednostki obcej rasy dostają kolor swojej "

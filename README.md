@@ -38,6 +38,9 @@ it as a WarCraft II map.
 - **Install and restore.** A scenario replaces one campaign mission. The first install makes a
   backup of `DATA.WAR` that is never overwritten; one mission or the whole game can be restored
   from it at any time.
+- **Saved games.** **Game → Edit saved game…** opens a `SAVE?.SAV` of the game and changes the
+  player's gold and lumber, units' hit points and mana, the objectives text, reveals the map, and,
+  marked "to be checked", moves, removes, adds or takes over units and more. See below.
 - **Campaign packs.** **File → Export campaign…** bundles all modified missions from your game
   into one shareable `.w1c` file. **Game → Install campaign…** lists the destination
   slots, marks modified missions and shows warnings. Confirm once to install the whole pack.
@@ -166,6 +169,34 @@ the scenario inherit them again.
   destination’s mission number. Winning as Humans and linking to Orcs 2 plays the Humans 2
   briefing before loading the Orcs 2 map.
 
+## Editing a saved game
+
+**Game → Edit saved game…** opens a game saved by the stock game (one player; the files are
+`SAVE1.SAV` and so on in the game folder) with a picture of the whole map and a list of
+everything on it. Click the map to choose a unit or a cell. Before the file is changed, its previous version is
+put beside it as `SAVE?.SAV.war1edit-before`.
+
+Safe changes, each seen to load in the game:
+
+- the player's gold and lumber;
+- a unit's hit points, up to the most its kind has, and a caster's mana;
+- the whole map explored;
+- the objectives text, no longer than the text it replaces.
+
+Changes "to be checked in the game". They touch several places of the save at once and were
+tried only on idle ordinary units (footman to necrolyte) and farms, so the editor refuses a unit
+that is moving, working, fighting or under a spell. Load the save afterwards and look:
+
+- move a unit to a free cell, or remove it;
+- add a unit of the player's race for the player;
+- take over an opponent's unit or farm of the player's own race;
+- another tile and passability for an empty cell of natural ground;
+- another victory condition.
+
+Not supported: games saved with the patches **Up to 712 units** or **Bigger levels** (their file
+has another layout), network games, and anything a save does not hold, such as the map's size
+or the units' statistics. Hit points are limited to the stock game's values.
+
 ## Good to know
 
 - **Victory condition.** By default a scenario keeps the goal of the mission it replaces (the
@@ -286,7 +317,8 @@ uv run pytest
 Tests that need real data look for the game in `./game` or in the folder named by
 `WAR1EDIT_GAME` and are skipped without it; they never write to that folder. Window tests need a
 display. The tests of the WarCraft II map writer compare against the maps of your own copy of
-that game when `WAR1EDIT_WAR2_MAPS` names its `Maps` folder.
+that game when `WAR1EDIT_WAR2_MAPS` names its `Maps` folder. The tests of saved games use a
+made-up save; `WAR1EDIT_SAVES` can name a folder of real ones to compare with.
 
 ## Windows package
 

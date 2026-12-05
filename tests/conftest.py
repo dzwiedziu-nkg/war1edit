@@ -113,3 +113,80 @@ def fake_game(tmp_path):
     path = folder / "DATA.WAR"
     path.write_bytes(build_fake_game())
     return path
+
+_LEVEL, _STATE, _TILES, _FLAGS, _GRID, _FOG = 0x5AA, 0x1162, 0x1362, 0x3362, 0x5362, 0x9362
+_POOL, _EFFECTS = 0xB362, 0xFB42
+_FREE = 0xFFFFFFFF
+
+
+
+
+def unit(kind, owner, x, y, hp, **changes):
+    """An entity record of an idle unit, as the game's constructor leaves it."""
+    record = bytearray(92)
+    struct.pack_into("<HH", record, 0, x * 16, y * 16)
+    record[4:7] = b"\x01\x00\x01"
+    struct.pack_into("<4H", record, 0x0A, x, y, 0x300, 0x480)
+    struct.pack_into("<H", record, 0x16, hp)
+    record[0x1B:0x22] = bytes((kind, kind, kind * 2 + (owner == 0), owner, 2, 31, 31))
+    for at in (0x3A, 0x42, 0x52):
+        struct.pack_into("<I", record, at, _FREE)
+    struct.pack_into("<HH", record, 0x3E, x, y)
+    struct.pack_into("<H", record, 0x46, kind)
+    if 10 <= kind <= 14:
+        record[0x1A], record[0x48] = 85, 40
+    for at, value in changes.items():
+        record[int(at[1:], 16)] = value
+    return record
+
+
+def farm(owner, x, y):
+    record = bytearray(92)
+    struct.pack_into("<HH", record, 0, x * 16, y * 16)
+    struct.pack_into("<4H", record, 0x0A, x, y, 0, 0x80)
+    struct.pack_into("<H", record, 0x16, 400)
+    record[0x1B:0x22] = bytes((32, 32, 64 + (owner == 0), owner, 2, 31, 31))
+    for at in (0x3A, 0x46, 0x58):
+        struct.pack_into("<I", record, at, _FREE)
+    struct.pack_into("<h", record, 0x4A, -8)
+    return record
+
+
+@pytest.fixture
+def save_unit():
+    return unit
+
+
+@pytest.fixture
+def fake_save():
+    """A saved game laid out as the stock game writes one, with no real game data. Human 1 of a human player: his
+    footman (slot 0) and conjurer (1), an enemy archer (2) and farm (3), a footman of his on the march (4), an enemy
+    grunt (5) and Medivh (6)."""
+    data = bytearray(0x10A1A)
+    data[:6] = b"test\0\x1a"
+    data[0x28:0x2E] = b"War1\x43\x00"
+    data[_LEVEL:_LEVEL + 3000] = build_level_info(objectives=b"destroy\nall").ljust(3000, b"\0")
+    struct.pack_into("<H", data, _STATE + 6, 0x77)
+    struct.pack_into("<4096H", data, _TILES, *([0xF800 | 5] * 4096))
+    struct.pack_into("<4096I", data, _GRID, *([_FREE] * 4096))
+    struct.pack_into("<4096H", data, _FOG, *([0x0A0A] * 4096))
+    for slot in range(200):
+        struct.pack_into("<H", data, _POOL + 92 * slot + 0x10, 1)
+    for slot in range(100):
+        data[_EFFECTS + 38 * slot + 1] = 1
+    struct.pack_into("<H", data, _FLAGS + 2 * (9 * 64 + 9), 0x80)  # a tree at (9,9)
+    struct.pack_into("<H", data, _FLAGS + 2 * (9 * 64 + 10), 0x04)  # a road at (10,9)
+    records = [unit(0, 0, 10, 10, 60), unit(10, 0, 12, 10, 40), unit(8, 1, 20, 20, 60), farm(1, 30, 30),
+               unit(0, 0, 40, 40, 60, x1F=1), unit(1, 1, 22, 20, 60), unit(14, 0, 14, 10, 150)]
+    for slot, record in enumerate(records):
+        data[_POOL + 92 * slot:_POOL + 92 * slot + 92] = record
+        kind, owner = record[0x1B], record[0x1E]
+        x, y = struct.unpack_from("<HH", record, 0x0A)
+        for dx, dy in ((0, 0), (1, 0), (0, 1), (1, 1)) if kind == 32 else ((0, 0),):
+            cell = (y + dy) * 64 + x + dx
+            struct.pack_into("<I", data, _GRID + 4 * cell, 92 * slot)
+            mark = (0x200 | (0x1000 if owner == 0 else 0x800)) if kind == 32 else 0x100
+            struct.pack_into("<H", data, _FLAGS + 2 * cell, mark)
+    from war1edit.savegame import checksum
+    struct.pack_into("<I", data, 0x20, checksum(data))
+    return bytes(data)

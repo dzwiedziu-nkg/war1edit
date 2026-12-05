@@ -1047,3 +1047,102 @@ def test_an_earlier_editors_patch_is_renewed_when_the_game_is_next_written(app, 
     app.new_scenario(117, True)
     app._cmd_install()
     assert patch_state(copy / "WAR.EXE") == {"pictures"} and not outdated(copy / "WAR.EXE")
+
+
+def _save_dialog(app):
+    """The open dialog for a saved game, its buttons by their text, its list of units and its map."""
+    dialog = next(w for w in app.winfo_children() if isinstance(w, tk.Toplevel))
+    found, queue = [], [dialog]
+    while queue:
+        widget = queue.pop()
+        found.append(widget)
+        queue += widget.winfo_children()
+    buttons = {w.cget("text"): w for w in found if isinstance(w, ttk.Button)}
+    return (dialog, buttons, next(w for w in found if isinstance(w, ttk.Treeview)),
+            next(w for w in found if isinstance(w, tk.Canvas)))
+
+
+def test_a_saved_game_is_edited_from_the_menu(app, game_dir, tmp_path, monkeypatch, fake_save):
+    import struct
+    from war1edit.i18n import t
+    from war1edit.savegame import Save
+    path = tmp_path / "SAVE1.SAV"
+    path.write_bytes(fake_save)
+    app.deiconify()
+    app.open_game(game_dir)
+    monkeypatch.setattr("war1edit.app.filedialog.askopenfilename", lambda **kw: str(path))
+    said = []
+    monkeypatch.setattr(app, "_info", said.append)
+    monkeypatch.setattr("war1edit.app.messagebox.showerror", lambda title, message, **kw: pytest.fail(message))
+
+    def edit():
+        dialog, buttons, units, picture = _save_dialog(app)
+        assert (app.getvar("save.gold"), app.getvar("save.lumber")) == ("1000", "400")
+        assert units.item("1", "values")[0] == "Conjurer" and len(units.get_children()) == 7
+        app.setvar("save.gold", "4567")
+        app.setvar("save.lumber", "2345")
+        app.setvar("save.reveal", True)
+        units.selection_set("1")  # the conjurer
+        dialog.update()
+        assert (app.getvar("save.hp"), app.getvar("save.mana")) == ("40", "85")
+        app.setvar("save.hp", "23")
+        app.setvar("save.mana", "199")
+        buttons[t("save.set")].invoke()
+        picture.event_generate("<Button-1>", x=10 * 8 + 4, y=10 * 8 + 4)  # a click on the footman selects him
+        assert units.selection() == ("0",)
+        picture.event_generate("<Button-1>", x=11 * 8 + 4, y=12 * 8 + 4)  # and one on free ground names the cell
+        assert (app.getvar("save.x"), app.getvar("save.y")) == ("11", "12") and units.selection() == ("0",)
+        buttons[t("save.move")].invoke()
+        assert units.item("0", "values")[2] == "11,12"
+        buttons[t("button.ok")].invoke()
+        app.after(300, lambda: dialog.winfo_exists() and dialog.destroy())
+
+    app.after(400, edit)
+    app._cmd_edit_save()
+    after = Save(path.read_bytes())
+    footman, conjurer = after.units()[:2]
+    assert (after.gold, after.lumber, footman.x, footman.y, conjurer.hp, conjurer.mana) == (4567, 2345, 11, 12, 23, 199)
+    assert set(struct.unpack_from("<4096H", after.to_bytes(), 0x9362)) == {0x0A00}  # explored
+    assert (tmp_path / "SAVE1.SAV.war1edit-before").read_bytes() == fake_save
+    assert said == [t("save.done", backup="SAVE1.SAV.war1edit-before")]
+
+
+def test_a_refused_change_to_a_save_is_reported_and_cancel_leaves_the_file_alone(app, game_dir, tmp_path, monkeypatch,
+                                                                                 fake_save):
+    from war1edit.i18n import t
+    path = tmp_path / "SAVE1.SAV"
+    path.write_bytes(fake_save)
+    app.deiconify()
+    app.open_game(game_dir)
+    monkeypatch.setattr("war1edit.app.filedialog.askopenfilename", lambda **kw: str(path))
+    seen = []
+    monkeypatch.setattr("war1edit.app.messagebox.showerror", lambda title, message, **kw: seen.append(message))
+
+    def edit():
+        dialog, buttons, units, picture = _save_dialog(app)
+        buttons[t("save.remove")].invoke()  # nothing chosen yet
+        units.selection_set("4")  # the footman on the march
+        dialog.update()
+        picture.event_generate("<Button-1>", x=50 * 8, y=50 * 8)
+        buttons[t("save.move")].invoke()
+        app.setvar("save.gold", "plenty")
+        buttons[t("button.ok")].invoke()  # the dialog stays
+        buttons[t("button.cancel")].invoke()
+        app.after(300, lambda: dialog.winfo_exists() and dialog.destroy())
+
+    app.after(400, edit)
+    app._cmd_edit_save()
+    assert seen == [t("err.save_pick"), t("err.save_busy"), t("err.number", what=t("settings.gold"), lo=0, hi=2**31 - 1)]
+    assert path.read_bytes() == fake_save and not (tmp_path / "SAVE1.SAV.war1edit-before").exists()
+
+
+def test_a_save_of_a_patched_game_is_not_opened(app, game_dir, tmp_path, monkeypatch, fake_save):
+    from war1edit.i18n import t
+    path = tmp_path / "SAVE1.SAV"
+    path.write_bytes(fake_save + bytes(115226 - len(fake_save)))
+    app.open_game(game_dir)
+    monkeypatch.setattr("war1edit.app.filedialog.askopenfilename", lambda **kw: str(path))
+    seen = []
+    monkeypatch.setattr(app, "_error", lambda message: seen.append(str(message)))
+    app._guard(app._cmd_edit_save)()
+    assert seen == [t("err.save_patched")]
