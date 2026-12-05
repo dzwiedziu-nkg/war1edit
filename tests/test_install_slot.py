@@ -167,3 +167,14 @@ def test_check_warnings():
     assert "warn.on_blocked" not in [key for key, _ in check(s, footprints)]
     s.units.append(Unit(1, 1, 200, 0))                # a type the game does not have
     assert ("warn.unknown_unit", {"type": 200, "x": 1, "y": 1}) in check(s, footprints)
+
+
+def test_a_level_patched_game_takes_bigger_level_descriptions(fake_game):
+    from war1edit.scenario import Segment
+    s = Scenario.blank(117, 0, 5)
+    s.units = [Unit(i % 64, i // 64, 0, 0) for i in range(700)]
+    s.roads = [Segment(x, 20, x, 20, 0) for x in range(64)]
+    with pytest.raises(ScenarioError, match="3000"):
+        install(fake_game, s, limit=712)
+    install(fake_game, s, limit=712, level_limit=8192)
+    assert read_level(disk(fake_game), s.slot).units == s.units

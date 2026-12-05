@@ -168,7 +168,9 @@ Each paste, clear or mirror takes one undo step.
   **Up to 712 units** (Game → Game patches…) raises the limit to 712, counting units trained
   during play; a map can start with about 680 of them, as the level description must still fit in
   3,000 bytes. Games saved with the patch do not load without it, and the other way round; in a
-  network game both sides need it.
+  network game both sides need it. The patch **Bigger levels** (it brings the 712 units patch with
+  it) lets a level description take 8,192 bytes, enough to start with all 712 objects and plenty
+  of roads and walls.
 - **Which units the game can show.** The game loads the pictures of player 0's race for player 0,
   and those of the enemy race plus the dungeon creatures for the computer players. So ogres,
   slimes, fire elementals, brigands and skeletons can stand on any map, but only as the computer's;

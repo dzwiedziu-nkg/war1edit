@@ -95,3 +95,22 @@ def test_a_units_patch_missing_one_field_is_not_recognised(exe):
     exe.write_bytes(blob)
     with pytest.raises(InstallError):
         patch_state(exe)
+
+
+UNITS_AND_LEVEL = "0301ac3ce194c91e078e98a0041e7fef6058f511e39f25f78b8af346ccae575a"  # both verified in DOSBox
+ALL_THREE = "0a210c5c78c7cba41ed7e9f351576e3aeca73f6e85c641f0301780d3d1113e86"
+
+
+def test_bigger_levels_need_and_bring_the_units_patch(exe):
+    stock = exe.read_bytes()
+    set_patches(exe, {"level"})
+    assert patch_state(exe) == {"units", "level"}
+    assert hashlib.sha256(exe.read_bytes()).hexdigest() == UNITS_AND_LEVEL
+    set_patches(exe, {"level", "pictures"})
+    assert hashlib.sha256(exe.read_bytes()).hexdigest() == ALL_THREE
+    set_patches(exe, {"level", "pictures"} - {"units"})  # level without units cannot be: units stay
+    assert patch_state(exe) == {"units", "level", "pictures"}
+    set_patches(exe, {"pictures"})
+    assert hashlib.sha256(exe.read_bytes()).hexdigest() == ALL_PICTURES
+    set_patches(exe, set())
+    assert exe.read_bytes() == stock

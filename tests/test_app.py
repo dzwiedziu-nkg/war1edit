@@ -610,7 +610,7 @@ def test_the_patch_dialog_shows_what_is_on(app, game_dir, tmp_path):
 
     seen = []
     app.after(400, untick_and_accept)
-    assert app._choose_patches({"pictures"}) == set() and seen == [[True, False]]
+    assert app._choose_patches({"pictures"}) == set() and seen == [[True, False, False]]
 
 
 def test_restore_says_what_it_could_not_restore(app, game_dir, tmp_path, monkeypatch):
@@ -684,3 +684,28 @@ def test_an_imported_map_too_big_for_a_level_is_reported(app, game_dir):
     assert app._level_size_note() == ""
     app.editor.scenario.units[:] = [Unit(x, y, 0, 0) for x in range(64) for y in range(0, 22, 2)]  # 704
     assert "3000" in app._level_size_note()
+
+
+def test_the_level_patch_brings_the_units_patch_in_the_dialog(app, game_dir, tmp_path):
+    import shutil
+    copy = tmp_path / "game"
+    shutil.copytree(game_dir / "DATA", copy / "DATA")
+    shutil.copy(game_dir / "WAR.EXE", copy / "WAR.EXE")
+    app.deiconify()
+    app.open_game(copy)
+    seen = []
+
+    def tick_level_then_untick_units():
+        dialog = next(w for w in app.winfo_children() if isinstance(w, tk.Toplevel))
+        boxes = {box.cget("text"): box for box in dialog.winfo_children() if isinstance(box, ttk.Checkbutton)}
+        from war1edit.i18n import t
+        boxes[t("patch.level")].invoke()
+        seen.append(boxes[t("patch.units")].instate(["selected"]))
+        boxes[t("patch.units")].invoke()
+        seen.append(boxes[t("patch.level")].instate(["selected"]))
+        boxes[t("patch.level")].invoke()
+        dialog.focus_lastfor().event_generate("<Return>")
+        app.after(300, lambda: dialog.winfo_exists() and dialog.destroy())
+
+    app.after(400, tick_level_then_untick_units)
+    assert app._choose_patches(set()) == {"units", "level"} and seen == [True, False]

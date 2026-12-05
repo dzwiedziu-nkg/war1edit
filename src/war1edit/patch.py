@@ -44,12 +44,45 @@ def _units() -> tuple:
     return tuple(sorted(edits))
 
 
+# The bigger level description (8,192 bytes instead of 3,000) lives in the units patch's new LE object; a short
+# routine in the code object's last padding moves it there on load and back on save (assembly in the notes).
+_LEVEL_CODE = bytes.fromhex(
+    "51e800000000592b815575fdff0381bcb7feff2d90a4000059c350e815000000"
+    "e8ef05ffff89c25853bbdc000000e82af6feff5bc3e8c6ffffff50525331d2bb"
+    "00200000e8dbeafeff5b5a58c35081b8aca0000070bc01007405ba00200000e8"
+    "d1ffffff50e80e28feff5a870424e8b5ffffff58c350e885ffffff5ae8a7ffff"
+    "ffba00200000e94128feffe870ffffffe963c5fdffe80300000089c1c30fb7c1"
+    "e95bffffffe856ffffffe9bdc5fdff740c81fa36d601000f85b427feff89d0e8"
+    "6803ffffe96327feffc6420a27e98bf5feffe8000000005a8b924227feff813a"
+    "36d601007503fe4801e98a1ffeff")
+_LEVEL = (
+    (0x02B6C, bytes.fromhex("2b210300"), bytes.fromhex("1a220300")),  # extend code through the stubs
+    (0x1BFE0, bytes.fromhex("e8bfb30000"), bytes.fromhex("e8948b0200")),  # restore old or wide save block
+    (0x1C071, bytes.fromhex("b80b0000"), bytes.fromhex("00200000")),  # decoded archive ceiling
+    (0x1C08B, bytes.fromhex("e8b0900100"), bytes.fromhex("e8b68a0200")),  # load archive and publish header
+    (0x211BB, bytes.fromhex("e864ffffff"), bytes.fromhex("e8f7390200")),  # palette and route base
+    (0x21220, bytes.fromhex("81e1ffff0000"), bytes.fromhex("e89c39020090")),  # primary list offset
+    (0x2125C, bytes.fromhex("e837ffffff"), bytes.fromhex("e870390200")),  # first network list
+    (0x2128D, bytes.fromhex("e806ffffff"), bytes.fromhex("e83f390200")),  # second network list
+    (0x2696C, bytes.fromhex("e818d80000"), bytes.fromhex("e884e20100")),  # advertise network revision 27h
+    (0x2734F, bytes.fromhex("774c89d0e800dc0000"), bytes.fromhex("e987d8010090909090")),  # check the payload size
+    (0x27376, bytes.fromhex("e829f8ffff"), bytes.fromhex("e883d80100")),  # check revision against size
+    (0x27611, bytes.fromhex("00"), bytes.fromhex("01")),  # wide save version 0144h
+    (0x276D3, bytes.fromhex("e820fdffff"), bytes.fromhex("e8c9d40100")),  # save current header and mutable tail
+    (0x28042, bytes.fromhex("31c06689c8"), bytes.fromhex("e882cb0100")),  # objectives offset
+    (0x44B2C, bytes(238), _LEVEL_CODE),  # the routine itself, in zero padding
+)
+
+
 # name -> (stock file offset, stock bytes, new bytes), sorted by offset; see docs/war-exe-notes.md
 PATCHES = {
     # every unit picture for every side in every mission: no slot check, both race flags on both picture sets
     "pictures": ((0x1F63E, b"\x74", b"\xEB"), (0x47C15, b"\x40", b"\xE0"), (0x47C17, b"\x80", b"\xE0")),
     "units": _units(),
+    "level": _LEVEL,
 }
+NEEDS = {"level": "units"}  # the bigger level lives in the object the units patch adds
+LEVEL_PATCHED = 8192
 # shortcut: patches are put in and taken out one after another, which holds only while no patch changes the file's
 # length where another has bytes (the units patch moves just the LE header); check this when adding a patch
 
@@ -107,6 +140,7 @@ def set_patches(exe: Path, wanted: set[str]) -> None:
     backup = backup_path(exe)
     if not backup.exists():
         _replace_file(backup, bytes(stock))
+    wanted = wanted | {NEEDS[name] for name in wanted if name in NEEDS}
     blob = bytearray(stock)
     for name in PATCHES:
         if name in wanted:

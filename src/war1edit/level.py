@@ -262,7 +262,7 @@ def _segment(s: Segment) -> bytes:
     return bytes([s.x1 * 2, s.y1 * 2, s.x2 * 2, s.y2 * 2, s.kind])
 
 
-def build_info(template: bytes, s: Scenario) -> bytes:
+def build_info(template: bytes, s: Scenario, size_limit: int = LEVEL_MAX) -> bytes:
     """The slot's original description with the scenario's data in place of its own.
 
     Everything the editor does not understand (AI parameters, upgrades, race,
@@ -289,8 +289,8 @@ def build_info(template: bytes, s: Scenario) -> bytes:
     if routes is not None:
         # Six bytes per route (pair and separator) and six per point. Check before packing u16 indices.
         size += 6 * sum(1 + len(r.points) for r in routes) - (layout.marker - layout.routes)
-    if size > LEVEL_MAX:
-        raise ScenarioError(t("err.level_too_big", size=size, limit=LEVEL_MAX))
+    if size > size_limit:
+        raise ScenarioError(t("err.level_too_big", size=size, limit=size_limit))
     if routes is not None:
         head[layout.routes:layout.marker] = _encode_routes(routes)
     text_first = layout.text < layout.lists  # keep the order the original mission used

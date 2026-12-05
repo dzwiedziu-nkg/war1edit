@@ -22,9 +22,9 @@ from .i18n import LANGUAGES, default_language, set_language, t
 from .import_pud import import_pud, pud_tileset
 from .install import (InstallError, SlotInfo, backup_path, check, find_data_war, install, install_many,
                       installed_scenarios, original_levels, restore_all, restore_slot, slot_infos)
-from .level import (BRIEFING_MAX, OBJECTIVES_MAX, UNITS_MAX, LevelError, build_info, encode_text, races, read_level,
+from .level import (BRIEFING_MAX, LEVEL_MAX, OBJECTIVES_MAX, UNITS_MAX, LevelError, build_info, encode_text, races, read_level,
                     slot_number, slot_race, victory_rule)
-from .patch import PATCHES, UNITS_PATCHED, find_exe, patch_state, set_patches
+from .patch import LEVEL_PATCHED, NEEDS, PATCHES, UNITS_PATCHED, find_exe, patch_state, set_patches
 from .patch import backup_path as patch_backup  # install.backup_path is the one of DATA.WAR
 from .play import PlayError, dosbox_command, play
 from .pud import PudError
@@ -1123,7 +1123,7 @@ class App(tk.Tk):
             # shortcut: no lock against another window writing right after this check; rare
             if hashlib.sha256(data_war.read_bytes()).digest() != seen:
                 raise InstallError("err.changed_meanwhile")
-            install_many(data_war, scenarios, limit)
+            install_many(data_war, scenarios, limit, self._level_limit(patches))
             self._remember_install(data_war, ours | {s.slot for s in scenarios})
             self._info(t("campaign.installed"))
 
@@ -1190,7 +1190,7 @@ class App(tk.Tk):
         if (always_ask or len(parts) > 1) and not self._ask("\n\n".join(parts)):
             return None
         # shortcut: no lock against another window writing between this check and the install; rare, and asked above
-        install(data_war, s, limit=limit)
+        install(data_war, s, limit=limit, level_limit=self._level_limit(patches))
         self._remember_install(data_war, ours | {s.slot})
         return label
 
@@ -1273,13 +1273,16 @@ class App(tk.Tk):
         """Why the open scenario will not fit its slot's level description, if it will not."""
         s = self._need_scenario().scenario
         try:
-            build_info(self.original.get(s.slot), s)
+            build_info(self.original.get(s.slot), s, self._level_limit())
         except ScenarioError as e:
             return "\n" + str(e)
         return ""
 
     def _units_limit(self, patches: set[str] | None = None) -> int:
         return UNITS_PATCHED if "units" in (self._game_patches() if patches is None else patches) else UNITS_MAX
+
+    def _level_limit(self, patches: set[str] | None = None) -> int:
+        return LEVEL_PATCHED if "level" in (self._game_patches() if patches is None else patches) else LEVEL_MAX
 
     def _cmd_patches(self) -> None:
         data_war = self._need_game()
@@ -1288,11 +1291,16 @@ class App(tk.Tk):
         wanted = self._choose_patches(on)
         if wanted is None or wanted == on:
             return
+        wanted |= {NEEDS[name] for name in wanted if name in NEEDS}
+        current = Archive.from_bytes(data_war.read_bytes())
+        installed = [info for info in self.slots if info.modified]
         if "units" in on - wanted:  # the stock game silently leaves out every unit past its 200th
-            current = Archive.from_bytes(data_war.read_bytes())
-            big = [self._slot_name(info) for info in self.slots
-                   if info.modified and len(read_level(current, info.slot).units) > UNITS_MAX]
+            big = [self._slot_name(info) for info in installed if len(read_level(current, info.slot).units) > UNITS_MAX]
             if big and not self._ask(t("patches.units_off", slots=", ".join(big), limit=UNITS_MAX)):
+                return
+        if "level" in on - wanted:  # and refuses to start a level description it cannot hold
+            big = [self._slot_name(info) for info in installed if len(current.get(info.slot)) > LEVEL_MAX]
+            if big and not self._ask(t("patches.level_off", slots=", ".join(big), limit=LEVEL_MAX)):
                 return
         set_patches(exe, wanted)
         self._info(t("patches.done"))
@@ -1357,6 +1365,9 @@ class App(tk.Tk):
         self._buttons(window, accept)
         window.bind("<Return>", accept)
         ttk.Label(window, text=t("dialog.patches.hint"), wraplength=560, padding=8, justify="left").pack(anchor="w")
+        for name, need in NEEDS.items():  # ticking a patch ticks what it needs; unticking that unticks it
+            ticks[name].trace_add("write", lambda *_, name=name, need=need: ticks[name].get() and ticks[need].set(True))
+            ticks[need].trace_add("write", lambda *_, name=name, need=need: ticks[need].get() or ticks[name].set(False))
         boxes = []
         for name, ticked in ticks.items():
             boxes.append(ttk.Checkbutton(window, text=t(f"patch.{name}"), variable=ticked))

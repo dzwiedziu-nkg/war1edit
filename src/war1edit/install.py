@@ -13,8 +13,8 @@ from .archive import Archive, ArchiveError
 from .campaign import check_slots
 from .gfx import FIRST_BUILDING, UNIT_NAMES
 from .i18n import t
-from .level import (UNITS_MAX, LevelError, briefing_entry, build_briefing, build_info, build_passable, build_terrain,
-                    read_level, refs, slot_number, slot_race, tileset_of)
+from .level import (LEVEL_MAX, UNITS_MAX, LevelError, briefing_entry, build_briefing, build_info, build_passable,
+                    build_terrain, read_level, refs, slot_number, slot_race, tileset_of)
 from .scenario import GOLD_MINE, MAP, SLOTS, Routes, Scenario, Unit
 from .terrain import AROUND, FOREST_FLAG, WATER_FLAG
 
@@ -327,16 +327,18 @@ def check(s: Scenario, footprints: dict[int, tuple[int, int]], slot_rule: tuple[
     return found + [("warn.invisible", details) for details in unseen.values()]
 
 
-def install(data_war: Path, s: Scenario, slot: int | None = None, limit: int = UNITS_MAX) -> None:
+def install(data_war: Path, s: Scenario, slot: int | None = None, limit: int = UNITS_MAX,
+            level_limit: int = LEVEL_MAX) -> None:
     """Puts the scenario into a campaign slot (its own by default), making the backup first if needed."""
     if slot is not None and slot != s.slot:
         if slot_race(slot) != slot_race(s.slot):
             raise InstallError("err.slot_mismatch")
         s = replace(s, slot=slot, routes=None)  # changing slots loads the new slot's routes
-    install_many(data_war, [s], limit)
+    install_many(data_war, [s], limit, level_limit)
 
 
-def install_many(data_war: Path, scenarios: list[Scenario], limit: int = UNITS_MAX) -> None:
+def install_many(data_war: Path, scenarios: list[Scenario], limit: int = UNITS_MAX,
+                 level_limit: int = LEVEL_MAX) -> None:
     """Build every replacement before making the backup and writing DATA.WAR once."""
     for s in scenarios:
         s.validate()
@@ -356,7 +358,7 @@ def install_many(data_war: Path, scenarios: list[Scenario], limit: int = UNITS_M
             if max(s.tiles) >= tile_count:
                 raise InstallError("err.bad_tile", tile=max(s.tiles), count=tile_count)
             entries = _slot_entries(original, s.slot)
-            contents = [build_info(template, s), build_terrain(s), build_passable(s), build_briefing(s)]
+            contents = [build_info(template, s, level_limit), build_terrain(s), build_passable(s), build_briefing(s)]
             for entry, data in zip(entries, contents):
                 if current.get(entry) != data:
                     current.put(entry, data)

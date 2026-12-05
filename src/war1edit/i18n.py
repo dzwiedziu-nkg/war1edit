@@ -318,6 +318,17 @@ STRINGS: dict[str, tuple[str, str]] = {
                           "Without the patch the game loads only the first {limit} units and buildings, and these "
                           "missions have more: {slots}. The rest will silently be missing. Take the patch off "
                           "all the same?"),
+    "patch.level": ("Większe poziomy (wymaga 712 jednostek)", "Bigger levels (needs 712 units)"),
+    "patch.level.about": ("Opis poziomu może mieć 8192 bajty zamiast 3000, więc mapa zmieści na starcie wszystkie "
+                          "712 obiektów, dużo dróg i murów. Zapis gry rośnie do ok. 120 KB; gry zapisane z samą "
+                          "łatką 712 jednostek nadal się wczytają, a nowe zapisy wymagają tej łatki.",
+                          "A level description may take 8192 bytes instead of 3000, so a map can start with all "
+                          "712 objects and plenty of roads and walls. Saved games grow to about 120 KB; games saved "
+                          "with the 712 units patch alone still load, and new saves need this patch."),
+    "patches.level_off": ("Bez łatki gra nie uruchomi misji z opisem dłuższym niż {limit} bajtów, a te misje go "
+                          "mają: {slots}. Zdjąć łatkę mimo to?",
+                          "Without the patch the game will not start a mission whose description is over {limit} "
+                          "bytes, and these missions have one: {slots}. Take the patch off all the same?"),
     "patches.done": ("WAR.EXE zmieniony. Zmiana działa od następnego uruchomienia gry.",
                      "WAR.EXE changed. The change works from the next start of the game."),
     "restore.all.confirm": ("Przywrócić oryginalne pliki gry? Wszystkie zainstalowane scenariusze znikną z gry "
@@ -342,8 +353,10 @@ STRINGS: dict[str, tuple[str, str]] = {
                       "digits and basic punctuation are available."),
     "err.text_long": ("{what}: tekst ma {length} znaków, a najdłuższy w oryginalnej grze ma {limit}.",
                       "{what}: the text has {length} characters; the longest one in the original game has {limit}."),
-    "err.level_too_big": ("Opis poziomu zajmuje {size} bajtów. Gra wczytuje najwyżej {limit} bajtów.",
-                          "The level description is {size} bytes. The game can load at most {limit} bytes."),
+    "err.level_too_big": ("Opis poziomu zajmuje {size} bajtów. Gra wczytuje najwyżej {limit} bajtów. Łatka gry "
+                          "„Większe poziomy” (Gra → Łatki gry…) podnosi limit do 8192.",
+                          "The level description is {size} bytes. The game can load at most {limit} bytes. The "
+                          "game patch “Bigger levels” (Game → Game patches…) raises the limit to 8192."),
     "err.too_many_units": ("Scenariusz zawiera łącznie {count} jednostek i budynków. Przed instalacją zmniejsz "
                            "ich liczbę do {limit}. Do limitu wliczają się też kopalnie. Łatka gry „Do 712 "
                            "jednostek” (Gra → Łatki gry…) podnosi limit do 712.",
