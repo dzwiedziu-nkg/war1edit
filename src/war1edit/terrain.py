@@ -17,6 +17,7 @@ user's own game:
 
 The one thing written down is where the burnt ground of ruins sits in a tileset: no original map uses it.
 """
+import random
 from collections import Counter, deque
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field, replace
@@ -86,6 +87,8 @@ class Terrain:
     grounds: dict[int, int] = field(default_factory=dict)         # ground -> its everyday tile
     inside: dict[int, int] = field(default_factory=dict)          # ground -> the ground it lies in (water: land)
     land_tiles: set[int] = field(default_factory=set)             # textures of plain land
+    textures: dict[int, list[int]] = field(default_factory=dict)  # ground -> the tiles that draw it, everyday one first
+    joins: Counter = field(default_factory=Counter)               # (texture, tile beside it, side) -> times seen
     plain: dict[tuple, Counter] = field(default_factory=dict)     # corners -> tiles the originals use
     context: dict[tuple, Counter] = field(default_factory=dict)   # (corners, 4 neighbours' corners) -> tiles
     forest: dict[int, int] = field(default_factory=dict)          # neighbour mask -> tree tile
@@ -300,6 +303,32 @@ class Terrain:
         for number in kept:
             self.grounds[number] = shades[number - 2][0]
             self.inside[number] = lies_in[number]
+        self.textures = {LAND: sorted(self.land_tiles, key=lambda tile: (tile != self.land, -use[tile], tile))}
+        self.textures.update({number: list(shades[number - 2]) for number in kept})
+        self._learn_textures(levels)
+
+    def _learn_textures(self, levels: list[Scenario]) -> None:
+        """Completes the textures of each ground and counts what lies beside each of them in the originals."""
+        beside: Counter = Counter()  # (tile, tile beside it, side); None stands for any tile, any side
+        for s in levels:
+            for i, tile in enumerate(s.tiles):
+                beside[tile, None, None] += 1
+                for side, (dx, dy) in enumerate(ORTHOGONAL):
+                    if _inside(i % MAP + dx, i // MAP + dy):
+                        beside[tile, s.tiles[i + dy * MAP + dx], side] += 1
+                        beside[tile, None, side] += 1
+
+        def often(a, b):  # how much of what lies beside one tile is the other
+            return sum(beside[a, b, side] for side in range(4)) / max(1, sum(beside[a, None, side] for side in range(4)))
+
+        for ground, tiles in self.textures.items():
+            # Of four textures no two lie together as often as GROUND_MUTUAL asks of a pair. Half as often
+            # still tells a fourth texture from stones and bones strewn about, which are rare beside any one tile.
+            tiles += sorted(tile for tile, shape in self.corners.items()
+                            if shape == (ground,) * 4 and tile not in tiles and beside[tile, None, None] >= GROUND_COMMON
+                            and any(min(often(tile, other), often(other, tile)) >= GROUND_MUTUAL / 2 for other in tiles))
+        woven = {tile for tiles in self.textures.values() if len(tiles) > 1 for tile in tiles}
+        self.joins = Counter({key: count for key, count in beside.items() if key[0] in woven})
 
     @staticmethod
     def _reaches_land(ground: int, lies_in: dict[int, int]) -> bool:
@@ -686,6 +715,33 @@ class Terrain:
         self._refit_woods(s, changed)
         self._refit_paths(s, changed)
         self._refit_cave(s, changed)
+        self.weave(s, changed)
+
+    def weave(self, s: Scenario, cells: Iterable[tuple[int, int]]) -> None:
+        """Gives plain ground at `cells` the mix of textures the originals have, each going with those beside it.
+
+        Swamp earth is drawn by four tiles whose cracks run on from one into the next. One of them repeated
+        shows as a grid. A cell takes part if it holds the everyday tile of its ground.
+        """
+        everyday = {tiles[0]: tiles for tiles in self.textures.values() if len(tiles) > 1}
+        todo = sorted((y, x) for x, y in set(cells)
+                      if _inside(x, y) and s.tiles[y * MAP + x] in everyday and s.flags[y * MAP + x] != FOREST_FLAG)
+        pending = set(todo)
+        for y, x in todo:
+            tiles = everyday[s.tiles[y * MAP + x]]
+            common = [self.joins[tile, None, None] for tile in tiles]  # how common each texture is ...
+            weights = common
+            for side, (dx, dy) in enumerate(ORTHOGONAL):                # ... and how well it suits each side
+                if _inside(x + dx, y + dy) and (y + dy, x + dx) not in pending:  # a cell yet to come has no say
+                    other = s.tiles[(y + dy) * MAP + x + dx]
+                    suits = [self.joins[tile, other, side] / max(1, self.joins[tile, None, side]) for tile in tiles]
+                    if any(suits):  # beside something no original map has there, any texture is as good
+                        weights = [weight * suit for weight, suit in zip(weights, suits)]
+            if not any(weights):
+                weights = common
+            # the same cell among the same neighbours gets the same texture, however often it is painted
+            s.tiles[y * MAP + x] = random.Random(y * MAP + x).choices(tiles, weights)[0]
+            pending.discard((y, x))
 
     @staticmethod
     def _clump(x: int, y: int) -> list[tuple[int, int]]:

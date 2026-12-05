@@ -446,6 +446,7 @@ class App(tk.Tk):
             flag = terrain.usual_flag.get(ground, 0)
             level = replace(level, tiles=[ground] * (MAP * MAP), flags=[flag] * (MAP * MAP),
                             units=[], roads=[], walls=[], camera=(0, 0), objectives="", briefing="")
+            terrain.weave(level, [(x, y) for y in range(MAP) for x in range(MAP)])
         self._set_scenario(replace(level, routes=None), None)
 
     def load_scenario(self, path: Path) -> None:

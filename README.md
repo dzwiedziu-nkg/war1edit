@@ -223,6 +223,9 @@ the scenario inherit them again.
   checks for a route to an enemy or a hero's route to an exit when the victory condition calls for it.
 - Whatever is painted last pushes earlier terrain back (water over grass, grass over a path).
 - Three paths meet in a junction tile; the game has no tile for four.
+- Where the game draws a ground with several tiles (the cracked earth of the swamp, the paving
+  of a dungeon), the brush, **Delete** and a new blank scenario mix them the way the original maps
+  do, so the cracks of one tile run on into the next.
 - **Dungeons.** A new dungeon scenario is solid rock. "Earthen floor" digs corridors, always two
   cells wide, because the game cannot draw narrower ones; "rock" fills them in. Rock one cell
   thick gives way for the same reason: the original maps build thin walls of stone, which you

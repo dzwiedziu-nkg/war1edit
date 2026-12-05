@@ -186,6 +186,7 @@ def import_pud(data: bytes, template: Scenario, terrain: Terrain, footprints: di
         s.gold[i], s.lumber[i] = gold[p], lumber[p]
     coords = [i + (MAP - size) // 2 if size < MAP else i * MAP // size for i in range(size)]
     _terrain(s, terrain, tiles, size, coords, mtxm, wall_owners, notes)
+    terrain.weave(s, [(x, y) for y in range(MAP) for x in range(MAP)])  # the ground no brush went over
     _units(s, records, coords, players, footprints, notes)
     notes["over_limit"] = max(0, len(s.units) - limit)
     return s, notes

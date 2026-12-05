@@ -235,6 +235,7 @@ class Editor:
         land = self.terrain.land
         flag = self.terrain.usual_flag.get(land, 0)
         self.paste_area(MapArea(self.scenario.tileset, w, h, [land] * (w * h), [flag] * (w * h), [], {}, {}), x1, y1)
+        self.terrain.weave(self.scenario, [(x, y) for y in range(y1, y2 + 1) for x in range(x1, x2 + 1)])
 
     def mirror_map(self, horizontal: bool, footprints: dict[int, tuple[int, int]],
                    decorations: Collection[int] = (), pictures: list[Image.Image] | None = None) -> None:

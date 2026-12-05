@@ -229,6 +229,9 @@ wartości scenariusz znów dziedziczy je ze slotu.
   złota. Jeśli wymaga tego cel misji, sprawdza też, czy jednostki mogą dojść do wroga, a bohaterowie do wyjścia.
 - Teren malowany później wypiera wcześniejszy (woda trawę, trawa ścieżkę).
 - Trzy ścieżki łączą się kafelkiem rozwidlenia; kafelka dla czterech gra nie ma.
+- Tam, gdzie gra rysuje podłoże kilkoma kafelkami (spękana ziemia bagien, bruk w lochu), pędzel,
+  **Delete** i nowy pusty scenariusz mieszają je tak jak oryginalne mapy, więc pęknięcia jednego
+  kafelka przechodzą w następny.
 - **Lochy.** Nowy scenariusz w lochu to lita skała. „Klepisko” drąży korytarze, zawsze na dwie
   kratki, bo węższych gra nie umie narysować; „skała” je zasypuje. Z tego samego powodu znika
   skała o grubości jednej kratki: cienkie ściany oryginalne mapy budują z kamiennych murów —

@@ -73,11 +73,12 @@ def test_edit_save_load(app, game_dir, tmp_path):
     assert not app.editor.dirty and app.path == path
     app.new_scenario(118, False)
     blank = app.editor.scenario
-    assert blank.slot == 118 and blank.units == [] and len(set(blank.tiles)) == 1
+    assert blank.slot == 118 and blank.units == []
     assert (blank.objectives, blank.briefing) == ("", "")  # a blank scenario carries none of the game's own text
-    assert set(blank.tiles) == {app.editor.terrain.land}  # the ground the smart brush gives back when it erases
+    # the ground the smart brush gives back when it erases, in the textures the swamp draws it with
+    assert set(blank.tiles) == set(app.editor.terrain.textures[0]) and app.editor.terrain.land in blank.tiles
     app.new_scenario(120, False)  # a swamp slot whose own commonest ground is another tile
-    assert set(app.editor.scenario.tiles) == {app.editor.terrain.land}
+    assert set(app.editor.scenario.tiles) == set(app.editor.terrain.textures[0])
     app.load_scenario(path)
     assert app.editor.scenario == saved
     app.set_zoom(4)
