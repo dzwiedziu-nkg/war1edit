@@ -5,9 +5,13 @@ import shutil
 import pytest
 
 from war1edit.install import InstallError
-from war1edit.patch import backup_path, find_exe, patch_state, set_patches
+from war1edit.patch import backup_path, find_exe, outdated, patch_state, set_patches
 
-ALL_PICTURES = "343ca5178f30d7e3b79c0caf4bd14d8e6e7c4efb4f948313a798048aacd29b3b"  # both verified in DOSBox
+ALL_PICTURES = "3c9211e0171457ddd75b78a8c30c887ff6001ba4a32400d8aeb24762f9cada52"  # both verified in DOSBox
+# what war1edit 0.3.0 put in: every opponent's unit came out in exchanged colours
+OLD_PICTURES = ((0x1F63E, b"\x74", b"\xEB"), (0x47C15, b"\x40", b"\xE0"), (0x47C17, b"\x80", b"\xE0"))
+OLD_PICTURES_HASH = "343ca5178f30d7e3b79c0caf4bd14d8e6e7c4efb4f948313a798048aacd29b3b"
+OLD_ALL_THREE = "0a210c5c78c7cba41ed7e9f351576e3aeca73f6e85c641f0301780d3d1113e86"
 MORE_UNITS = "45da31e02acdb5898856948370f5136ade3f50ff76983c064d039cdd2b002810"  # before the network version byte
 
 
@@ -23,13 +27,42 @@ def test_the_game_as_sold_has_no_patches(exe):
     assert find_exe(exe.parent) == exe and patch_state(exe) == set()
 
 
-def test_all_pictures_is_three_bytes_that_come_off_again(exe):
+def test_all_pictures_goes_on_and_comes_off_again(exe):
     stock = exe.read_bytes()
     set_patches(exe, {"pictures"})
     assert hashlib.sha256(exe.read_bytes()).hexdigest() == ALL_PICTURES and patch_state(exe) == {"pictures"}
-    assert backup_path(exe).read_bytes() == stock
+    assert backup_path(exe).read_bytes() == stock and not outdated(exe)
     set_patches(exe, set())
     assert exe.read_bytes() == stock and patch_state(exe) == set()
+
+
+@pytest.mark.parametrize("others", [set(), {"units", "level"}])
+def test_the_pictures_patch_of_an_earlier_editor_is_known_and_brought_up_to_date(exe, others):
+    stock = exe.read_bytes()
+    set_patches(exe, others)
+    blob = bytearray(exe.read_bytes())
+    for at, old, new in OLD_PICTURES:
+        assert blob[at:at + len(old)] == old
+        blob[at:at + len(old)] = new
+    exe.write_bytes(blob)
+    assert hashlib.sha256(blob).hexdigest() == (OLD_ALL_THREE if others else OLD_PICTURES_HASH)
+    assert patch_state(exe) == others | {"pictures"} and outdated(exe)
+    set_patches(exe, patch_state(exe))
+    assert patch_state(exe) == others | {"pictures"} and not outdated(exe)
+    if not others:
+        assert hashlib.sha256(exe.read_bytes()).hexdigest() == ALL_PICTURES
+    exe.write_bytes(blob)
+    set_patches(exe, set())  # and it comes off as well as the current one
+    assert exe.read_bytes() == stock
+
+
+def test_no_two_patches_change_the_same_bytes():
+    from war1edit.patch import OLDER, PATCHES
+    taken = {}
+    for name, edits in [*PATCHES.items(), *((name, e) for name, older in OLDER.items() for e in older)]:
+        for at, old, _ in edits:
+            for i in range(at, at + max(len(old), 1)):
+                assert taken.setdefault(i, name) == name, hex(i)
 
 
 def test_the_backup_is_made_once_and_never_overwritten(exe):
@@ -98,7 +131,7 @@ def test_a_units_patch_missing_one_field_is_not_recognised(exe):
 
 
 UNITS_AND_LEVEL = "0301ac3ce194c91e078e98a0041e7fef6058f511e39f25f78b8af346ccae575a"  # both verified in DOSBox
-ALL_THREE = "0a210c5c78c7cba41ed7e9f351576e3aeca73f6e85c641f0301780d3d1113e86"
+ALL_THREE = "89ffbbf7d7e3dd4b6cf4762f3785e9a91687f0cb02cd93149229783e64f8af5b"
 
 
 def test_bigger_levels_need_and_bring_the_units_patch(exe):

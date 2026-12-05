@@ -1002,3 +1002,26 @@ def test_enter_presses_the_button_that_has_the_keyboard(app, game_dir, tmp_path,
     monkeypatch.setattr(app, "wait_window", tab_to_cancel_and_press_enter)
     app._cmd_play()
     assert not started and (copy / "DATA" / "DATA.WAR").read_bytes() == stock
+
+
+def test_an_earlier_editors_patch_is_renewed_when_the_game_is_next_written(app, game_dir, tmp_path, monkeypatch):
+    import shutil
+    from war1edit.patch import outdated, patch_state
+    copy = tmp_path / "game"
+    shutil.copytree(game_dir / "DATA", copy / "DATA")
+    shutil.copy(game_dir / "WAR.EXE", copy / "WAR.EXE")
+    blob = bytearray((copy / "WAR.EXE").read_bytes())
+    for at, new in ((0x1F63E, 0xEB), (0x47C15, 0xE0), (0x47C17, 0xE0)):  # the pictures patch of war1edit 0.3.0
+        blob[at] = new
+    (copy / "WAR.EXE").write_bytes(blob)
+    monkeypatch.setattr(app, "_ask", lambda message: True)
+    monkeypatch.setattr(app, "_info", lambda message: None)
+    app.open_game(copy)
+    assert outdated(copy / "WAR.EXE")  # looking at the game changes nothing
+    monkeypatch.setattr(app, "_choose_patches", lambda on: on)  # the dialog accepted as it stands
+    app._cmd_patches()
+    assert patch_state(copy / "WAR.EXE") == {"pictures"} and not outdated(copy / "WAR.EXE")
+    (copy / "WAR.EXE").write_bytes(blob)
+    app.new_scenario(117, True)
+    app._cmd_install()
+    assert patch_state(copy / "WAR.EXE") == {"pictures"} and not outdated(copy / "WAR.EXE")

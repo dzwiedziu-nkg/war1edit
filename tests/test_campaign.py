@@ -100,7 +100,7 @@ def test_campaign_menu_round_trip(game_blob, tmp_path, monkeypatch):
 
     install.install(data_war, replace(second, gold=[123] * 5))
     before = data_war.read_bytes()
-    monkeypatch.setattr(app, "_game_patches", lambda: {"units"})
+    monkeypatch.setattr(app, "_game_patches", lambda renew=False: {"units"})
     confirm = Mock(return_value=False)
     monkeypatch.setattr(app, "_confirm_campaign", confirm)
     app._cmd_install_campaign()
@@ -116,7 +116,7 @@ def test_campaign_menu_round_trip(game_blob, tmp_path, monkeypatch):
 
     confirm.reset_mock()
     confirm.return_value = True
-    monkeypatch.setattr(app, "_game_patches", lambda: {"units", "pictures"})
+    monkeypatch.setattr(app, "_game_patches", lambda renew=False: {"units", "pictures"})
     app._cmd_install_campaign()
     confirm.assert_called_once()
     assert picture not in confirm.call_args.args[0]

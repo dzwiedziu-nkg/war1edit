@@ -24,7 +24,7 @@ from .install import (InstallError, SlotInfo, backup_path, check, find_data_war,
                       installed_scenarios, original_levels, restore_all, restore_slot, slot_infos)
 from .level import (BRIEFING_MAX, LEVEL_MAX, OBJECTIVES_MAX, UNITS_MAX, LevelError, ai_preset,
                     build_info, encode_text, header_settings, races, read_level, slot_number, slot_race, victory_rule)
-from .patch import LEVEL_PATCHED, NEEDS, PATCHES, UNITS_PATCHED, find_exe, patch_state, set_patches
+from .patch import LEVEL_PATCHED, NEEDS, PATCHES, UNITS_PATCHED, find_exe, outdated, patch_state, set_patches
 from .patch import backup_path as patch_backup  # install.backup_path is the one of DATA.WAR
 from .play import PlayError, dosbox_command, play
 from .pud import PudError
@@ -1142,6 +1142,7 @@ class App(tk.Tk):
             if hashlib.sha256(data_war.read_bytes()).digest() != seen:
                 raise InstallError("err.changed_meanwhile")
             install_many(data_war, scenarios, limit, self._level_limit(patches))
+            self._game_patches(renew=True)
             self._remember_install(data_war, ours | {s.slot for s in scenarios})
             self._info(t("campaign.installed"))
 
@@ -1209,6 +1210,7 @@ class App(tk.Tk):
             return None
         # shortcut: no lock against another window writing between this check and the install; rare, and asked above
         install(data_war, s, limit=limit, level_limit=self._level_limit(patches))
+        self._game_patches(renew=True)
         self._remember_install(data_war, ours | {s.slot})
         return label
 
@@ -1283,10 +1285,17 @@ class App(tk.Tk):
             return
         self._info(t("restore.all.done"))
 
-    def _game_patches(self) -> set[str]:
-        """The patches on in the game's WAR.EXE; none when it is missing or not a version the editor knows."""
+    def _game_patches(self, renew: bool = False) -> set[str]:
+        """The patches on in the game's WAR.EXE; none when it is missing or not a version the editor knows.
+        `renew`, for when the editor has just written to the game anyway, first replaces a patch that an earlier
+        editor put in by its present form."""
         with contextlib.suppress(InstallError):
-            return patch_state(find_exe(Path(self.cfg["game_dir"])))
+            exe = find_exe(Path(self.cfg["game_dir"]))
+            on = patch_state(exe)
+            if renew and outdated(exe):
+                with contextlib.suppress(InstallError):  # an unwritable WAR.EXE keeps the patch it has
+                    set_patches(exe, on)
+            return on
         return set()
 
     def _level_size_note(self) -> str:
@@ -1309,7 +1318,7 @@ class App(tk.Tk):
         exe = find_exe(Path(self.cfg["game_dir"]))
         on = patch_state(exe)
         wanted = self._choose_patches(on)
-        if wanted is None or wanted == on:
+        if wanted is None or (wanted == on and not outdated(exe)):  # an earlier editor's patch is put in anew
             return
         wanted |= {NEEDS[name] for name in wanted if name in NEEDS}
         current = Archive.from_bytes(data_war.read_bytes())

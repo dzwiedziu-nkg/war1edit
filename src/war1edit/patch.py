@@ -4,7 +4,7 @@ A file is recognised when, with some of the changes below taken out, it is exact
 else is left alone. The stock file is kept beside it once, the first time it is changed, and never overwritten.
 """
 import hashlib
-from itertools import combinations
+from itertools import combinations, product
 from pathlib import Path
 from struct import pack
 
@@ -74,13 +74,35 @@ _LEVEL = (
 )
 
 
+# The end of the game's picture loader, rewritten in place. Each kind of unit gets its picture twice, once for the
+# player and once for the opponents, one of the two with red and blue exchanged: the opponents' copy for art of the
+# player's race, the player's copy for everything else. So the stock missions look as they did, and what the stock
+# game never drew comes out in its side's colours.
+_PICTURES_CODE = bytes.fromhex(
+    "0fb711"        # cc73 movzx edx, word [ecx]   the kind's row in the table
+    "894304"        # cc76 mov [ebx+4], eax        the player's copy
+    "8903"          # cc79 mov [ebx], eax          the opponents' copy
+    "6685542404"    # cc7b test [esp+4], dx        art of the player's race?
+    "53"            # cc80 push ebx
+    "7503"          # cc81 jnz cc86                yes: the opponents' copy changes colour
+    "83c304"        # cc83 add ebx, 4              no: the player's copy does
+    "89f2"          # cc86 mov edx, esi
+    "e8f7fdffff"    # cc88 call ca84               the game's own copy-in-the-other-colours
+    "8903"          # cc8d mov [ebx], eax
+    "5b"            # cc8f pop ebx
+    "eb28")         # cc90 jmp ccba                on to the next row
 # name -> (stock file offset, stock bytes, new bytes), sorted by offset; see docs/war-exe-notes.md
 PATCHES = {
-    # every unit picture for every side in every mission: no slot check, both race flags on both picture sets
-    "pictures": ((0x1F63E, b"\x74", b"\xEB"), (0x47C15, b"\x40", b"\xE0"), (0x47C17, b"\x80", b"\xE0")),
+    # every unit picture for every side in every mission: every row of the table wanted, no slot check, both copies
+    "pictures": ((0x1F616, b"\x09\xD0", b"\xB4\xE0"), (0x1F63E, b"\x74", b"\xEB"),
+                 (0x1F673, bytes.fromhex("31d2668b110fb76c240885ea74140fb76c240485ea740789f2e8f3fdffff89"),
+                  _PICTURES_CODE)),
     "units": _units(),
     "level": _LEVEL,
 }
+# name -> what earlier editors put in under it: still recognised and taken out, replaced when patches are next set.
+# 0.3.0 set both race flags on both picture sets, which exchanged the colours of every opponent's unit.
+OLDER = {"pictures": (((0x1F63E, b"\x74", b"\xEB"), (0x47C15, b"\x40", b"\xE0"), (0x47C17, b"\x80", b"\xE0")),)}
 NEEDS = {"level": "units"}  # the bigger level lives in the object the units patch adds
 LEVEL_PATCHED = 8192
 # shortcut: patches are put in and taken out one after another, which holds only while no patch changes the file's
@@ -117,8 +139,8 @@ def _take_out(blob: bytearray, edits) -> bool:
     return True
 
 
-def _read(exe: Path) -> tuple[bytearray, set[str]]:
-    """The stock bytes of a recognised file and the patches it has on."""
+def _read(exe: Path) -> tuple[bytearray, set[str], bool]:
+    """The stock bytes of a recognised file, the patches it has on, and whether any is an earlier editor's."""
     try:
         blob = exe.read_bytes()
     except OSError as e:
@@ -127,9 +149,10 @@ def _read(exe: Path) -> tuple[bytearray, set[str]]:
         for on in combinations(PATCHES, count):
             if any(name in NEEDS and NEEDS[name] not in on for name in on):
                 continue  # e.g. bigger levels without the object the units patch adds: a broken game, not ours
-            stock = bytearray(blob)
-            if all(_take_out(stock, PATCHES[name]) for name in on) and hashlib.sha256(stock).hexdigest() == STOCK:
-                return stock, set(on)
+            for edits in product(*((PATCHES[name], *OLDER.get(name, ())) for name in on)):
+                stock = bytearray(blob)
+                if all(_take_out(stock, e) for e in edits) and hashlib.sha256(stock).hexdigest() == STOCK:
+                    return stock, set(on), any(e is not PATCHES[name] for name, e in zip(on, edits))
     raise InstallError("err.unknown_exe", path=exe)  # also a patch only partly on: somebody else's change
 
 
@@ -137,8 +160,13 @@ def patch_state(exe: Path) -> set[str]:
     return _read(exe)[1]
 
 
+def outdated(exe: Path) -> bool:
+    """Whether a patch in the file was put in by an earlier editor: setting the patches again renews it."""
+    return _read(exe)[2]
+
+
 def set_patches(exe: Path, wanted: set[str]) -> None:
-    stock, _ = _read(exe)
+    stock = _read(exe)[0]
     backup = backup_path(exe)
     if not backup.exists():
         _replace_file(backup, bytes(stock))

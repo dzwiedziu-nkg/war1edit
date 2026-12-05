@@ -201,10 +201,16 @@ the scenario inherit them again.
   the player can have the capital of his own race (Stormwind Keep in Humans 12, Blackrock Spire in
   Orcs 12; it trains workers like a town hall). A unit without a picture is still in the game,
   invisible: the editor warns about it before installing. **Game → Game patches…** can lift this
-  rule: a patch changes three bytes of WAR.EXE (the GOG version only) so that every unit has its
-  picture for every player in every mission. It takes about 0.8 MB more memory; outside dungeons the
+  rule: a patch changes a few dozen bytes of WAR.EXE (the GOG version only) so that every unit has
+  its picture for every player in every mission. The original missions look as before. What the
+  game never drew gets its side's colours: the player's units and buildings are in the colour of his
+  race (humans blue, orcs red) and the opponents' in the other one, whichever race they are. Creatures
+  of neither race (ogre, fire elemental) look as in the original when they are the computer's; the
+  player's own wear blue. The patch takes about 0.8 MB more memory; outside dungeons the
   fire elemental and the daemon come out a little off-colour, and so do the capitals in swamps and
-  dungeons. The original WAR.EXE stays beside it as `WAR.EXE.war1edit-orig`; unticking a patch or
+  dungeons. A game patched by war1edit 0.3.0, which showed every opponent in the wrong colour, gets
+  the present patch the next time the editor installs a scenario or you accept **Game patches…**.
+  The original WAR.EXE stays beside it as `WAR.EXE.war1edit-orig`; unticking a patch or
   **Restore original game…** takes it off. The patches work in every game started from that
   folder, the campaign included.
 - The game's font has plain letters only, so accented letters in the texts lose their marks when

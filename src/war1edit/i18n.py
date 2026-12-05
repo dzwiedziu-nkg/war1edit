@@ -364,12 +364,15 @@ STRINGS: dict[str, tuple[str, str]] = {
                             "WAR.EXE.war1edit-orig; untick a patch to take it off."),
     "patch.pictures": ("Wszystkie jednostki widoczne w każdej misji", "Every unit visible in every mission"),
     "patch.pictures.about": ("Stwory z lochów, postacie i stolice mają obrazki u każdego gracza i w każdej misji. "
+                             "Oryginalne misje wyglądają jak dotąd; jednostki obcej rasy dostają kolor swojej "
+                             "strony (u gracza-człowieka jego orkowie są niebiescy, a ludzie wroga czerwoni). "
                              "Gra zajmuje ok. 0,8 MB pamięci więcej. Żywiołak ognia i demon mają poza lochami "
                              "trochę inne kolory, zamki na bagnach i w lochach też.",
                              "Dungeon creatures, characters and capitals have pictures for every player in every "
-                             "mission. The game takes about 0.8 MB more memory. Outside dungeons the fire "
-                             "elemental and the daemon are coloured a little differently, and so are the castles "
-                             "in swamps and dungeons."),
+                             "mission. The original missions look as before; units of the other race get their "
+                             "side's colour (a human player's orcs are blue, the enemy's humans red). The game "
+                             "takes about 0.8 MB more memory. Outside dungeons the fire elemental and the daemon "
+                             "are coloured a little differently, and so are the castles in swamps and dungeons."),
     "patch.units": ("Do 712 jednostek", "Up to 712 units"),
     "patch.units.about": ("Gra mieści 712 jednostek, budynków i kopalń zamiast 200, razem z tymi, które powstaną "
                           "w trakcie gry. Na starcie mapa zmieści ich ok. 680 (opis poziomu ma najwyżej 3000 "
