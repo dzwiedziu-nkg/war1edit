@@ -1,6 +1,7 @@
 """Optional changes to WAR.EXE: made on a copy of the user's game, never on the game itself."""
 import hashlib
 import shutil
+from unittest.mock import ANY
 
 import pytest
 
@@ -156,3 +157,54 @@ def test_bigger_levels_without_the_units_patch_are_not_ours(exe):
     exe.write_bytes(blob)
     with pytest.raises(InstallError):
         patch_state(exe)
+
+
+def _command_rows(blob: bytes) -> dict[int, tuple]:
+    """Per unit type: how many command buttons it has and where the game's loader points their list."""
+    def u(at):
+        return int.from_bytes(blob[at:at + 4], "little")
+    le = u(0x3C)
+    page = u(le + u(le + 0x40) + 24 + 12) - 1 + 4  # the table is in the fifth page of the second (data) object
+    at, stop = (le + u(le + 0x6C) + u(le + u(le + 0x68) + 4 * (page + i)) for i in (0, 1))
+    lists = {}
+    while at < stop:
+        size = 9 if blob[at + 1] & 0x10 else 7
+        lists[int.from_bytes(blob[at + 2:at + 4], "little")] = bytes(blob[at + 4:at + size])
+        at += size
+    physical = int.from_bytes(blob[le + u(le + 0x48) + 4 * page:][:3], "big")
+    table = u(le + 0x80) + (physical - 1) * u(le + 0x28) + 0x9C4
+    return {kind: (int.from_bytes(blob[table + 14 * kind:][:2], "little"), lists.get(0x9C4 + 14 * kind + 2))
+            for kind in range(52)}
+
+
+def test_medivh_gets_the_first_three_commands_of_a_warlock(exe):
+    stock = _command_rows(exe.read_bytes())
+    assert stock[14] == (0, None) and stock[11][0] == 6 and stock[29][0] == 7
+    set_patches(exe, {"medivh"})
+    rows = _command_rows(exe.read_bytes())
+    assert rows[14] == (3, stock[11][1])  # move, stop and attack; a warlock's other three are his spells
+    assert rows[29] == (0, None)  # its relocation went to Medivh: a unit type without a picture, never in a game
+    assert all(rows[kind] == stock[kind] for kind in rows if kind not in (14, 29))
+    assert patch_state(exe) == {"medivh"} and not outdated(exe)
+
+
+# the two files Medivh was given orders with in DOSBox
+MEDIVH_VERIFIED = {frozenset({"pictures"}): "ea5f8609a69c7b3dfea1042d52860ccc34835ce348460098d99e37901b4196f0",
+                   frozenset({"pictures", "units", "level"}):
+                       "d52663a8feed9f0352cd3374db1d386be7b22477bbd07ec8c70e1ffa5989348d"}
+
+
+@pytest.mark.parametrize("others", [set(), {"pictures"}, {"units"}, {"units", "level"}, {"pictures", "units", "level"}])
+def test_medivhs_commands_go_on_and_off_beside_any_other_patch(exe, others):
+    stock = exe.read_bytes()
+    set_patches(exe, others)
+    without = exe.read_bytes()
+    set_patches(exe, others | {"medivh"})
+    assert patch_state(exe) == others | {"medivh"}
+    assert hashlib.sha256(exe.read_bytes()).hexdigest() == MEDIVH_VERIFIED.get(frozenset(others), ANY)
+    assert _command_rows(exe.read_bytes())[14] == (3, _command_rows(stock)[11][1])
+    set_patches(exe, others)
+    assert exe.read_bytes() == without
+    set_patches(exe, others | {"medivh"})
+    set_patches(exe, set())
+    assert exe.read_bytes() == stock

@@ -24,7 +24,8 @@ from .install import (InstallError, SlotInfo, backup_path, check, find_data_war,
                       installed_scenarios, original_levels, restore_all, restore_slot, slot_infos)
 from .level import (BRIEFING_MAX, LEVEL_MAX, OBJECTIVES_MAX, UNITS_MAX, LevelError, ai_preset,
                     build_info, encode_text, header_settings, races, read_level, slot_number, slot_race, victory_rule)
-from .patch import LEVEL_PATCHED, NEEDS, PATCHES, UNITS_PATCHED, find_exe, outdated, patch_state, set_patches
+from .patch import (LEVEL_PATCHED, MEDIVH, NEEDS, PATCHES, UNITS_PATCHED, find_exe, outdated, patch_state,
+                    set_patches)
 from .patch import backup_path as patch_backup  # install.backup_path is the one of DATA.WAR
 from .play import PlayError, dosbox_command, play
 from .pud import PudError
@@ -1171,6 +1172,8 @@ class App(tk.Tk):
         template = self.original.get(s.slot)
         unseen = None if "pictures" in patches else tuple(s.races or races(template))
         warnings = check(s, self._tileset(s.tileset)[0].footprints, victory_rule(template), unseen, limit)
+        if "medivh" not in patches and any(u.type == MEDIVH and u.player in (0, 4) for u in s.units):
+            warnings.insert(0, ("warn.no_orders", {}))  # first: the dialog shows twelve warnings only
         if not warnings:
             return ""
         lines = ["• " + t(key, **details) for key, details in warnings[:12]]

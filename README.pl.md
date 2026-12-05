@@ -220,6 +220,13 @@ wartości scenariusz znów dziedziczy je ze slotu.
   instalacji scenariusza albo po zatwierdzeniu okna **Łatki gry…**. Oryginalny WAR.EXE zostaje obok
   jako `WAR.EXE.war1edit-orig`; łatkę zdejmuje odznaczenie jej albo **Przywróć oryginalną grę…**.
   Łatki działają w każdej grze uruchomionej z tego katalogu, także w kampanii.
+- **Które postacie słuchają rozkazów.** Jako jednostki gracza Lothar i stwory z lochów (ogr, pająk,
+  szlam, żywiołak ognia, skorpion, rozbójnik, szkielet, demon) mają przyciski ruchu, stopu i ataku
+  jak zwykli żołnierze. Griselda i Garona mają tylko ruch i stop: gra nie ma dla nich ataku. Medivh
+  i ranny żołnierz nie mają żadnych przycisków; zaznaczeni razem z jednostką, która je ma, wykonują
+  rozkazy grupy. Łatka gry **Przyciski rozkazów dla Medivha** daje Medivhowi zaznaczonemu osobno
+  ruch, stop i atak (kulą ognia, bez czarów). Bez niej edytor ostrzega przed instalacją scenariusza,
+  w którym gracz 0 ma Medivha albo może uratować neutralnego.
 - Czcionka gry nie ma polskich liter, więc przy instalacji tracą one ogonki (ą → a, Ł → L);
   w pliku scenariusza tekst zostaje taki, jak go wpisano. Teksty nie mogą być dłuższe niż
   najdłuższe oryginalne: cele 39 znaków, odprawa 629. Lektor odprawy zostaje oryginalny.

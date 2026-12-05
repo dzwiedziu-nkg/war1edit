@@ -214,6 +214,13 @@ the scenario inherit them again.
   The original WAR.EXE stays beside it as `WAR.EXE.war1edit-orig`; unticking a patch or
   **Restore original game…** takes it off. The patches work in every game started from that
   folder, the campaign included.
+- **Which characters take orders.** As the player's units, Lothar and the dungeon creatures (ogre,
+  spider, slime, fire elemental, scorpion, brigand, skeleton, daemon) have the buttons Move, Stop
+  and Attack like any soldier. Griselda and Garona have Move and Stop only: the game has no attack
+  for them. Medivh and the wounded soldier have no buttons at all; selected together with a unit
+  that has them, they follow the group's orders. The game patch **Command buttons for Medivh**
+  gives a Medivh selected alone Move, Stop and Attack (a fireball, no spells). Without it the
+  editor warns before installing a scenario where player 0 has a Medivh or can rescue a neutral one.
 - The game's font has plain letters only, so accented letters in the texts lose their marks when
   the scenario is installed (ą → a, Ł → L). Texts are no longer than the longest originals: 39
   characters for objectives, 629 for the briefing. The briefing voice-over stays the original one.

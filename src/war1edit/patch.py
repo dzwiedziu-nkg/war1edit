@@ -105,16 +105,25 @@ PATCHES = {
     "pictures": ((0x1F616, b"\x09\xD0", b"\xB4\xE0"), (0x1F63E, b"\x74", b"\xEB"),
                  (0x1F673, bytes.fromhex("31d2668b110fb76c240885ea74140fb76c240485ea740789f2e8f3fdffff8903"
                                          "eb06c7030000000031d2668b1131c0668b44240485c2"), _PICTURES_CODE)),
+    # Medivh has no command buttons of his own. His row of the command table gets a warlock's first three (move,
+    # stop, attack), whose list is found through a relocation: the one of unit type 29 now fills his row instead,
+    # and type 29 is left as Medivh was. It is one of three placeholders the game calls Dragon (20, 29, 30): no
+    # picture, in no mission, not in the editor's list. Before the units patch, which moves the relocations along.
+    "medivh": ((0x119E0, bytes.fromhex("5c0b028c3b"), bytes.fromhex("8a0a021841")),
+               (0x4A488, bytes(6), bytes.fromhex("030018410000")),
+               (0x4A55A, bytes.fromhex("07008c3b0000"), bytes(6))),
     "units": _units(),
     "level": _LEVEL,
 }
+MEDIVH = 14
 # name -> what earlier editors put in under it: still recognised and taken out, replaced when patches are next set.
 # 0.3.0 set both race flags on both picture sets, which exchanged the colours of every opponent's unit.
 OLDER = {"pictures": (((0x1F63E, b"\x74", b"\xEB"), (0x47C15, b"\x40", b"\xE0"), (0x47C17, b"\x80", b"\xE0")),)}
 NEEDS = {"level": "units"}  # the bigger level lives in the object the units patch adds
 LEVEL_PATCHED = 8192
-# shortcut: patches are put in and taken out one after another, which holds only while no patch changes the file's
-# length where another has bytes (the units patch moves just the LE header); check this when adding a patch
+# shortcut: patches are put in one after another at stock offsets and taken out in the opposite order, which holds
+# only while a patch that moves bytes (units: the LE header's tables) comes after every patch with bytes among
+# them (medivh); check this when adding a patch
 
 
 def find_exe(game_dir: Path) -> Path:
@@ -159,7 +168,7 @@ def _read(exe: Path) -> tuple[bytearray, set[str], bool]:
                 continue  # e.g. bigger levels without the object the units patch adds: a broken game, not ours
             for edits in product(*((PATCHES[name], *OLDER.get(name, ())) for name in on)):
                 stock = bytearray(blob)
-                if all(_take_out(stock, e) for e in edits) and hashlib.sha256(stock).hexdigest() == STOCK:
+                if all(_take_out(stock, e) for e in reversed(edits)) and hashlib.sha256(stock).hexdigest() == STOCK:
                     return stock, set(on), any(e is not PATCHES[name] for name, e in zip(on, edits))
     raise InstallError("err.unknown_exe", path=exe)  # also a patch only partly on: somebody else's change
 

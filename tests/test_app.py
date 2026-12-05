@@ -612,7 +612,7 @@ def test_the_patch_dialog_shows_what_is_on(app, game_dir, tmp_path):
 
     seen = []
     app.after(400, untick_and_accept)
-    assert app._choose_patches({"pictures"}) == set() and seen == [[True, False, False]]
+    assert app._choose_patches({"pictures"}) == set() and seen == [[True, False, False, False]]
 
 
 def test_restore_says_what_it_could_not_restore(app, game_dir, tmp_path, monkeypatch):
@@ -711,6 +711,27 @@ def test_the_level_patch_brings_the_units_patch_in_the_dialog(app, game_dir, tmp
 
     app.after(400, tick_level_then_untick_units)
     assert app._choose_patches(set()) == {"units", "level"} and seen == [True, False]
+
+
+def test_a_medivh_of_the_players_is_warned_about_until_the_game_lets_him_take_orders(fake_level):
+    from unittest.mock import Mock
+    from war1edit.app import App
+    from war1edit.i18n import t
+    from war1edit.scenario import Scenario
+
+    app = App.__new__(App)
+    app.original = {117: fake_level()}
+    app._tileset = Mock(return_value=(Mock(footprints={}), None))
+    s = Scenario.blank(117, 0, 1)
+    s.units = [Unit(1, 1, 0, 0), Unit(3, 1, 14, 1)]
+    assert not app._install_warnings(s, {"pictures"}, 200)  # the computer's Medivh needs no orders
+    for owner in (0, 4):  # the player's own, or a neutral one he can rescue
+        s.units[1] = Unit(3, 1, 14, owner)
+        assert t("warn.no_orders") in app._install_warnings(s, {"pictures"}, 200)
+        assert not app._install_warnings(s, {"pictures", "medivh"}, 200)
+    s.units += [Unit(1, 1, 0, 0)] * 13  # the dialog shows twelve warnings: this one is among them
+    shown = app._install_warnings(s, {"pictures"}, 200).split("\n")
+    assert t("warn.overlap", name="Footman", x=1, y=1) in shown[-2] and t("warn.no_orders") in shown[1]
 
 
 def test_picture_warnings_follow_the_scenario_races(fake_level):
