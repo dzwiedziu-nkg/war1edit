@@ -20,6 +20,7 @@ from .terrain import AROUND, FOREST_FLAG, WATER_FLAG
 
 BACKUP_SUFFIX = ".war1edit-orig"
 EXIT_FLAG, HEROES = 0x20, (15, 18)  # cells the heroes must reach; Lothar and Garona
+TRAINERS = (34, 35, 36, 37, 38, 39, 40, 41, 48, 49)  # barracks, church/temple, tower, halls, capitals
 # Unit pictures, from the table in WAR.EXE (GOG 1.22h, file offset 0x47C18): the game loads one set for player 0's
 # race and one for the computer players' race plus the shared creatures. A unit whose picture is missing from its
 # side's set is in the game all the same, only invisible. A few pictures load only in the slots that use them.
@@ -181,8 +182,14 @@ def slot_infos(data_war: Path) -> list[SlotInfo]:
 def installed_scenarios(data_war: Path) -> list[Scenario]:
     """Read the modified slots and their contents from the same copy of DATA.WAR."""
     original, current = _archives(data_war)
-    return [read_level(current, info.slot, original.get(info.slot))
-            for info in _slot_infos(data_war, original, current) if info.modified]
+    found = []
+    for info in _slot_infos(data_war, original, current):
+        if info.modified:
+            s = read_level(current, info.slot, original.get(info.slot))
+            if s.routes == info.routes:  # never edited: the slot's own, not the author's to hand on
+                s.routes = None
+            found.append(s)
+    return found
 
 
 def _slot_infos(data_war: Path, original: Archive, current: Archive) -> list[SlotInfo]:
@@ -240,7 +247,8 @@ def _walking_regions(s: Scenario) -> list[int]:
     return regions
 
 
-def _reachability_warnings(s: Scenario, footprints: dict[int, tuple[int, int]], victory: int) -> list[tuple[str, dict]]:
+def _reachability_warnings(s: Scenario, footprints: dict[int, tuple[int, int]], victory: int,
+                           quota: int) -> list[tuple[str, dict]]:
     regions = _walking_regions(s)
 
     def regions_at(u: Unit) -> set[int]:
@@ -263,16 +271,19 @@ def _reachability_warnings(s: Scenario, footprints: dict[int, tuple[int, int]], 
             found.append(("warn.unreachable_mine", {"player": player, "x": workers[0].x, "y": workers[0].y}))
 
     army = [u for u in s.units if u.player == 0 and u.type < FIRST_BUILDING]
-    if victory & 2:
-        enemies = [u for u in s.units if 1 <= u.player <= 3]
-        targets = {region for u in enemies for region in regions_at(u)}
-        if army and enemies and all(targets.isdisjoint(regions_at(u)) for u in army):
-            found.append(("warn.unreachable_enemies", {}))
+    if victory & 2:  # every enemy must go; units trained later step out next to the building that trains them
+        reach = {region for u in s.units if u.player == 0 and (u.type < FIRST_BUILDING or u.type in TRAINERS)
+                 for region in regions_at(u)}
+        cut_off = next((u for u in s.units if 1 <= u.player <= 3 and reach.isdisjoint(regions_at(u))), None)
+        if reach and cut_off:
+            found.append(("warn.unreachable_enemies", {"name": UNIT_NAMES.get(cut_off.type, f"#{cut_off.type}"),
+                                                        "x": cut_off.x, "y": cut_off.y}))
     if victory & 4:
         exits = {region for region, flag in zip(regions, s.flags) if flag & EXIT_FLAG}
         heroes = [u for u in army if u.type in HEROES]
-        if heroes and exits and all(not (s.flags[u.y * MAP + u.x] & EXIT_FLAG) and exits.isdisjoint(regions_at(u))
-                                    for u in heroes):
+        arriving = sum(bool(s.flags[u.y * MAP + u.x] & EXIT_FLAG) or not exits.isdisjoint(regions_at(u))
+                       for u in heroes)
+        if heroes and exits and arriving < min(quota, len(heroes)):  # too few heroes at all: warn.no_heroes
             found.append(("warn.unreachable_exit", {}))
     return found
 
@@ -307,7 +318,7 @@ def check(s: Scenario, footprints: dict[int, tuple[int, int]], slot_rule: tuple[
             found.append(("warn.no_exit", {}))
         if sum(u.player == 0 and u.type in HEROES for u in s.units) < heroes:
             found.append(("warn.no_heroes", {"n": heroes}))
-    found.extend(_reachability_warnings(s, footprints, victory))
+    found.extend(_reachability_warnings(s, footprints, victory, heroes))
     unseen: dict[tuple[int, int], dict] = {}  # last: the dialog shows the first twelve warnings only
     for u in s.units:
         if races is not None and {*races} <= {0, 1} and invisible(u.type, u.player, s.slot, races):

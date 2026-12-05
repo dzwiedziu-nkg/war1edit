@@ -1104,6 +1104,7 @@ class App(tk.Tk):
         if not path:
             return
         scenarios = campaign.unpack(Path(path).read_bytes())
+        seen = hashlib.sha256(data_war.read_bytes()).digest()  # what the confirmation below describes
         ours = self._our_slots(data_war)
         self.slots = slot_infos(data_war)
         patches = self._game_patches()
@@ -1119,6 +1120,9 @@ class App(tk.Tk):
             warnings = self._install_warnings(s, patches, limit)
             parts.append(label + ("\n" + warnings if warnings else ""))
         if self._confirm_campaign("\n\n".join(parts)):
+            # shortcut: no lock against another window writing right after this check; rare
+            if hashlib.sha256(data_war.read_bytes()).digest() != seen:
+                raise InstallError("err.changed_meanwhile")
             install_many(data_war, scenarios, limit)
             self._remember_install(data_war, ours | {s.slot for s in scenarios})
             self._info(t("campaign.installed"))

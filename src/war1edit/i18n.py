@@ -375,10 +375,16 @@ STRINGS: dict[str, tuple[str, str]] = {
     "warn.unreachable_mine": ("Robotnicy gracza {player} nie mają dojścia do żadnej kopalni złota. "
                               "Jeden z nich stoi na polu ({x}, {y}).",
                               "None of player {player}'s workers can reach a gold mine. One is at ({x}, {y})."),
-    "warn.unreachable_enemies": ("Żadna jednostka gracza 0 nie może dojść do wrogich jednostek ani budynków.",
-                                 "None of player 0's units can reach an enemy unit or building on foot."),
+    "warn.unreachable_enemies": ("Jednostki gracza nie dojdą do wroga {name} na polu ({x}, {y}), a misję wygrywa "
+                                 "się, niszcząc wszystkich wrogów. Uda się tylko, jeśli da się go zniszczyć z daleka.",
+                                 "The player's units cannot walk to the enemy {name} at ({x}, {y}), and the mission "
+                                 "is won by destroying every enemy. It works only if it can be destroyed from afar."),
     "warn.unreachable_exit": ("Żaden bohater gracza 0 nie może dojść do wyjścia.",
                               "None of player 0's heroes can reach an exit."),
+    "err.changed_meanwhile": ("Plik gry zmienił się, gdy okno było otwarte (inne okno edytora?). Nic nie "
+                              "zainstalowano; spróbuj jeszcze raz.",
+                              "The game file changed while the window was open (another editor window?). Nothing "
+                              "was installed; try again."),
     "err.no_data_war": ("W katalogu {dir} nie ma pliku DATA.WAR.",
                         "No DATA.WAR file was found in {dir}."),
     "err.many_data_war": ("W katalogu {dir} jest kilka plików DATA.WAR: {paths}. "

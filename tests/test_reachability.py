@@ -4,6 +4,9 @@ from war1edit.install import EXIT_FLAG, check
 from war1edit.scenario import GOLD_MINE, MAP, Scenario, Segment, Unit
 
 
+ENEMY = {"name": "Grunt", "x": 50, "y": 3}
+
+
 def divided_map(tileset=0, barrier=0x40):
     s = Scenario.blank(117, tileset, 0)
     s.flags[31::MAP] = [barrier] * MAP
@@ -42,22 +45,23 @@ def test_only_permanent_terrain_separates_enemies(tileset):
     s = divided_map(tileset, 0x80)
     s.units = [Unit(3, 3, 0, 0), Unit(50, 3, 1, 2)]
     rule = (0x42, 0)
-    assert check(s, {}, rule) == ([("warn.unreachable_enemies", {})] if tileset == 2 else [])
+    assert check(s, {}, rule) == ([("warn.unreachable_enemies", ENEMY)] if tileset == 2 else [])
     s.flags[31::MAP] = [0x40] * MAP
-    assert check(s, {}, rule) == [("warn.unreachable_enemies", {})]
+    assert check(s, {}, rule) == [("warn.unreachable_enemies", ENEMY)]
     s.flags[5 * MAP + 31] = 0x0C if tileset == 2 else 0x10  # a door or a bridge
     s.walls = [Segment(30, 0, 30, MAP - 1, 0)]
     s.units.append(Unit(31, 5, 32, 4))
     assert check(s, {}, rule) == []
 
 
-def test_elimination_needs_a_route_to_any_enemy_unit_or_building():
+def test_elimination_needs_a_route_to_every_enemy_unit_and_building():
     s = divided_map()
-    s.units = [Unit(2, 4, 0, 0), Unit(45, 4, 33, 3), Unit(3, 4, 1, 4), Unit(48, 4, 32, 0)]
+    s.units = [Unit(2, 4, 0, 0), Unit(45, 4, 33, 3), Unit(3, 4, 1, 4), Unit(48, 4, 32, 0)]  # a farm trains nobody
     s.victory = 2
-    assert check(s, {}) == [("warn.unreachable_enemies", {})]
+    farm = ("warn.unreachable_enemies", {"name": "Farm (orc)", "x": 45, "y": 4})
+    assert check(s, {}) == [farm]
     s.units.append(Unit(3, 3, 33, 1))
-    assert check(s, {}) == []
+    assert check(s, {}) == [farm]  # one enemy within reach is not enough: all must go
     s.units.pop()
     s.victory = 1  # overrides the slot's elimination rule
     assert check(s, {}, (2, 0)) == []
@@ -91,4 +95,23 @@ def test_diagonal_route_to_exit_and_no_wrap_at_map_edges():
     assert check(s, {}) == [("warn.unreachable_exit", {})]
     s.flags[2 * MAP + 61] = EXIT_FLAG
     s.flags[MAP + 62] = 0
+    assert check(s, {}) == []
+
+
+def test_every_enemy_must_be_reachable_to_be_eliminated():
+    s = divided_map()
+    s.units = [Unit(2, 4, 0, 0), Unit(10, 4, 33, 1), Unit(45, 4, 33, 3)]
+    s.victory = 2
+    assert check(s, {}) == [("warn.unreachable_enemies", {"name": "Farm (orc)", "x": 45, "y": 4})]
+    s.units.append(Unit(40, 10, 34, 0))  # units trained in a barracks over there can reach it
+    assert check(s, {}) == []
+
+
+def test_a_rescue_needs_as_many_heroes_at_the_exits_as_it_asks_for():
+    s = divided_map()
+    s.flags[4 * MAP + 10] = EXIT_FLAG
+    s.units = [Unit(4, 4, 15, 0), Unit(50, 4, 18, 0)]
+    s.victory, s.heroes = 4, 2
+    assert check(s, {}) == [("warn.unreachable_exit", {})]
+    s.heroes = 1
     assert check(s, {}) == []

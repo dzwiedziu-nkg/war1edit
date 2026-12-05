@@ -95,8 +95,7 @@ def test_campaign_menu_round_trip(game_blob, tmp_path, monkeypatch):
     save.side_effect = choose_path
     app._cmd_export_campaign()
     assert save.call_args.kwargs["defaultextension"] == ".w1c"
-    expected = [replace(first, briefing="Laka", routes=read_level(app.original, first.slot).routes),
-                replace(second, routes=read_level(app.original, second.slot).routes)]
+    expected = [replace(first, briefing="Laka"), second]  # routes nobody edited stay the slot's, not copied
     assert unpack(path.read_bytes()) == expected
 
     install.install(data_war, replace(second, gold=[123] * 5))
@@ -132,3 +131,25 @@ def test_campaign_menu_round_trip(game_blob, tmp_path, monkeypatch):
         app._cmd_install_campaign()
     confirm.assert_not_called()
     assert data_war.read_bytes() == installed
+
+    def meanwhile(message):
+        install.install(data_war, replace(second, gold=[77] * 5))  # another window installs while the dialog is open
+        return True
+
+    confirm.side_effect = meanwhile
+    path.write_bytes(pack(expected))
+    with pytest.raises(install.InstallError) as caught:
+        app._cmd_install_campaign()
+    assert caught.value.key == "err.changed_meanwhile"
+    assert read_level(Archive.from_bytes(data_war.read_bytes()), second.slot).gold == [77] * 5
+
+
+def test_exported_routes_are_only_the_edited_ones(game_blob, tmp_path):
+    data_war = tmp_path / "DATA.WAR"
+    data_war.write_bytes(game_blob)
+    arc = Archive.from_bytes(game_blob)
+    plain = replace(read_level(arc, 121), routes=None, gold=[1] * 5)
+    cleared = replace(read_level(arc, 125), routes=[], gold=[1] * 5)  # the author removed every route
+    assert read_level(arc, 125).routes
+    install.install_many(data_war, [plain, cleared])
+    assert {s.slot: s.routes for s in install.installed_scenarios(data_war)} == {121: None, 125: []}
