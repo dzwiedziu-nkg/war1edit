@@ -190,6 +190,8 @@ wyczyszczenie lub odbicie można cofnąć jednym krokiem.
   najdłuższe oryginalne: cele 39 znaków, odprawa 629. Lektor odprawy zostaje oryginalny.
 - Scenariusz pasuje tylko do slotów z tym samym zestawem kafelków (las, bagno, loch) i tą samą rasą.
 - Budynek postawiony na drzewach albo wodzie gra po cichu pomija; edytor ostrzega przed instalacją.
+- Przed instalacją edytor ostrzega, jeśli żaden robotnik danego gracza nie ma dojścia do kopalni
+  złota. Jeśli wymaga tego cel misji, sprawdza też, czy jednostki mogą dojść do wroga, a bohaterowie do wyjścia.
 - Teren malowany później wypiera wcześniejszy (woda trawę, trawa ścieżkę).
 - Trzy ścieżki łączą się kafelkiem rozwidlenia; kafelka dla czterech gra nie ma.
 - **Lochy.** Nowy scenariusz w lochu to lita skała. „Klepisko” drąży korytarze, zawsze na dwie

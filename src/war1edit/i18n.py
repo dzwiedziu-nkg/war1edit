@@ -360,6 +360,13 @@ STRINGS: dict[str, tuple[str, str]] = {
                         "{name} at ({x}, {y}) stands on forest, wall or water."),
     "warn.no_player_units": ("Gracz nie ma żadnej jednostki ani budynku — misja skończyłaby się od razu.",
                              "The player has no unit or building — the mission would end at once."),
+    "warn.unreachable_mine": ("Robotnicy gracza {player} nie mają dojścia do żadnej kopalni złota. "
+                              "Jeden z nich stoi na polu ({x}, {y}).",
+                              "None of player {player}'s workers can reach a gold mine. One is at ({x}, {y})."),
+    "warn.unreachable_enemies": ("Żadna jednostka gracza 0 nie może dojść do wrogich jednostek ani budynków.",
+                                 "None of player 0's units can reach an enemy unit or building on foot."),
+    "warn.unreachable_exit": ("Żaden bohater gracza 0 nie może dojść do wyjścia.",
+                              "None of player 0's heroes can reach an exit."),
     "err.no_data_war": ("W katalogu {dir} nie ma pliku DATA.WAR.",
                         "No DATA.WAR file was found in {dir}."),
     "err.many_data_war": ("W katalogu {dir} jest kilka plików DATA.WAR: {paths}. "

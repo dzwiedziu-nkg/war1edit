@@ -185,6 +185,8 @@ Each paste, clear or mirror takes one undo step.
   characters for objectives, 629 for the briefing. The briefing voice-over stays the original one.
 - A scenario fits only slots of the same tileset (forest, swamp, dungeon) and race.
 - The game silently drops a building placed on trees or water; the editor warns before installing.
+- Before installing, the editor warns if none of a player's workers can reach a gold mine. It also
+  checks for a route to an enemy or a hero's route to an exit when the victory condition calls for it.
 - Whatever is painted last pushes earlier terrain back (water over grass, grass over a path).
 - Three paths meet in a junction tile; the game has no tile for four.
 - **Dungeons.** A new dungeon scenario is solid rock. "Earthen floor" digs corridors, always two

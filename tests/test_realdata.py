@@ -89,6 +89,7 @@ def test_original_levels_raise_almost_no_warnings(game_archive):
         info = game_archive.get(slot)
         a = Assets.load(game_archive, info)  # every unit of the originals has its picture: nothing is invisible
         keys = [key for key, _ in check(read_level(game_archive, slot), a.footprints, victory_rule(info), races(info))]
+        assert {"warn.unreachable_mine", "warn.unreachable_enemies", "warn.unreachable_exit"}.isdisjoint(keys), (slot, keys)
         if keys:
             found[slot] = keys
     # Two overlaps, four units inside walls or trees, and both rescue missions start with a captive hero.

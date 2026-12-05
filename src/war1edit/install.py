@@ -5,15 +5,17 @@ and never overwritten.
 """
 import contextlib
 import os
+from collections import deque
 from dataclasses import dataclass, replace
 from pathlib import Path
 
 from .archive import Archive, ArchiveError
-from .gfx import UNIT_NAMES
+from .gfx import FIRST_BUILDING, UNIT_NAMES
 from .i18n import t
 from .level import (UNITS_MAX, LevelError, briefing_entry, build_briefing, build_info, build_passable, build_terrain,
                     read_level, refs, slot_number, slot_race, tileset_of)
-from .scenario import GOLD_MINE, MAP, SLOTS, Routes, Scenario
+from .scenario import GOLD_MINE, MAP, SLOTS, Routes, Scenario, Unit
+from .terrain import AROUND, FOREST_FLAG, WATER_FLAG
 
 BACKUP_SUFFIX = ".war1edit-orig"
 EXIT_FLAG, HEROES = 0x20, (15, 18)  # cells the heroes must reach; Lothar and Garona
@@ -201,6 +203,69 @@ def invisible(kind: int, player: int, slot: int, races: tuple[int, int]) -> bool
     return not ART[kind] & ((HUMAN_ART, ORC_ART)[races[1]] | SHARED_ART)
 
 
+def _walking_regions(s: Scenario) -> list[int]:
+    """Label connected land once for all players and goals. Zero marks permanent obstacles."""
+    # Passability can be painted independently of the tile. Outdoors 0x80 is wood that can be chopped.
+    # Underground it marks solid rock or a dungeon wall. Placed walls and buildings can be destroyed.
+    blocked = (WATER_FLAG | FOREST_FLAG) if s.tileset == 2 else WATER_FLAG
+    regions = [0 if flag & blocked else -1 for flag in s.flags]
+    for start, label in enumerate(regions):
+        if label != -1:
+            continue
+        region = start + 1
+        regions[start] = region
+        queue = deque([start])
+        while queue:
+            y, x = divmod(queue.popleft(), MAP)
+            # WAR.EXE (GOG 1.22h, 0x46980) has eight direction offsets. Allow even tight diagonal
+            # corners so an uncertain move cannot make us report a route as impossible.
+            for dx, dy in AROUND:
+                nx, ny = x + dx, y + dy
+                if 0 <= nx < MAP and 0 <= ny < MAP:
+                    cell = ny * MAP + nx
+                    if regions[cell] == -1:
+                        regions[cell] = region
+                        queue.append(cell)
+    return regions
+
+
+def _reachability_warnings(s: Scenario, footprints: dict[int, tuple[int, int]], victory: int) -> list[tuple[str, dict]]:
+    regions = _walking_regions(s)
+
+    def regions_at(u: Unit) -> set[int]:
+        if u.type < FIRST_BUILDING:
+            here = regions[u.y * MAP + u.x]
+            if here:
+                return {here}
+            # Some original units start on blocked cells. Allow any adjacent way out.
+        w, h = footprints.get(u.type, (1, 1))
+        left, top, right, bottom = u.x - 1, u.y - 1, u.x + w, u.y + h
+        return {regions[y * MAP + x] for y in range(max(0, top), min(MAP, bottom + 1))
+                for x in range(max(0, left), min(MAP, right + 1))
+                if x in (left, right) or y in (top, bottom)} - {0}
+
+    found = []
+    mines = {region for u in s.units if u.type == GOLD_MINE for region in regions_at(u)}
+    for player in range(4):
+        workers = [u for u in s.units if u.player == player and u.type in (2, 3)]
+        if workers and all(mines.isdisjoint(regions_at(u)) for u in workers):
+            found.append(("warn.unreachable_mine", {"player": player, "x": workers[0].x, "y": workers[0].y}))
+
+    army = [u for u in s.units if u.player == 0 and u.type < FIRST_BUILDING]
+    if victory & 2:
+        enemies = [u for u in s.units if 1 <= u.player <= 3]
+        targets = {region for u in enemies for region in regions_at(u)}
+        if army and enemies and all(targets.isdisjoint(regions_at(u)) for u in army):
+            found.append(("warn.unreachable_enemies", {}))
+    if victory & 4:
+        exits = {region for region, flag in zip(regions, s.flags) if flag & EXIT_FLAG}
+        heroes = [u for u in army if u.type in HEROES]
+        if heroes and exits and all(not (s.flags[u.y * MAP + u.x] & EXIT_FLAG) and exits.isdisjoint(regions_at(u))
+                                    for u in heroes):
+            found.append(("warn.unreachable_exit", {}))
+    return found
+
+
 def check(s: Scenario, footprints: dict[int, tuple[int, int]], slot_rule: tuple[int, int] = (0, 0),
           races: tuple[int, int] | None = None, limit: int = UNITS_MAX) -> list[tuple[str, dict]]:
     """Warnings before installing, using the original slot's goal and races (level.races) when supplied, and the
@@ -231,6 +296,7 @@ def check(s: Scenario, footprints: dict[int, tuple[int, int]], slot_rule: tuple[
             found.append(("warn.no_exit", {}))
         if sum(u.player == 0 and u.type in HEROES for u in s.units) < heroes:
             found.append(("warn.no_heroes", {"n": heroes}))
+    found.extend(_reachability_warnings(s, footprints, victory))
     unseen: dict[tuple[int, int], dict] = {}  # last: the dialog shows the first twelve warnings only
     for u in s.units:
         if races is not None and {*races} <= {0, 1} and invisible(u.type, u.player, s.slot, races):
