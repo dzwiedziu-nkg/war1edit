@@ -1358,20 +1358,18 @@ class App(tk.Tk):
         save = Save(before)
         if not self._edit_save(save) or save.to_bytes() == before:
             return
-        if path.read_bytes() != before:  # the game saved into this slot meanwhile: that is the newer game
-            raise InstallError("err.save_changed", path=path.name)
         backup = path.with_name(path.name + SAVE_BEFORE)
-        earlier = backup.read_bytes() if backup.exists() else None
-        _replace_file(backup, before)
+        staged = backup.with_name(backup.name + ".new")  # the earlier copy stays until the save is really changed
+        _replace_file(staged, before)
         try:
+            if path.read_bytes() != before:  # the game saved into this slot meanwhile: that is the newer game
+                raise InstallError("err.save_changed", path=path.name)
             _replace_file(path, save.to_bytes())
-        except InstallError:
-            with contextlib.suppress(InstallError, OSError):  # the save is as it was: so is the file beside it
-                if earlier is None:
-                    backup.unlink()
-                else:
-                    _replace_file(backup, earlier)
+        except (InstallError, OSError):
+            with contextlib.suppress(OSError):
+                staged.unlink()
             raise
+        os.replace(staged, backup)
         self._info(t("save.done", backup=backup.name))
 
     # ---- dialogs ---------------------------------------------------------------------------
@@ -1505,16 +1503,18 @@ class App(tk.Tk):
                 raise InstallError("err.save_pick")
             return int(units.selection()[0])
 
-        def mark():
+        def mark(*_):
+            """The chosen cell on the picture, and what it holds now; called whenever x or y changes."""
             picture.delete("mark")
-            if values["x"].get().isdigit() and values["y"].get().isdigit():
-                step, x, y = SAVE_PREVIEW // MAP, int(values["x"].get()), int(values["y"].get())
-                picture.create_rectangle(x * step, y * step, (x + 1) * step, (y + 1) * step, outline="white",
-                                         tags="mark")
-                if x < MAP and y < MAP:
-                    flag = save.flags[y * MAP + x] & 0xE0  # the terrain's own bits; roads and walls have others
-                    here.configure(text=t("save.cell_now", tile=save.tiles[y * MAP + x],
-                                          flag=t(f"flag.{flag}") if flag in passes else hex(flag)))
+            try:
+                x, y = cell()
+            except ScenarioError:
+                here.configure(text=t("save.cell.hint"))
+                return
+            step, flag = SAVE_PREVIEW // MAP, save.flags[y * MAP + x]
+            picture.create_rectangle(x * step, y * step, (x + 1) * step, (y + 1) * step, outline="white", tags="mark")
+            here.configure(text=t("save.cell_now", tile=save.tiles[y * MAP + x],  # a road or a wall has no name
+                                  flag=t(f"flag.{flag}") if flag in FLAGS else hex(flag)))
 
         def refresh():
             listed, keep = save.units(), units.selection()
@@ -1555,7 +1555,6 @@ class App(tk.Tk):
                 if u.x <= x < u.x + w and u.y <= y < u.y + h:
                     units.selection_set(str(u.slot))
                     units.see(str(u.slot))
-            mark()
 
         def set_vitals():
             slot = chosen()
@@ -1658,12 +1657,14 @@ class App(tk.Tk):
         line = row(careful)
         field(line, t("settings.heroes"), "heroes", 3)
 
+        values["x"].trace_add("write", mark)
+        values["y"].trace_add("write", mark)
         refresh()
         self._run_modal(window, units)
         return bool(accepted)
 
     def _number(self, text: str, what: str, lo: int, hi: int) -> int:
-        if not text.strip().isdigit() or not lo <= int(text) <= hi:
+        if not text.strip().isdecimal() or not lo <= int(text) <= hi:  # isdigit also takes "²", which int() refuses
             raise ScenarioError(t("err.number", what=what, lo=lo, hi=hi))
         return int(text)
 

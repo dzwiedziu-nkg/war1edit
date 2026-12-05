@@ -74,10 +74,11 @@ class Save:
         _need(len(data) == SIZE and data[0x28:0x30] == b"War1\x43\0\0\0"
               and struct.unpack_from("<I", data, 0x20)[0] == checksum(data), "err.save_format")
         self._raw = bytearray(data)
+        _need(self.race in (0, 1), "err.save_format")
         # the objectives as the game wrote them: where they start and how long they are. Offset 0 is the game's
-        # built-in text, and a text must end inside the level description
+        # built-in text, and a text lies after the level's header and ends inside the level description
         text = self._u16(_LEVEL + 0x94)
-        end = self._raw.find(0, _LEVEL + text, _LEVEL + 3000) if 0 < text < 3000 else -1
+        end = self._raw.find(0, _LEVEL + text, _LEVEL + 3000) if 0xDC <= text < 3000 else -1
         self._text = (_LEVEL + text, end - _LEVEL - text) if end >= 0 else None
 
     def to_bytes(self) -> bytes:

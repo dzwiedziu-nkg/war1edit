@@ -32,6 +32,7 @@ def test_a_save_reads_and_writes_back_byte_for_byte(fake_save):
     (lambda b: b[:0x2C] + b"\x42" + b[0x2D:], "err.save_format"),
     (lambda b: b[:0x2E] + b"\x01" + b[0x2F:], "err.save_format"),  # a two-player game
     (lambda b: b[:-4] + bytes([b[-4] ^ 1]) + b[-3:], "err.save_format"),  # the checksum no longer fits
+    (lambda b: b[:LEVEL + 0x84] + b"\x02" + b[LEVEL + 0x85:], "err.save_format"),  # a race the game does not have
 ])
 def test_anything_but_a_stock_single_player_save_is_refused(fake_save, damage, key):
     with pytest.raises(InstallError) as refusal:
@@ -260,10 +261,11 @@ def test_a_record_with_an_owner_the_game_does_not_have_is_not_listed(fake_save):
     assert [u.slot for u in Save(_resealed(data)).units()] == [1, 2, 3, 4, 5, 6]
 
 
-@pytest.mark.parametrize("offset", [0, 3000, 2999])
+@pytest.mark.parametrize("offset", [0, 0xCA, 3000, 2999])
 def test_a_save_without_a_text_of_its_own_gets_none(fake_save, offset):
     data = bytearray(fake_save)
-    struct.pack_into("<H", data, LEVEL + 0x94, offset)  # 0: the game's built-in text; the others: no text in the level
+    # 0: the game's built-in text; 0xCA: inside the header, where the next mission is; the others: past the level
+    struct.pack_into("<H", data, LEVEL + 0x94, offset)
     data[LEVEL + 2999] = 0x41
     save = Save(_resealed(data))
     assert save.objectives == ""

@@ -1152,8 +1152,10 @@ def _edit_save_with(app, monkeypatch, path, steps):
     """Runs the saved-game dialog on `path`; `steps(dialog, buttons, units, picture)` drives it. A message at the
     end is noted in `app.said` instead of waiting for somebody to close it."""
     app.deiconify()
-    app.said = []
+    app.said, app.problems = [], []
     monkeypatch.setattr(app, "_info", app.said.append)
+    # an exception in a step or in a button's command must fail the test, not close the dialog quietly
+    monkeypatch.setattr(app, "report_callback_exception", lambda kind, value, trace: app.problems.append(value))
     monkeypatch.setattr("war1edit.app.filedialog.askopenfilename", lambda **kw: str(path))
 
     def edit():
@@ -1175,7 +1177,7 @@ def test_ok_without_a_change_to_a_save_writes_nothing_and_keeps_the_earlier_copy
     _edit_save_with(app, monkeypatch, path, lambda dialog, buttons, units, picture: buttons[t("button.ok")].invoke())
     app._cmd_edit_save()
     assert path.read_bytes() == fake_save and backup.read_bytes() == b"the game before the last change"
-    assert not app.said
+    assert not app.said and not app.problems
 
 
 def test_a_bad_mana_in_a_save_takes_the_hit_points_typed_with_it_back(app, game_dir, tmp_path, monkeypatch, fake_save):
@@ -1196,7 +1198,7 @@ def test_a_bad_mana_in_a_save_takes_the_hit_points_typed_with_it_back(app, game_
 
     _edit_save_with(app, monkeypatch, path, steps)
     app._cmd_edit_save()
-    assert len(seen) == 1 and path.read_bytes() == fake_save
+    assert len(seen) == 1 and path.read_bytes() == fake_save and not app.problems
 
 
 def test_a_save_the_game_wrote_meanwhile_is_not_overwritten(app, game_dir, tmp_path, monkeypatch, fake_save):
@@ -1218,7 +1220,7 @@ def test_a_save_the_game_wrote_meanwhile_is_not_overwritten(app, game_dir, tmp_p
     _edit_save_with(app, monkeypatch, path, steps)
     app._guard(app._cmd_edit_save)()
     assert seen == [t("err.save_changed", path="SAVE1.SAV")] and path.read_bytes() == later.to_bytes()
-    assert not (tmp_path / "SAVE1.SAV.war1edit-before").exists()
+    assert [p.name for p in tmp_path.glob("SAVE1.SAV*")] == ["SAVE1.SAV"] and not app.problems
 
 
 def test_a_save_that_cannot_be_written_keeps_the_earlier_copy_beside_it(app, game_dir, tmp_path, monkeypatch, fake_save):
@@ -1246,3 +1248,72 @@ def test_a_save_that_cannot_be_written_keeps_the_earlier_copy_beside_it(app, gam
     _edit_save_with(app, monkeypatch, path, steps)
     app._guard(app._cmd_edit_save)()
     assert path.read_bytes() == fake_save and backup.read_bytes() == b"the game before the last change"
+    assert sorted(p.name for p in tmp_path.glob("SAVE1.SAV*")) == ["SAVE1.SAV", backup.name] and not app.problems
+
+
+def test_a_save_the_game_writes_while_the_editor_does_is_not_overwritten(app, game_dir, tmp_path, monkeypatch, fake_save):
+    from war1edit import app as app_module
+    from war1edit.i18n import t
+    from war1edit.savegame import Save
+    path, backup = tmp_path / "SAVE1.SAV", tmp_path / "SAVE1.SAV.war1edit-before"
+    path.write_bytes(fake_save)
+    backup.write_bytes(b"the game before the last change")
+    later = Save(fake_save)
+    later.set_resources(7777, 1)
+    app.open_game(game_dir)
+    write = app_module._replace_file
+
+    def with_the_game_saving(target, blob):
+        write(target, blob)
+        if target != path:
+            path.write_bytes(later.to_bytes())  # the game saves right after the editor has put its copy aside
+
+    monkeypatch.setattr(app_module, "_replace_file", with_the_game_saving)
+    seen = []
+    monkeypatch.setattr(app, "_error", lambda message: seen.append(str(message)))
+
+    def steps(dialog, buttons, units, picture):
+        app.setvar("save.gold", "4567")
+        buttons[t("button.ok")].invoke()
+
+    _edit_save_with(app, monkeypatch, path, steps)
+    app._guard(app._cmd_edit_save)()
+    assert seen == [t("err.save_changed", path="SAVE1.SAV")] and path.read_bytes() == later.to_bytes()
+    assert backup.read_bytes() == b"the game before the last change"
+    assert sorted(p.name for p in tmp_path.glob("SAVE1.SAV*")) == ["SAVE1.SAV", backup.name] and not app.problems
+
+
+def test_typed_cells_of_a_save_are_shown_and_odd_digits_are_refused(app, game_dir, tmp_path, monkeypatch, fake_save):
+    from war1edit.i18n import t
+    path = tmp_path / "SAVE1.SAV"
+    path.write_bytes(fake_save)
+    app.open_game(game_dir)
+    seen, labels = [], []
+    monkeypatch.setattr("war1edit.app.messagebox.showerror", lambda title, message, **kw: seen.append(message))
+
+    def steps(dialog, buttons, units, picture):
+        def shown():
+            found, queue = [], [dialog]
+            while queue:
+                widget = queue.pop()
+                found += [widget.cget("text")] if isinstance(widget, ttk.Label) else []
+                queue += widget.winfo_children()
+            return found
+
+        app.setvar("save.x", "9")
+        app.setvar("save.y", "9")  # the tree
+        labels.append(t("save.cell_now", tile=5, flag=t("flag.128")) in shown())
+        app.setvar("save.x", "10")  # the road: a state the editor has no name for
+        labels.append(t("save.cell_now", tile=5, flag="0x4") in shown())
+        units.selection_set("0")
+        app.setvar("save.x", "\u00b2")  # a digit to Python's isdigit, no number to int
+        buttons[t("save.remove")].invoke()  # needs no cell: the unit goes, and the odd digit breaks nothing
+        labels.append(len(units.get_children()) == 6)
+        units.selection_set("1")
+        buttons[t("save.move")].invoke()  # needs one
+        buttons[t("button.cancel")].invoke()
+
+    _edit_save_with(app, monkeypatch, path, steps)
+    app._cmd_edit_save()
+    assert labels == [True, True, True] and seen == [t("err.number", what=t("save.cell"), lo=0, hi=63)]
+    assert not app.problems
