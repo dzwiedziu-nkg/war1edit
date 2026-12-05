@@ -9,11 +9,16 @@ PLAYERS = 5
 GOLD_MINE = 50
 GOLD_STEP, GOLD_MAX = 250, 255 * 250  # the game stores a mine's gold as one byte of 250s
 SLOTS = range(117, 141)  # archive entries of the 24 campaign levels
-FORMAT, VERSION = "war1edit-scenario", 2  # 2: may hold routes, victory, heroes; version 1 files still open
+FORMAT, VERSION = "war1edit-scenario", 3  # older versions still open
+# Fields older files lack: their default (the slot's own) and the first file version that may hold them. A file
+# says the lowest version its fields need, so an older editor opens it when it can and refuses it when it would
+# drop something on its next save.
+OPTIONAL = {"routes": (None, 2), "victory": (None, 2), "heroes": (1, 2), "ai": (None, 3)}
 # How a mission is won (the game's own goal bits): build 6 farms and 2 more buildings, destroy players 1-3,
 # bring the heroes out (Lothar, Garona onto exit cells), or both of the last two. None: as in the slot.
 VICTORIES = (1, 2, 4, 6)
 HEROES_MAX = 20
+AI_LEVELS = ("easy", "normal", "hard")  # the computer opponent; None: as in the slot
 
 
 class ScenarioError(ValueError):
@@ -88,6 +93,7 @@ class Scenario:
     routes: Routes | None = None  # inherit the mission slot's lists until edited
     victory: int | None = None    # one of VICTORIES, or the slot's own goal
     heroes: int = 1               # how many heroes must reach the exit, when that is part of the victory
+    ai: str | None = None         # one of AI_LEVELS, or the slot's own computer opponent
 
     @classmethod
     def blank(cls, slot: int, tileset: int, tile: int, flag: int = 0) -> "Scenario":
@@ -127,18 +133,18 @@ class Scenario:
         if self.victory is not None and (type(self.victory) is not int or self.victory not in VICTORIES):
             raise ScenarioError(f"victory: expected one of {VICTORIES}")
         _int(self.heroes, 1, HEROES_MAX, "heroes")
+        if self.ai is not None and self.ai not in AI_LEVELS:
+            raise ScenarioError(f"ai: expected one of {AI_LEVELS}")
         for name in ("objectives", "briefing"):
             if not isinstance(getattr(self, name), str):
                 raise ScenarioError(f"{name}: expected text")
 
     def to_dict(self) -> dict:
         fields = asdict(self)
-        for name, default in (("routes", None), ("victory", None), ("heroes", 1)):
+        for name, (default, _) in OPTIONAL.items():
             if fields[name] == default:  # files without them stay as older versions wrote them
                 del fields[name]
-        # A file without the new fields stays version 1 so older editors open it; one with them is version 2,
-        # which older editors refuse instead of dropping the fields on their next save.
-        version = VERSION if fields.keys() & {"routes", "victory", "heroes"} else 1
+        version = max([1] + [OPTIONAL[name][1] for name in fields.keys() & OPTIONAL.keys()])
         return {"format": FORMAT, "version": version, **fields}
 
     def to_json(self) -> str:
@@ -175,7 +181,7 @@ class Scenario:
                     gold=d["gold"], lumber=d["lumber"], allowed=d["allowed"],
                     camera=tuple(d["camera"]), objectives=d["objectives"], briefing=d["briefing"],
                     routes=None if routes is None else [Route(**r) for r in routes],
-                    victory=d.get("victory"), heroes=d.get("heroes", 1))
+                    victory=d.get("victory"), heroes=d.get("heroes", 1), ai=d.get("ai"))
         except ScenarioError:
             raise
         except (ValueError, KeyError, TypeError, AttributeError) as e:

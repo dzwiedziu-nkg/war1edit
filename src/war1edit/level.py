@@ -12,6 +12,12 @@ VICTORY_BITS = 0x97  # build 0x01, destroy 0x02, heroes out 0x04, "one building 
 # The game's own text limits are unknown, so the longest original texts are the safe bound.
 OBJECTIVES_MAX = 39
 BRIEFING_MAX = 629
+# Computer opponent presets: delays of the computer's barracks, church/temple and tower before each training
+# decision (header words 0x3A/0x3C, 0x3E/0x40, 0x42/0x44, the same for both races), then how many troops gather
+# before leaving on an attack route (0xA2), after how many departures that grows by one (0xAC) and up to what
+# (0xC0). Taken from the original missions and measured in DOSBox; see docs/war-exe-notes.md.
+AI_PRESETS = {"easy": (1000, 2400, 2400, 1, 3, 6), "normal": (600, 1200, 1600, 2, 3, 9),
+              "hard": (310, 620, 760, 4, 2, 12)}
 LEVEL_MAX = 3000  # decoded level description, including the header
 UNITS_MAX = 200  # the game's entity slots, shared by units, buildings and mines
 TILESET_ENTRIES = (189, 192, 195)  # forest, swamp, dungeon
@@ -194,6 +200,18 @@ def encode_text(text: str, limit: int, what: str, newlines: bool = True) -> byte
     return text.encode("ascii")
 
 
+def _ai_words(info: bytes) -> bytes:
+    return info[0x3A:0x46] + info[0xA2:0xC2]
+
+
+def _apply_ai(head: bytearray, name: str) -> bytearray:
+    barracks, church, tower, start, interval, cap = AI_PRESETS[name]
+    struct.pack_into("<6H", head, 0x3A, barracks, barracks, church, church, tower, tower)
+    for at, value in ((0xA2, start), (0xAC, interval), (0xB6, 0), (0xC0, cap)):
+        struct.pack_into("<H", head, at, value)
+    return head
+
+
 def decode_level(slot: int, info: bytes, terrain: bytes, passable: bytes, briefing: bytes,
                  original: bytes | None = None) -> Scenario:
     layout, units, roads, walls = _parse(info)
@@ -208,6 +226,8 @@ def decode_level(slot: int, info: bytes, terrain: bytes, passable: bytes, briefi
         allowed=struct.unpack_from("<I", info)[0], camera=(camera[0], camera[1]),
         objectives=decode_text(info[layout.text:]), briefing=decode_text(briefing))
     if original is not None:
+        s.ai = next((name for name in AI_PRESETS if _ai_words(info) != _ai_words(original)
+                     and _ai_words(info) == _ai_words(_apply_ai(bytearray(original[:0xC2]), name))), None)
         goal, heroes = victory_rule(info)
         old_goal, old_heroes = victory_rule(original)
         goal &= VICTORY_BITS
@@ -257,6 +277,8 @@ def build_info(template: bytes, s: Scenario) -> bytes:
         struct.pack_into("<H", head, 0x8E, goal)
         if s.victory & 4:
             struct.pack_into("<H", head, 0x92, s.heroes)
+    if s.ai is not None:
+        _apply_ai(head, s.ai)
     struct.pack_into("<5I", head, 0x5C, *s.lumber)
     struct.pack_into("<5I", head, 0x70, *s.gold)
     struct.pack_into("<2H", head, 0xCC, s.camera[0] * 2, s.camera[1] * 2)

@@ -39,7 +39,7 @@ def test_optional_routes_roundtrip():
 
 
 @pytest.mark.parametrize("mutate", [
-    lambda d: d.update(version=3),  # a format newer than this editor
+    lambda d: d.update(version=4),  # a format newer than this editor
     lambda d: d.update(format="x"),
     lambda d: d["tiles"].pop(),
     lambda d: d["tiles"].__setitem__(0, 70000),
