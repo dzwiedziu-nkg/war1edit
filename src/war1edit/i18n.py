@@ -218,6 +218,11 @@ STRINGS: dict[str, tuple[str, str]] = {
                        "when selected alone; he only follows orders given to a group with another unit. The game "
                        "patch “Command buttons for Medivh” (Game → Game patches…) gives him Move, Stop, "
                        "Attack and his spells."),
+    "warn.hero_death": ("{name} należy do gracza komputerowego, a jego śmierć i tak oznacza w grze Twoją porażkę. "
+                        "Łatka gry „Lothar i Garona komputera mogą zginąć” (Gra → Łatki gry…) to zmienia.",
+                        "{name} belongs to a computer player, yet in the game that hero's death is still your "
+                        "defeat. The game patch “The computer's Lothar and Garona may die” (Game → Game patches…) "
+                        "changes that."),
     "warn.no_heroes": ("Gracz 0 ma na początku mniej bohaterów, niż wymaga cel misji ({n}). "
                        "W trakcie misji może uratować neutralnego Lothara lub Garonę.",
                        "Player 0 starts with fewer heroes than the exit requires ({n}). "
@@ -475,6 +480,13 @@ STRINGS: dict[str, tuple[str, str]] = {
                            "gives him no buttons, and he only follows orders given to a group with a unit that has "
                            "buttons. The wounded soldier stays without buttons, and Griselda and Garona with Move "
                            "and Stop alone: the game has no attack for them."),
+    "patch.heroes": ("Lothar i Garona komputera mogą zginąć", "The computer's Lothar and Garona may die"),
+    "patch.heroes.about": ("W oryginale śmierć Lothara albo Garony oznacza porażkę gracza, także gdy bohater należał "
+                           "do gracza komputerowego. Z łatką tak kończy się tylko śmierć bohatera gracza albo "
+                           "neutralnego (jeńca); bohater komputera ginie jak zwykła jednostka.",
+                           "In the original the death of Lothar or Garona is the player's defeat, even when the "
+                           "hero belonged to a computer player. With the patch only the death of the player's own "
+                           "hero or a neutral one (a captive) ends the game; a computer's hero dies like any unit."),
     "patch.units": ("Do 712 jednostek", "Up to 712 units"),
     "patch.units.about": ("Gra mieści 712 jednostek, budynków i kopalń zamiast 200, razem z tymi, które powstaną "
                           "w trakcie gry. Na starcie mapa zmieści ich ok. 680 (opis poziomu ma najwyżej 3000 "

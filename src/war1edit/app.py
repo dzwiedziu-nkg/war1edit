@@ -20,7 +20,7 @@ from .gfx import (DECORATIONS, FLAG_COLORS, TILE, UNIT_NAMES, Assets, GfxError, 
                   special_look)
 from .i18n import LANGUAGES, default_language, set_language, t
 from .import_pud import import_pud, pud_tileset
-from .install import (InstallError, SlotInfo, _replace_file, backup_path, check, find_data_war, install,
+from .install import (HEROES, InstallError, SlotInfo, _replace_file, backup_path, check, find_data_war, install,
                       install_many, installed_scenarios, original_levels, restore_all, restore_slot, slot_infos)
 from .level import (BRIEFING_MAX, LEVEL_MAX, OBJECTIVES_MAX, UNITS_MAX, LevelError, ai_preset, build_info,
                     encode_text, header_settings, races, read_level, slot_number, slot_race, tileset_of, victory_rule)
@@ -1178,6 +1178,9 @@ class App(tk.Tk):
         warnings = check(s, self._tileset(s.tileset)[0].footprints, victory_rule(template), unseen, limit)
         if "medivh" not in patches and any(u.type == MEDIVH and u.player in (0, 4) for u in s.units):
             warnings.insert(0, ("warn.no_orders", {}))  # first: the dialog shows twelve warnings only
+        if "heroes" not in patches:
+            for kind in sorted({u.type for u in s.units if u.type in HEROES and u.player in (1, 2, 3)}):
+                warnings.insert(0, ("warn.hero_death", {"name": UNIT_NAMES[kind]}))
         if not warnings:
             return ""
         lines = ["• " + t(key, **details) for key, details in warnings[:12]]

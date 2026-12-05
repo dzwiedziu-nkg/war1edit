@@ -245,3 +245,26 @@ def test_medivhs_commands_go_on_and_off_beside_any_other_patch(exe, others):
     set_patches(exe, others | {"medivh"})
     set_patches(exe, set())
     assert exe.read_bytes() == stock
+
+
+HEROES_AND_PICTURES = "d1279a924b0ccc54c7b9c4f25c73badd091682d8a908696a029e26b5bd5e8a1f"
+
+
+def test_a_hero_of_the_computers_may_die_without_ending_the_game(exe):
+    stock = exe.read_bytes()
+    set_patches(exe, {"heroes"})
+    patched = exe.read_bytes()
+    assert patch_state(exe) == {"heroes"} and len(patched) == len(stock)
+    changed = [i for i, (a, b) in enumerate(zip(stock, patched)) if a != b]
+    assert 0x30BC5 <= changed[0] and changed[-1] < 0x30BDE  # the 25 bytes that ask "Lothar or Garona?"
+
+    def defeat(blob, call):  # where the call at this file offset goes: the routine that schedules the defeat
+        return call + 5 + int.from_bytes(blob[call + 1:call + 5], "little", signed=True)
+    assert stock[0x30BD4] == patched[0x30BD7] == 0xE8 and defeat(patched, 0x30BD7) == defeat(stock, 0x30BD4)
+    assert patched[0x30BD1:0x30BD7] == bytes.fromhex("f6431e03" "7507")  # an owner 1, 2 or 3: no defeat
+    set_patches(exe, {"heroes", "pictures"})  # as tried in DOSBox: the computer's Lothar died and the game went on
+    assert hashlib.sha256(exe.read_bytes()).hexdigest() == HEROES_AND_PICTURES
+    set_patches(exe, {"heroes", "pictures", "medivh", "units", "level"})
+    assert patch_state(exe) == {"heroes", "pictures", "medivh", "units", "level"}
+    set_patches(exe, set())
+    assert exe.read_bytes() == stock

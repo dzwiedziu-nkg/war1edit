@@ -154,7 +154,10 @@ w menu **Scenariusz** (lewo–prawo lub góra–dół) i wklej skopiowaną poło
 Odbicie obejmuje też punkty tras AI, również tych odziedziczonych ze slotu. Części mostów i mebli
 w lochach zachowują kolejność. Brzegi, płycizny oraz krawędzie posadzek i ściany w lochach są
 dopasowywane do nowego położenia. Mur w lochu zawsze pokazuje lico od południa, więc odbicie
-góra–dół rysuje go o jeden rząd wyżej, a blokada przejścia przesuwa się razem z nim. Każde
+góra–dół rysuje go o jeden rząd wyżej, a blokada przejścia przesuwa się razem z nim. Skrzynia,
+półka albo regał stojące pod dalszą ścianą pokoju przechodzą pod ścianę, którą pokój ma po odbiciu
+po dalszej stronie (o kilka pól w bok, jeśli na drodze są drzwi), więc zostają w pokoju; gdzie pokój
+takiej ściany nie ma, mebel zostaje z tyłu swojego muru. Każde
 wklejenie, wyczyszczenie lub odbicie można cofnąć jednym krokiem.
 
 ## Strony, ulepszenia i ustawienia kampanii
@@ -213,6 +216,10 @@ i statystyki jednostek. Życie jest ograniczone do wartości z oryginalnej gry.
   kod, a scenariusz „zniszcz wszystkich” w slocie pierwszej misji został w ten sposób wygrany
   w grze. Dwie zasady zostają w grze niezależnie od wyboru: śmierć Lothara albo Garony to porażka,
   a w slocie Orkowie 6 także utrata wieży ludzi. Tekst celów napisz zgodnie z wyborem.
+  Pierwsza zasada działa nawet wtedy, gdy Lothar albo Garona należy do gracza komputerowego: zabij
+  go, a przegrasz. Łatka gry **Lothar i Garona komputera mogą zginąć** (Gra → Łatki gry…) zostawia
+  tę zasadę tylko dla bohatera gracza i neutralnego jeńca; bez niej edytor ostrzega przed
+  instalacją scenariusza z takim bohaterem.
   Jeśli zachowasz cel misji Ludzie 4 lub Orkowie 8, edytor sprawdzi też bohaterów i pola wyjścia.
 - **Trasy AI.** Kod gry potwierdza, że w pierwszym punkcie przeciwnik zbiera oddział do ataku,
   a przez kolejne punkty prowadzi go do celu. W panelu bocznym możesz dodawać i usuwać trasy

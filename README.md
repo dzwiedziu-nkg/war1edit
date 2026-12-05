@@ -150,7 +150,10 @@ copy one side, mirror the whole map left–right or top–bottom from **Scenario
 original side back. Mirroring also reflects AI waypoints, including those inherited from the slot.
 Bridges and dungeon furniture keep their pieces together. Shores, shallows, dungeon floors and
 walls are fitted to the side they now face. A dungeon wall always shows its face to the south, so a
-top–bottom mirror draws it one row higher, and what blocks the way there moves with it.
+top–bottom mirror draws it one row higher, and what blocks the way there moves with it. A chest,
+shelf or bookcase standing against the far wall of a room goes to the wall the room then has at
+its far side (a few cells aside if a door is in its way), so it stays inside the room; where the
+room has no such wall, it stays at the back of its own wall.
 Each paste, clear or mirror takes one undo step.
 
 ## Sides, upgrades and campaign settings
@@ -207,6 +210,10 @@ or the units' statistics. Hit points are limited to the stock game's values.
   code shows, and a destroy-all scenario in the first mission slot was won in the game this way.
   Two rules stay in the game whatever you choose: the death of Lothar or Garona loses the mission,
   and in the Orcs 6 slot so does the loss of a human tower. Write the objectives text to match.
+  The first rule holds even for a Lothar or Garona of a computer player: kill him and you lose.
+  The game patch **The computer's Lothar and Garona may die** (Game → Game patches…) keeps the
+  rule for the player's own hero and a neutral captive only; without it the editor warns before
+  installing a scenario with such a hero.
   If you keep the Humans 4 or Orcs 8 goal, the editor also checks for heroes and marked exits.
 - **AI routes.** The game code confirms that the first point is a rally point for an enemy
   attack and the rest are waypoints. Add or remove routes and set their weights in the side

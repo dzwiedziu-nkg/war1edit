@@ -138,6 +138,18 @@ PATCHES = {
                (0x4A488, bytes(6), bytes.fromhex("060018410000")),
                (0x4A55A, bytes.fromhex("07008c3b0000"), bytes(6)),
                (0x4A8C6, b"\x00", b"\x01")),
+    # The death of Lothar or Garona is the player's defeat whoever they belonged to. Rewritten in place, the
+    # question "Lothar or Garona?" goes on to "and not of a computer player (owner 1, 2 or 3)?".
+    "heroes": ((0x30BC5, bytes.fromhex("31c08a431b83f80f740583f812750ae863150000e9a0010000"), bytes.fromhex(
+        "0fb6431b"     # e1c5 movzx eax, byte [ebx+0x1B]  the type of what has died
+        "3c0f"         # e1c9 cmp al, 15                  Lothar?
+        "7404"         # e1cb je e1d1
+        "3c12"         # e1cd cmp al, 18                  Garona?
+        "750d"         # e1cf jne e1de                    neither: on as before
+        "f6431e03"     # e1d1 test byte [ebx+0x1E], 3     the player's (0) or nobody's (4)?
+        "7507"         # e1d5 jnz e1de                    a computer's: an ordinary death
+        "e860150000"   # e1d7 call 1f73c                  the defeat, as before
+        "31c0")),),    # e1dc xor eax, eax                and on, past the question about Griselda
     "units": _units(),
     "level": _LEVEL,
 }

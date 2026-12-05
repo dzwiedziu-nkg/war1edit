@@ -612,7 +612,7 @@ def test_the_patch_dialog_shows_what_is_on(app, game_dir, tmp_path):
 
     seen = []
     app.after(400, untick_and_accept)
-    assert app._choose_patches({"pictures"}) == set() and seen == [[True, False, False, False]]
+    assert app._choose_patches({"pictures"}) == set() and seen == [[True, False, False, False, False]]
 
 
 def test_restore_says_what_it_could_not_restore(app, game_dir, tmp_path, monkeypatch):
@@ -732,6 +732,24 @@ def test_a_medivh_of_the_players_is_warned_about_until_the_game_lets_him_take_or
     s.units += [Unit(1, 1, 0, 0)] * 13  # the dialog shows twelve warnings: this one is among them
     shown = app._install_warnings(s, {"pictures"}, 200).split("\n")
     assert t("warn.overlap", name="Footman", x=1, y=1) in shown[-2] and t("warn.no_orders") in shown[1]
+
+
+def test_a_hero_of_the_computers_is_warned_about_until_the_game_lets_him_die(fake_level):
+    from unittest.mock import Mock
+    from war1edit.app import App
+    from war1edit.i18n import t
+    from war1edit.scenario import Scenario
+
+    app = App.__new__(App)
+    app.original = {117: fake_level()}
+    app._tileset = Mock(return_value=(Mock(footprints={}), None))
+    s = Scenario.blank(117, 0, 1)
+    s.units = [Unit(1, 1, 0, 0), Unit(3, 1, 15, 0), Unit(5, 1, 18, 4)]  # the player's Lothar, a captive Garona
+    patches = {"pictures", "medivh"}
+    assert not app._install_warnings(s, patches, 200)
+    s.units.append(Unit(7, 1, 18, 2))
+    assert t("warn.hero_death", name="Garona") in app._install_warnings(s, patches, 200)
+    assert not app._install_warnings(s, patches | {"heroes"}, 200)
 
 
 def test_picture_warnings_follow_the_scenario_races(fake_level):
