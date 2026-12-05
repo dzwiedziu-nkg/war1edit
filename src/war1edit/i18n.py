@@ -437,6 +437,15 @@ STRINGS: dict[str, tuple[str, str]] = {
                          "na kafelek z tego zestawu.",
                          "Only an empty cell of natural ground (no unit, building, road or wall) can be changed, to "
                          "a tile of this tileset."),
+    "err.save_odd": ("Zapis ma w tym miejscu niespójne dane, więc edytor tej zmiany nie zrobi.",
+                     "The save's data do not agree with one another there, so the editor will not make this change."),
+    "err.save_victory": ("Ta gra ma warunek zwycięstwa innego rodzaju (gra dowolna), którego edytor nie zmienia.",
+                         "This game has a victory rule of another kind (a custom game), which the editor does not "
+                         "change."),
+    "err.save_changed": ("Plik {path} zmienił się, odkąd został otwarty: gra zapisała w nim nowszy stan. Nic nie "
+                         "zostało zapisane; otwórz go jeszcze raz.",
+                         "The file {path} has changed since it was opened: the game saved a newer state into it. "
+                         "Nothing was written; open it again."),
     "err.save_value": ("Ta wartość jest poza zakresem.", "That value is out of range."),
     "patch.pictures": ("Wszystkie jednostki widoczne w każdej misji", "Every unit visible in every mission"),
     "patch.pictures.about": ("Stwory z lochów, postacie i stolice mają obrazki u każdego gracza i w każdej misji. "

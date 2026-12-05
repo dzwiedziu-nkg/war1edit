@@ -218,3 +218,65 @@ def test_changes_come_out_as_the_files_the_game_was_seen_to_load():
             ("G-only", "base", lambda s: s.set_victory(4, 0)),
             ("B-hp", "caster", lambda s: (s.set_hp(18, 23), s.set_mana(18, 199)))):
         assert changed(source, change) == (REAL / f"{result}.sav").read_bytes(), result
+
+
+def _resealed(data) -> bytes:
+    struct.pack_into("<I", data, 0x20, checksum(data))
+    return bytes(data)
+
+
+def test_a_change_refused_half_way_leaves_every_byte_as_it_was(fake_save):
+    save = Save(fake_save)
+
+    def both():
+        save.set_hp(1, 23)
+        save.set_mana(1, 256)
+
+    for change in (lambda: save.together(both), lambda: save.add_unit(0.0, 5, 5), lambda: save.set_hp(0, 59.0)):
+        with pytest.raises(Exception):
+            change()
+        assert save.to_bytes() == fake_save
+
+
+def test_cells_off_the_map_are_never_taken_for_cells_on_it(fake_save):
+    save = Save(fake_save)
+    with pytest.raises(InstallError) as refusal:
+        save.move(0, 74, 9)  # 9 * 64 + 74 is the footman's own cell
+    assert refusal.value.key == "err.save_cell" and save.to_bytes() == fake_save
+
+
+def test_a_free_slot_something_still_points_at_is_not_reused(fake_save):
+    data = bytearray(fake_save)
+    struct.pack_into("<I", data, POOL + 5 * 92 + 0x52, 7 * 92)  # the grunt's target is slot 7, the first free one
+    save = Save(_resealed(data))
+    with pytest.raises(InstallError) as refusal:
+        save.add_unit(0, 5, 5)
+    assert refusal.value.key == "err.save_odd" and save.to_bytes() == _resealed(data)
+
+
+def test_a_record_with_an_owner_the_game_does_not_have_is_not_listed(fake_save):
+    data = bytearray(fake_save)
+    data[POOL + 0x1E] = 5
+    assert [u.slot for u in Save(_resealed(data)).units()] == [1, 2, 3, 4, 5, 6]
+
+
+@pytest.mark.parametrize("offset", [0, 3000, 2999])
+def test_a_save_without_a_text_of_its_own_gets_none(fake_save, offset):
+    data = bytearray(fake_save)
+    struct.pack_into("<H", data, LEVEL + 0x94, offset)  # 0: the game's built-in text; the others: no text in the level
+    data[LEVEL + 2999] = 0x41
+    save = Save(_resealed(data))
+    assert save.objectives == ""
+    for text in ("", "Z"):
+        with pytest.raises(InstallError) as refusal:
+            save.set_objectives(text)
+        assert refusal.value.key == "err.save_text" and save.to_bytes() == _resealed(data)
+
+
+def test_a_game_with_a_victory_rule_of_another_kind_keeps_it(fake_save):
+    data = bytearray(fake_save)
+    data[LEVEL + 0x8E] |= 0x20  # the two-sided rule of a custom game goes before the others
+    save = Save(_resealed(data))
+    with pytest.raises(InstallError) as refusal:
+        save.set_victory(2, 0)
+    assert refusal.value.key == "err.save_victory"

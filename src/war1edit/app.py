@@ -1356,11 +1356,23 @@ class App(tk.Tk):
         except OSError as e:
             raise InstallError("err.io", path=path, reason=e) from None
         save = Save(before)
-        if self._edit_save(save):
-            backup = path.with_name(path.name + SAVE_BEFORE)
-            _replace_file(backup, before)
+        if not self._edit_save(save) or save.to_bytes() == before:
+            return
+        if path.read_bytes() != before:  # the game saved into this slot meanwhile: that is the newer game
+            raise InstallError("err.save_changed", path=path.name)
+        backup = path.with_name(path.name + SAVE_BEFORE)
+        earlier = backup.read_bytes() if backup.exists() else None
+        _replace_file(backup, before)
+        try:
             _replace_file(path, save.to_bytes())
-            self._info(t("save.done", backup=backup.name))
+        except InstallError:
+            with contextlib.suppress(InstallError, OSError):  # the save is as it was: so is the file beside it
+                if earlier is None:
+                    backup.unlink()
+                else:
+                    _replace_file(backup, earlier)
+            raise
+        self._info(t("save.done", backup=backup.name))
 
     # ---- dialogs ---------------------------------------------------------------------------
 
@@ -1522,7 +1534,7 @@ class App(tk.Tk):
         def attempt(change) -> bool:
             """One change: what the save refuses, or a bad number, is said and the dialog goes on."""
             try:
-                change()
+                save.together(change)
             except (InstallError, ScenarioError) as e:
                 messagebox.showerror(t("app.title"), str(e), parent=window)
                 return False
@@ -1556,7 +1568,7 @@ class App(tk.Tk):
                 save.set_resources(number("gold", t("settings.gold"), 0, 2**31 - 1),
                                    number("lumber", t("settings.lumber"), 0, 2**31 - 1))
                 text = objectives.get("1.0", "end-1c").rstrip("\n")
-                if text != save.objectives:
+                if text != save.objectives.rstrip("\n"):  # an untouched text is not written again
                     save.set_objectives(text)
                 if victory.current() > 0:
                     rule = VICTORIES[victory.current() - 1]

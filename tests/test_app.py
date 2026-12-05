@@ -1146,3 +1146,103 @@ def test_a_save_of_a_patched_game_is_not_opened(app, game_dir, tmp_path, monkeyp
     monkeypatch.setattr(app, "_error", lambda message: seen.append(str(message)))
     app._guard(app._cmd_edit_save)()
     assert seen == [t("err.save_patched")]
+
+
+def _edit_save_with(app, monkeypatch, path, steps):
+    """Runs the saved-game dialog on `path`; `steps(dialog, buttons, units, picture)` drives it. A message at the
+    end is noted in `app.said` instead of waiting for somebody to close it."""
+    app.deiconify()
+    app.said = []
+    monkeypatch.setattr(app, "_info", app.said.append)
+    monkeypatch.setattr("war1edit.app.filedialog.askopenfilename", lambda **kw: str(path))
+
+    def edit():
+        dialog, buttons, units, picture = _save_dialog(app)
+        try:
+            steps(dialog, buttons, units, picture)
+        finally:
+            app.after(300, lambda: dialog.winfo_exists() and dialog.destroy())
+
+    app.after(400, edit)
+
+
+def test_ok_without_a_change_to_a_save_writes_nothing_and_keeps_the_earlier_copy(app, game_dir, tmp_path, monkeypatch, fake_save):
+    from war1edit.i18n import t
+    path, backup = tmp_path / "SAVE1.SAV", tmp_path / "SAVE1.SAV.war1edit-before"
+    path.write_bytes(fake_save)
+    backup.write_bytes(b"the game before the last change")
+    app.open_game(game_dir)
+    _edit_save_with(app, monkeypatch, path, lambda dialog, buttons, units, picture: buttons[t("button.ok")].invoke())
+    app._cmd_edit_save()
+    assert path.read_bytes() == fake_save and backup.read_bytes() == b"the game before the last change"
+    assert not app.said
+
+
+def test_a_bad_mana_in_a_save_takes_the_hit_points_typed_with_it_back(app, game_dir, tmp_path, monkeypatch, fake_save):
+    from war1edit.i18n import t
+    path = tmp_path / "SAVE1.SAV"
+    path.write_bytes(fake_save)
+    app.open_game(game_dir)
+    seen = []
+    monkeypatch.setattr("war1edit.app.messagebox.showerror", lambda title, message, **kw: seen.append(message))
+
+    def steps(dialog, buttons, units, picture):
+        units.selection_set("1")
+        dialog.update()
+        app.setvar("save.hp", "23")
+        app.setvar("save.mana", "256")
+        buttons[t("save.set")].invoke()
+        buttons[t("button.ok")].invoke()
+
+    _edit_save_with(app, monkeypatch, path, steps)
+    app._cmd_edit_save()
+    assert len(seen) == 1 and path.read_bytes() == fake_save
+
+
+def test_a_save_the_game_wrote_meanwhile_is_not_overwritten(app, game_dir, tmp_path, monkeypatch, fake_save):
+    from war1edit.i18n import t
+    from war1edit.savegame import Save
+    path = tmp_path / "SAVE1.SAV"
+    path.write_bytes(fake_save)
+    later = Save(fake_save)
+    later.set_resources(1, 1)
+    app.open_game(game_dir)
+    seen = []
+    monkeypatch.setattr(app, "_error", lambda message: seen.append(str(message)))
+
+    def steps(dialog, buttons, units, picture):
+        app.setvar("save.gold", "4567")
+        path.write_bytes(later.to_bytes())  # the game saves into the same slot
+        buttons[t("button.ok")].invoke()
+
+    _edit_save_with(app, monkeypatch, path, steps)
+    app._guard(app._cmd_edit_save)()
+    assert seen == [t("err.save_changed", path="SAVE1.SAV")] and path.read_bytes() == later.to_bytes()
+    assert not (tmp_path / "SAVE1.SAV.war1edit-before").exists()
+
+
+def test_a_save_that_cannot_be_written_keeps_the_earlier_copy_beside_it(app, game_dir, tmp_path, monkeypatch, fake_save):
+    from war1edit import app as app_module
+    from war1edit.i18n import t
+    from war1edit.install import InstallError
+    path, backup = tmp_path / "SAVE1.SAV", tmp_path / "SAVE1.SAV.war1edit-before"
+    path.write_bytes(fake_save)
+    backup.write_bytes(b"the game before the last change")
+    app.open_game(game_dir)
+    write = app_module._replace_file
+
+    def failing(target, blob):
+        if target == path:
+            raise InstallError("err.io", path=target, reason="disk full")
+        write(target, blob)
+
+    monkeypatch.setattr(app_module, "_replace_file", failing)
+    monkeypatch.setattr(app, "_error", lambda message: None)
+
+    def steps(dialog, buttons, units, picture):
+        app.setvar("save.gold", "4567")
+        buttons[t("button.ok")].invoke()
+
+    _edit_save_with(app, monkeypatch, path, steps)
+    app._guard(app._cmd_edit_save)()
+    assert path.read_bytes() == fake_save and backup.read_bytes() == b"the game before the last change"

@@ -197,7 +197,7 @@ jednostkę, która idzie, pracuje, walczy albo jest pod czarem. Po zmianie wczyt
 - dodanie graczowi jednostki jego rasy;
 - przejęcie jednostki albo farmy przeciwnika, tej samej rasy co gracz;
 - inny kafelek i przejezdność pustego pola naturalnego terenu;
-- inny warunek zwycięstwa.
+- inny warunek zwycięstwa (edytor nie sprawdza, czy da się go spełnić).
 
 Nieobsługiwane: gry zapisane z łatkami **Do 712 jednostek** albo **Większe poziomy** (ich plik ma
 inny układ), gry sieciowe oraz wszystko, czego zapis nie przechowuje, na przykład rozmiar mapy

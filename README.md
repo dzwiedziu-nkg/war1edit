@@ -191,7 +191,7 @@ that is moving, working, fighting or under a spell. Load the save afterwards and
 - add a unit of the player's race for the player;
 - take over an opponent's unit or farm of the player's own race;
 - another tile and passability for an empty cell of natural ground;
-- another victory condition.
+- another victory condition (the editor does not check that it can be met).
 
 Not supported: games saved with the patches **Up to 712 units** or **Bigger levels** (their file
 has another layout), network games, and anything a save does not hold, such as the map's size

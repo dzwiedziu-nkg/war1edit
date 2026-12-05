@@ -4,6 +4,7 @@ The layout and the rule for each change come from Codex's research (private note
 DOSBox. The changes that touch several places at once were seen to work on idle ordinary units, so anything else
 is refused here; the editor still marks them "to be checked".
 """
+import functools
 import struct
 from typing import NamedTuple
 
@@ -53,6 +54,19 @@ def _need(holds: bool, key: str, **details) -> None:
         raise InstallError(key, **details)
 
 
+def _whole(change):
+    """A change is made whole or not at all: when it is refused half-way, every byte is put back."""
+    @functools.wraps(change)
+    def run(self, *args, **kwargs):
+        before = bytes(self._raw)
+        try:
+            return change(self, *args, **kwargs)
+        except Exception:
+            self._raw[:] = before
+            raise
+    return run
+
+
 class Save:
     def __init__(self, data: bytes):
         _need(len(data) not in PATCHED_SIZES, "err.save_patched")
@@ -60,8 +74,11 @@ class Save:
         _need(len(data) == SIZE and data[0x28:0x30] == b"War1\x43\0\0\0"
               and struct.unpack_from("<I", data, 0x20)[0] == checksum(data), "err.save_format")
         self._raw = bytearray(data)
+        # the objectives as the game wrote them: where they start and how long they are. Offset 0 is the game's
+        # built-in text, and a text must end inside the level description
         text = self._u16(_LEVEL + 0x94)
-        self._text_room = self._raw.index(0, _LEVEL + text) - _LEVEL - text if text else 0  # as the game wrote it
+        end = self._raw.find(0, _LEVEL + text, _LEVEL + 3000) if 0 < text < 3000 else -1
+        self._text = (_LEVEL + text, end - _LEVEL - text) if end >= 0 else None
 
     def to_bytes(self) -> bytes:
         struct.pack_into("<I", self._raw, 0x20, checksum(self._raw))
@@ -116,8 +133,7 @@ class Save:
 
     @property
     def objectives(self) -> str:
-        at = self._u16(_LEVEL + 0x94)
-        return decode_text(bytes(self._raw[_LEVEL + at:_LEVEL + 3000])) if at else ""
+        return decode_text(bytes(self._raw[self._text[0]:_LEVEL + 3000])) if self._text else ""
 
     @property
     def victory(self) -> tuple[int, int]:
@@ -129,13 +145,22 @@ class Save:
         for slot in range(200):
             at = _POOL + _ENTITY * slot
             kind = self._raw[at + 0x1B]
-            if not self._u16(at + 0x10) & 0x207 and kind <= 50:
+            if self._in_play(at):
                 found.append(SaveUnit(slot, kind, self._raw[at + 0x1E], self._u16(at + 0x0A), self._u16(at + 0x0C),
                                       self._u16(at + 0x16), self._raw[at + 0x1A] if kind in CASTERS else None))
         return found
 
+    def _in_play(self, at: int) -> bool:
+        return not self._u16(at + 0x10) & 0x207 and self._raw[at + 0x1B] <= 50 and self._raw[at + 0x1E] < 5
+
+    @_whole
+    def together(self, change) -> None:
+        """Several changes as one: all of them, or none."""
+        change()
+
     # ---- changes seen to be safe -------------------------------------------------------------
 
+    @_whole
     def set_resources(self, gold: int, lumber: int) -> None:
         _need(0 <= gold <= 0x7FFFFFFF and 0 <= lumber <= 0x7FFFFFFF, "err.save_value")
         self._put32(_LEVEL + 0x70, gold)
@@ -144,10 +169,10 @@ class Save:
     def _entity(self, slot: int) -> int:
         """Where the record of a slot in play starts."""
         at = _POOL + _ENTITY * slot
-        _need(0 <= slot < 200 and not self._u16(at + 0x10) & 0x207 and self._raw[at + 0x1B] <= 50
-              and self._raw[at + 0x1E] < 5, "err.save_unit")
+        _need(0 <= slot < 200 and self._in_play(at), "err.save_unit")
         return at
 
+    @_whole
     def set_hp(self, slot: int, hp: int) -> None:
         at = self._entity(slot)
         kind = self._raw[at + 0x1B]
@@ -155,28 +180,35 @@ class Save:
         _need(1 <= hp <= MAX_HP[kind], "err.save_hp", limit=MAX_HP[kind])
         self._put16(at + 0x16, hp)
 
+    @_whole
     def set_mana(self, slot: int, mana: int) -> None:
         at = self._entity(slot)
         _need(self._raw[at + 0x1B] in CASTERS and 0 <= mana <= 255, "err.save_mana")
         self._raw[at + 0x1A] = mana
 
+    @_whole
     def reveal(self) -> None:
         """The whole map explored for the player; the other half of each word is the opponent's view."""
         for at in range(_FOG, _FOG + 2 * MAP * MAP, 2):
             self._raw[at] &= 0xE0
 
+    @_whole
     def set_objectives(self, text: str) -> None:
         """In place: what is left of the old text stays behind the new end, as in the save the game loaded."""
-        at = _LEVEL + self._u16(_LEVEL + 0x94)
         new = encode_text(text, OBJECTIVES_MAX, "text.objectives")
-        _need(len(new) <= self._text_room, "err.save_text", limit=self._text_room)
+        _need(self._text is not None and len(new) <= self._text[1], "err.save_text",
+              limit=self._text[1] if self._text else 0)
+        at = self._text[0]
         self._raw[at:at + len(new) + 1] = new + b"\0"
 
     # ---- changes to be checked in the game ---------------------------------------------------
 
+    @_whole
     def set_victory(self, rule: int, heroes: int) -> None:
         _need(rule in (1, 2, 4, 6) and 0 <= heroes <= 0xFFFF, "err.save_value")
-        self._put16(_LEVEL + 0x8E, self._u16(_LEVEL + 0x8E) & ~VICTORY_BITS | rule)  # the rest is the computer's
+        old = self._u16(_LEVEL + 0x8E)
+        _need(not old & 0x20, "err.save_victory")  # a custom game's two-sided rule would go before the new one
+        self._put16(_LEVEL + 0x8E, old & ~VICTORY_BITS | rule)  # the rest is the computer's
         if rule & 4:
             self._put16(_LEVEL + 0x92, heroes)
 
@@ -218,7 +250,7 @@ class Save:
         _need(x + side <= MAP and y + side <= MAP
               and [cell for cell in range(MAP * MAP) if self._u32(_GRID + 4 * cell) == _ENTITY * slot] == cells
               and all(self._u16(_FLAGS + 2 * cell) & (0x300 if kind < 32 else 0x1B00) == mark for cell in cells),
-              "err.save_busy")
+              "err.save_odd")
         return cells
 
     @staticmethod
@@ -247,28 +279,32 @@ class Save:
         _need(self._raw[at + 0x1B] < ORDINARY, "err.save_busy")
         return at, self._footprint(slot, at)[0]
 
+    @_whole
     def move(self, slot: int, x: int, y: int) -> None:
         at, old = self._ordinary(slot)
+        _need(0 <= x < MAP and 0 <= y < MAP, "err.save_cell")
         if y * MAP + x != old:
             new = self._free_cell(x, y)
             self._stand(old, None)
             self._place(at, x, y)
             self._stand(new, slot)
 
+    @_whole
     def remove(self, slot: int) -> None:
         at, old = self._ordinary(slot)
         self._stand(old, None)
         self._raw[at:at + _ENTITY] = bytes(_ENTITY)
         self._put16(at + 0x10, 1)
 
+    @_whole
     def add_unit(self, kind: int, x: int, y: int) -> int:
         """A new idle unit of the player's, as the game's own constructor leaves one. Returns its slot."""
         _need(0 <= kind < ORDINARY and kind % 2 == self.race, "err.save_kind")  # the pictures loaded for his race
         cell = self._free_cell(x, y)
-        slot = next((slot for slot in range(200) if self._u16(_POOL + _ENTITY * slot + 0x10) & 1
-                     and self._unreferenced(slot)
-                     and all(self._u32(_GRID + 4 * c) != _ENTITY * slot for c in range(MAP * MAP))), None)
+        slot = next((slot for slot in range(200) if self._u16(_POOL + _ENTITY * slot + 0x10) & 1), None)
         _need(slot is not None, "err.save_full")
+        _need(self._unreferenced(slot) and _ENTITY * slot not in struct.unpack_from(f"<{MAP * MAP}I", self._raw, _GRID),
+              "err.save_odd")  # the free slot is still somebody's target or on the map
         at = _POOL + _ENTITY * slot
         self._raw[at:at + _ENTITY] = bytes(_ENTITY)
         self._put16(at + 4, _IDLE_SCRIPT[kind])
@@ -286,6 +322,7 @@ class Save:
         self._stand(cell, slot)
         return slot
 
+    @_whole
     def take_over(self, slot: int) -> None:
         """An opponent's idle ordinary unit or farm becomes the player's."""
         at = self._idle(slot)
@@ -301,6 +338,7 @@ class Save:
         self._put16(at + 0x10, self._u16(at + 0x10) & ~0x160 | 0x400)
         self._put16(at + 0x12, 0)
 
+    @_whole
     def set_cell(self, x: int, y: int, tile: int, flags: int, tile_count: int) -> None:
         """Another tile and passability for one cell of natural ground with nothing on it."""
         _need(0 <= x < MAP and 0 <= y < MAP and 0 <= tile < tile_count and not flags & ~_TERRAIN, "err.save_terrain")
