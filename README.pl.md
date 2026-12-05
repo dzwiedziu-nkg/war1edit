@@ -122,10 +122,12 @@ uv sync
 uv run war1edit
 ```
 
-1. **Gra → Wskaż katalog gry…** — katalog z plikiem `WAR.EXE`.
-2. **Plik → Nowy scenariusz…** — wybierz misję kampanii, którą scenariusz zastąpi. Zacznij od
-   pustej mapy albo od oryginalnej mapy tej misji. (Albo **Plik → Otwórz…** i jeden z plików
-   z `examples/`.)
+1. Przy pierwszym uruchomieniu edytor pyta o katalog gry: wskaż ten z plikiem `WAR.EXE`. Edytor go
+   zapamięta; zmienisz go w **Gra → Wskaż katalog gry…**.
+2. Potem przy każdym starcie pojawia się lista misji kampanii: wybierz tę, którą Twój scenariusz
+   zastąpi. Zacznij od pustej mapy albo od oryginalnej mapy tej misji. Albo naciśnij **Otwórz
+   z pliku…** i wybierz zapisany scenariusz, na przykład jeden z plików z `examples/`. Później to samo
+   robią **Plik → Nowy scenariusz…** i **Plik → Otwórz…**.
 3. Maluj narzędziami z paska: **Teren**, **Kafelki**, **Dekoracje**, **Jednostki**, **Drogi**,
    **Mury**, **Przejezdność**, **Trasy AI**, **Zaznacz**, **Obszar**. Klawisze **1–9** i **0** wybierają
    je w tej kolejności. Kliknij lub przeciągnij na minimapie, aby przewinąć widok. Prawy przycisk myszy
@@ -133,8 +135,8 @@ uv run war1edit
    ponawianie: Ctrl+Y.
 4. **Scenariusz → Ustawienia…** — warunek zwycięstwa, zasoby, dozwolone jednostki i budynki, teksty.
 5. **Plik → Zapisz** — scenariusz to plik `.w1s` (JSON, bez grafik z gry).
-6. **Gra → Zainstaluj w slocie…**, potem uruchom grę i zagraj tę misję. Albo **Gra → Zagraj teraz**:
-   edytor instaluje scenariusz, uruchamia grę w DOSBox-ie i sam przechodzi do tej misji, wpisując to,
+6. **Gra → Zainstaluj w slocie…**, potem uruchom grę i zagraj tę misję. Albo **Zagraj teraz** na pasku
+   narzędzi: edytor instaluje scenariusz, uruchamia grę w DOSBox-ie i sam przechodzi do tej misji, wpisując to,
    co wpisałby gracz (kod przeskoku poziomów gry); przez te pół minuty do minuty nie klikaj w inne okna.
    Jeśli w slocie jest zmieniona misja, której nie zainstalowało to okno, edytor najpierw zapyta; jeśli
    wpisywanie się przerwie, podpowie, co wpisać ręcznie.

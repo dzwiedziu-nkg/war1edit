@@ -1,10 +1,11 @@
-"""Per-user settings: where the game is and which language to use."""
+"""Per-user settings: where the game is, which language to use, and which notes not to show again."""
 import json
 import os
 import sys
 from pathlib import Path
 
 KEYS = ("game_dir", "language")
+FLAGS = ("hide_play_note",)  # ticked "do not show this again" boxes
 
 
 def config_path() -> Path:
@@ -22,7 +23,8 @@ def load(path: Path | None = None) -> dict:
         data = {}
     if not isinstance(data, dict):
         data = {}
-    return {key: data[key] if isinstance(data.get(key), str) else None for key in KEYS}
+    return ({key: data[key] if isinstance(data.get(key), str) else None for key in KEYS}
+            | {key: data.get(key) is True for key in FLAGS})
 
 
 def save(cfg: dict, path: Path | None = None) -> None:

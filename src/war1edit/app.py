@@ -49,6 +49,7 @@ MINE_GOLD_DEFAULT = 10000
 NEUTRAL = PLAYERS - 1
 EXTENSION = ".w1s"
 CAMPAIGN_EXTENSION = ".w1c"
+OTHER = object()  # from the list of slots: the extra button was chosen, not a slot
 ERRORS = (InstallError, ScenarioError, LevelError, GfxError, ArchiveError, PlayError, PudError, OSError)
 TEXT_WIDGETS = ("Entry", "TEntry", "Spinbox", "TSpinbox", "Text", "TCombobox")
 
@@ -209,6 +210,7 @@ class App(tk.Tk):
         zoom.bind("<<ComboboxSelected>>", lambda event: self.set_zoom(zoom.current() + 1))
         self.zoom.trace_add("write", lambda *_: zoom.current(self.zoom.get() - 1))
         zoom.pack(side="left")
+        ttk.Button(bar, text=t("menu.game.play"), command=self._guard(self._cmd_play)).pack(side="left", padx=(16, 0))
 
     def _build_body(self) -> None:
         self.status = ttk.Label(self, anchor="w", padding=(6, 3), relief="sunken")
@@ -1030,6 +1032,19 @@ class App(tk.Tk):
         if folder:
             self.open_game(Path(folder))
 
+    def start(self) -> None:
+        """What a freshly started editor asks for: the game folder, unless it remembers one, then a scenario."""
+        while self.data_war is None:
+            if not messagebox.askokcancel(t("app.title"), t("start.game"), parent=self):
+                return
+            self._guard(self._cmd_choose_game)()
+        while self.editor is None:
+            info, from_original = self._choose_slot(t("dialog.new.title"), t("dialog.new.hint"), self.slots,
+                                                    t("dialog.new.from_original"), other=t("dialog.new.open"))
+            if info is None:
+                return
+            self._guard(self._cmd_open if info is OTHER else lambda: self.new_scenario(info.slot, from_original))()
+
     def _cmd_new(self) -> None:
         self._need_game()
         if not self._may_discard():
@@ -1208,6 +1223,8 @@ class App(tk.Tk):
         the game: it would take the focus. So progress goes to the status bar, trouble to a dialog at the end."""
         self._need_scenario(), self._need_game()
         dosbox_command(Path(self.cfg["game_dir"]), self._play_dir())  # no DOSBox: say so before touching DATA.WAR
+        if not self._note_once("hide_play_note", t("play.note")):
+            return
         label = self._install_scenario(always_ask=False)
         if label is None:
             return
@@ -1311,28 +1328,58 @@ class App(tk.Tk):
 
     def _modal(self, title: str) -> tk.Toplevel:
         window = tk.Toplevel(self)
+        window.withdraw()  # shown by _run_modal, already in its place
         window.title(title)
         window.transient(self)
         window.bind("<Escape>", lambda event: window.destroy())
         return window
 
     def _run_modal(self, window: tk.Toplevel, first: tk.Widget) -> None:
-        """Shows a dialog and waits for it, with the keyboard in `first` so Enter and Escape work at once."""
+        """Shows a dialog over the middle of the editor and waits for it, with the keyboard in `first` so Enter and
+        Escape work at once."""
+        self.tk.call("::tk::PlaceWindow", window, "widget", self)  # what Tk's own message boxes do
         window.wait_visibility()
         window.grab_set()
         first.focus_set()
         self.wait_window(window)
 
-    def _buttons(self, window: tk.Toplevel, accept) -> None:
+    def _buttons(self, window: tk.Toplevel, accept) -> ttk.Frame:
         row = ttk.Frame(window, padding=8)
         row.pack(side="bottom", fill="x")
         ttk.Button(row, text=t("button.cancel"), command=window.destroy).pack(side="right", padx=4)
         ttk.Button(row, text=t("button.ok"), command=accept).pack(side="right")
+        return row
 
-    def _choose_slot(self, title: str, hint: str, slots: list[SlotInfo], option: str | None = None):
-        """Modal list of slots: (the chosen one or None, state of the optional checkbox)."""
+    def _note_once(self, flag: str, message: str) -> bool:
+        """A note with a "do not show this again" box: whether to go on. Ticked and accepted, it goes on unasked."""
+        if self.cfg[flag]:
+            return True
+        window = self._modal(t("app.title"))
+        accepted: list[bool] = []
+        hide = tk.BooleanVar(window, False)
+
+        def accept(event=None):
+            accepted.append(True)
+            window.destroy()
+
+        self._buttons(window, accept)
+        ttk.Label(window, text=message, wraplength=460, padding=12, justify="left").pack(anchor="w")
+        box = ttk.Checkbutton(window, text=t("note.hide"), variable=hide)
+        box.pack(anchor="w", padx=12, pady=(0, 4))
+        window.bind("<Return>", accept)
+        self._run_modal(window, box)
+        if accepted and hide.get():
+            self.cfg[flag] = True
+            with contextlib.suppress(OSError):  # an unwritable settings folder: the note comes back next time
+                config.save(self.cfg, self._config_path)
+        return bool(accepted)
+
+    def _choose_slot(self, title: str, hint: str, slots: list[SlotInfo], option: str | None = None,
+                     other: str | None = None):
+        """Modal list of slots: (the chosen one or None, state of the optional checkbox). `other` puts one more
+        button beside the list; pressing it gives OTHER in place of a slot."""
         window = self._modal(title)
-        chosen: list[SlotInfo] = []
+        chosen: list = []
         ticked = tk.BooleanVar(window, True)
 
         def accept(event=None):
@@ -1340,7 +1387,9 @@ class App(tk.Tk):
                 chosen.append(slots[box.curselection()[0]])
                 window.destroy()
 
-        self._buttons(window, accept)
+        row = self._buttons(window, accept)
+        if other:
+            ttk.Button(row, text=other, command=lambda: [chosen.append(OTHER), window.destroy()]).pack(side="left")
         ttk.Label(window, text=hint, wraplength=620, padding=8, justify="left").pack(anchor="w")
         if option:
             ttk.Checkbutton(window, text=option, variable=ticked).pack(side="bottom", anchor="w", padx=8, pady=4)
@@ -1348,6 +1397,7 @@ class App(tk.Tk):
         box.insert("end", *(self._slot_label(info) for info in slots))
         if slots:
             box.selection_set(0)
+            box.activate(0)  # filling the list left the keyboard's place at its end: Down would jump there
         box.bind("<Double-Button-1>", accept)
         window.bind("<Return>", accept)
         box.pack(padx=8, fill="both", expand=True)
@@ -1579,4 +1629,8 @@ class App(tk.Tk):
 
 
 def main() -> None:
-    App().mainloop()
+    app = App()
+    app.wait_visibility()  # the first dialogs open over the middle of a window that is on screen
+    with contextlib.suppress(tk.TclError):  # the editor closed while one of them was open
+        app.start()
+    app.mainloop()

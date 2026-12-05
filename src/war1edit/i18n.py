@@ -246,10 +246,23 @@ STRINGS: dict[str, tuple[str, str]] = {
     "err.mine_gold": ("Złoto w kopalni musi być wielokrotnością {step}, najwyżej {limit}.",
                       "Gold in a mine must be a multiple of {step}, at most {limit}."),
     "dialog.new.title": ("Nowy scenariusz", "New scenario"),
-    "dialog.new.hint": ("Wybierz slot kampanii, który scenariusz zastąpi. Warunek zwycięstwa jest zaszyty "
-                        "w grze i zależy od slotu: nowa mapa dziedziczy cel oryginalnej misji.",
-                        "Choose the campaign slot the scenario will replace. The win condition is built "
-                        "into the game and depends on the slot: the new map inherits the original mission's goal."),
+    "dialog.new.hint": ("Wybierz misję kampanii, którą Twój scenariusz zastąpi w grze. Nowa mapa przejmuje jej "
+                        "zestaw kafelków i ustawienia (cel, rasy, przeciwnika); ustawienia zmienisz w menu Scenariusz.",
+                        "Choose the campaign mission your scenario will replace in the game. The new map takes over "
+                        "its tileset and settings (goal, races, opponent); you can change the settings in the "
+                        "Scenario menu."),
+    "dialog.new.open": ("Otwórz z pliku…", "Open from file…"),
+    "start.game": ("Edytor potrzebuje Twojej kopii gry Warcraft: Orcs & Humans. Bierze z niej mapy, kafelki "
+                   "i obrazki jednostek.\n\nW następnym oknie wskaż katalog, w którym gra jest zainstalowana "
+                   "(ten z plikiem WAR.EXE). Edytor go zapamięta.",
+                   "The editor needs your copy of Warcraft: Orcs & Humans. It takes the maps, tiles and unit "
+                   "pictures from it.\n\nIn the next window, choose the folder where the game is installed "
+                   "(the one with WAR.EXE). The editor will remember it."),
+    "play.note": ("Uruchomi się DOSBox z grą. Nie dotykaj wtedy klawiatury ani myszy: edytor sam przejdzie przez "
+                  "menu gry i włączy Twoją mapę. Trwa to do minuty.",
+                  "DOSBox will start with the game. Do not touch the keyboard or the mouse then: the editor goes "
+                  "through the game's menus by itself and starts your map. It takes up to a minute."),
+    "note.hide": ("Nie pokazuj więcej tej informacji", "Do not show this again"),
     "dialog.new.from_original": ("Zacznij od oryginalnej mapy tego slotu (odznacz, żeby zacząć od pustej)",
                                  "Start from this slot's original map (untick to start from an empty one)"),
     "dialog.slot.title": ("Zmień slot", "Change slot"),

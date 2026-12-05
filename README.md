@@ -120,17 +120,20 @@ uv sync
 uv run war1edit
 ```
 
-1. **Game → Choose game folder…** and point at the folder with `WAR.EXE`.
-2. **File → New scenario…** and choose a campaign mission to replace. Start from an empty map or
-   from the mission's original map. (Or **File → Open…** one of the files in `examples/`.)
+1. On its first start the editor asks for the game folder: point at the one with `WAR.EXE`. It
+   remembers the folder; **Game → Choose game folder…** changes it.
+2. Every start then shows the list of campaign missions: choose the one your scenario will replace.
+   Start from an empty map or from the mission's original map. Or press **Open from file…** for a
+   saved scenario, such as one of the files in `examples/`. Later, **File → New scenario…** and
+   **File → Open…** do the same.
 3. Paint with the tools on the toolbar: **Terrain**, **Tiles**, **Decorations**, **Units**,
    **Roads**, **Walls**, **Passability**, **AI routes**, **Select**, **Area**. Keys **1–9** and **0**
    select them in that order. Click or drag on the minimap to scroll. The right mouse button erases
    or picks up, depending on the tool; the hint in the side panel says which. Undo is Ctrl+Z, redo Ctrl+Y.
 4. **Scenario → Settings…** for the victory condition, resources, allowed units and buildings, and the texts.
 5. **File → Save** writes a `.w1s` file (JSON, no game graphics in it).
-6. **Game → Install into slot…**, then start the game and play that mission. Or **Game → Play now**:
-   the editor installs the scenario, starts the game in DOSBox and takes it to that mission by typing
+6. **Game → Install into slot…**, then start the game and play that mission. Or **Play now** on the
+   toolbar: the editor installs the scenario, starts the game in DOSBox and takes it to that mission by typing
    what a player would (the game's level-skip cheat); do not click other windows for that half minute to a
    minute. If the slot holds a changed mission this window did not install, the editor asks first; if typing
    stops, it tells you what to type by hand.

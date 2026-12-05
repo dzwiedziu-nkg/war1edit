@@ -16,6 +16,7 @@ def app(tmp_path):
     except tk.TclError:
         pytest.skip("no display")
     window.withdraw()
+    window.cfg["hide_play_note"] = True  # the tests of Play are about what comes after its note
     yield window
     window.destroy()
 
@@ -840,3 +841,133 @@ def test_taking_a_patch_off_looks_at_the_game_as_it_is_now(app, game_dir, tmp_pa
     monkeypatch.setattr(app, "_info", lambda message: None)
     app._cmd_patches()
     assert asked
+
+
+def _widgets(root):
+    for child in root.winfo_children():
+        yield child
+        yield from _widgets(child)
+
+
+def _button(root, text):
+    return next(w for w in _widgets(root) if isinstance(w, ttk.Button) and w.cget("text") == text)
+
+
+def test_dialogs_open_in_the_middle_of_the_editor_window(app, monkeypatch):
+    app.deiconify()
+    app.geometry("700x500+150+100")
+    app.update()
+    seen = []
+
+    def look(window):
+        window.update()
+        seen.append((window.winfo_rootx() + window.winfo_width() // 2,
+                     window.winfo_rooty() + window.winfo_height() // 2))
+        window.destroy()
+
+    monkeypatch.setattr(app, "wait_window", look)
+    window = app._modal("a dialog")
+    label = ttk.Label(window, text="some text\n" * 5)
+    label.pack()
+    app._run_modal(window, label)
+    middle = app.winfo_rootx() + app.winfo_width() // 2, app.winfo_rooty() + app.winfo_height() // 2
+    # a window manager's title bar shifts it a little; without placing, a bare display puts it in the top-left corner
+    assert all(abs(a - b) < 60 for a, b in zip(seen[0], middle)), (seen, middle)
+
+
+def test_a_fresh_start_asks_for_the_game_then_for_a_scenario(app, game_dir, tmp_path, monkeypatch):
+    from tkinter import filedialog, messagebox
+    from war1edit.app import OTHER
+    from war1edit.i18n import t
+    welcomes, errors = [], []
+    folders = iter(["", str(tmp_path), str(game_dir)])  # the dialog cancelled, a folder without the game, the game
+    monkeypatch.setattr(messagebox, "askokcancel", lambda title, message, **kw: welcomes.append(message) or True)
+    monkeypatch.setattr(filedialog, "askdirectory", lambda **kw: next(folders))
+    monkeypatch.setattr(app, "_error", errors.append)
+    offered = []
+
+    def choose(title, hint, slots, option=None, other=None):
+        offered.append(other)
+        return (OTHER, True) if len(offered) == 1 else (slots[2], False)
+
+    monkeypatch.setattr(app, "_choose_slot", choose)
+    monkeypatch.setattr(filedialog, "askopenfilename", lambda **kw: "")  # "Open from file", then no file after all
+    app.start()
+    assert len(welcomes) == 3 and len(errors) == 1 and "DATA.WAR" in str(errors[0])
+    assert config.load(tmp_path / "config.json")["game_dir"] == str(game_dir)  # remembered for the next start
+    assert offered == [t("dialog.new.open")] * 2  # the list came back after the cancelled file dialog
+    assert app.editor.scenario.slot == app.slots[2].slot and not app.editor.scenario.units
+
+
+def test_a_start_can_be_declined_and_opens_a_file_when_asked(app, game_dir, tmp_path, monkeypatch):
+    from tkinter import filedialog, messagebox
+    from war1edit.app import OTHER
+    monkeypatch.setattr(messagebox, "askokcancel", lambda title, message, **kw: False)
+    monkeypatch.setattr(app, "_choose_slot", lambda *a, **k: pytest.fail("no game, so no scenario to choose"))
+    app.start()
+    assert app.data_war is None and app.editor is None
+    app.open_game(game_dir)  # as a later start does, from the remembered folder
+    app.new_scenario(118, True)
+    app.save_scenario(tmp_path / "saved.w1s")
+    app.editor = None
+    monkeypatch.setattr(messagebox, "askokcancel", lambda *a, **k: pytest.fail("the game is known"))
+    monkeypatch.setattr(app, "_choose_slot", lambda *a, **k: (OTHER, True))
+    monkeypatch.setattr(filedialog, "askopenfilename", lambda **kw: str(tmp_path / "saved.w1s"))
+    app.start()
+    assert app.editor.scenario.slot == 118 and app.path == tmp_path / "saved.w1s"
+    monkeypatch.setattr(app, "_choose_slot", lambda *a, **k: pytest.fail("a scenario is open"))
+    app.start()
+
+
+def test_the_scenario_list_can_offer_another_way_out(app, game_dir, monkeypatch):
+    from war1edit.app import OTHER
+    app.open_game(game_dir)
+    monkeypatch.setattr(app, "_run_modal", lambda window, first: _button(window, "Open from file…").invoke())
+    assert app._choose_slot("title", "hint", app.slots, None, other="Open from file…")[0] is OTHER
+    keyboard_at = []
+
+    def accept(window, first):
+        keyboard_at.append(first.index("active"))  # where the arrow keys start from
+        _button(window, "OK").invoke()
+
+    monkeypatch.setattr(app, "_run_modal", accept)
+    assert app._choose_slot("title", "hint", app.slots)[0] == app.slots[0] and keyboard_at == [0]
+
+
+def test_play_now_is_on_the_toolbar_and_explains_itself_until_told_not_to(app, game_dir, tmp_path, monkeypatch):
+    import shutil
+    from war1edit.i18n import t
+    copy = tmp_path / "game"
+    shutil.copytree(game_dir / "DATA", copy / "DATA")
+    started = []
+    monkeypatch.setattr("war1edit.app.play", lambda folder, slot, conf, done: started.append(slot))
+    monkeypatch.setattr("war1edit.app.dosbox_command", lambda *a, **k: ["dosbox"])
+    monkeypatch.setattr(app, "_ask", lambda message: True)
+    app.cfg["hide_play_note"] = False  # as on a first start
+    app.open_game(copy)
+    app.new_scenario(117, True)
+    stock = (copy / "DATA" / "DATA.WAR").read_bytes()
+    shown = []
+
+    def answer(button, tick):
+        def run(window, first):
+            shown.append([w.cget("text") for w in _widgets(window) if isinstance(w, ttk.Label)])
+            if tick:
+                next(w for w in _widgets(window) if isinstance(w, ttk.Checkbutton)).invoke()
+            _button(window, button).invoke()
+        return run
+
+    play = _button(app, t("menu.game.play"))
+    monkeypatch.setattr(app, "_run_modal", answer(t("button.cancel"), tick=True))
+    play.invoke()
+    assert "DOSBox" in shown[0][0] and not started and (copy / "DATA" / "DATA.WAR").read_bytes() == stock
+    assert not config.load(tmp_path / "config.json")["hide_play_note"]  # a cancelled note is not a wish
+    monkeypatch.setattr(app, "_run_modal", answer("OK", tick=False))
+    play.invoke()
+    assert started == [117] and len(shown) == 2
+    monkeypatch.setattr(app, "_run_modal", answer("OK", tick=True))
+    play.invoke()
+    assert len(shown) == 3 and config.load(tmp_path / "config.json")["hide_play_note"]
+    monkeypatch.setattr(app, "_run_modal", lambda window, first: pytest.fail("told not to show it again"))
+    play.invoke()
+    assert started == [117] * 3
