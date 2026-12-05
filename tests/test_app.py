@@ -684,3 +684,101 @@ def test_an_imported_map_too_big_for_a_level_is_reported(app, game_dir):
     assert app._level_size_note() == ""
     app.editor.scenario.units[:] = [Unit(x, y, 0, 0) for x in range(64) for y in range(0, 22, 2)]  # 704
     assert "3000" in app._level_size_note()
+
+
+def test_picture_warnings_follow_the_scenario_races(fake_level):
+    from unittest.mock import Mock
+    from war1edit.app import App
+    from war1edit.i18n import t
+    from war1edit.scenario import Scenario
+
+    app = App.__new__(App)
+    app.original = {117: fake_level()}
+    app._tileset = Mock(return_value=(Mock(footprints={}), None))
+    s = Scenario.blank(117, 0, 1)
+    s.units = [Unit(1, 1, 1, 0), Unit(3, 1, 0, 2)]
+    grunt = t("warn.invisible", name="Grunt", count=1, player=0, x=1, y=1)
+    footman = t("warn.invisible", name="Footman", count=1, player=2, x=3, y=1)
+    warnings = app._install_warnings(s, set(), 200)
+    assert grunt in warnings and footman in warnings
+    s.races = [1, 0]
+    assert not app._install_warnings(s, set(), 200)
+    s.races = [0, 0]
+    warnings = app._install_warnings(s, set(), 200)
+    assert grunt in warnings and footman not in warnings
+    assert not app._install_warnings(s, {"pictures"}, 200)
+
+
+def test_settings_edit_and_inherit_the_slot_header(app, game_dir, monkeypatch):
+    from war1edit.i18n import set_language
+    set_language("en")
+    app.deiconify()
+    app.open_game(game_dir)
+    app.new_scenario(131, False)  # Humans 8 starts with maxed equipment, including owner 4
+    allowed = app.editor.scenario.allowed
+
+    def widgets(parent, kind):
+        found = []
+        for child in parent.winfo_children():
+            if isinstance(child, kind):
+                found.append(child)
+            found.extend(widgets(child, kind))
+        return found
+
+    def edit(window, first):
+        window.update_idletasks()
+        assert window.winfo_reqwidth() <= 984 and window.winfo_reqheight() <= 608
+        book, = widgets(window, ttk.Notebook)
+        assert [book.tab(tab, "text") for tab in book.tabs()] == ["General", "Sides", "Upgrades", "Campaign"]
+        general, sides, upgrades, campaign = map(book.nametowidget, book.tabs())
+        feature = widgets(general, ttk.Checkbutton)[0]
+        assert feature.cget("text") == ("Grunt" if restoring else "Footman")
+        feature.invoke()
+        victory, = widgets(general, ttk.Combobox)
+        assert victory.current() == (1 if restoring else 0)
+        victory.current(2 if restoring else 1)  # Humans 8's original goal is to destroy all enemies
+
+        book.select(sides)
+        window.update_idletasks()
+        player, enemy, owner1, owner2, owner3, ai = widgets(sides, ttk.Combobox)
+        assert (player.current(), enemy.current()) == ((1, 0) if restoring else (0, 1))
+        player.current(0 if restoring else 1)
+        player.event_generate("<<ComboboxSelected>>")
+        assert feature.cget("text") == ("Footman" if restoring else "Grunt")
+        enemy.current(1 if restoring else 0)
+        assert [box.current() for box in (owner1, owner2, owner3)] == ([0, 1, 0] if restoring else [0, 0, 0])
+        owner2.current(0 if restoring else 1)
+        assert ai.get() == ("Hard" if restoring else "Slot's own")
+        ai.current(0 if restoring else 3)
+
+        book.select(upgrades)
+        equipment = widgets(upgrades, ttk.Combobox)
+        spells = widgets(upgrades, ttk.Checkbutton)
+        assert len(equipment) == 20 and len(spells) == 30
+        assert equipment[4].get() == ("Base" if restoring else "II")
+        equipment[4].current(2 if restoring else 0)
+        assert spells[0].instate(["selected"]) == restoring
+        spells[0].invoke()
+
+        book.select(campaign)
+        after, music = widgets(campaign, ttk.Combobox)
+        assert len(after.cget("values")) == 25 and len(music.cget("values")) == 6
+        assert after.get() == ("End of campaign" if restoring else app._slot_name(app._slot_info(133)))
+        assert music.get() == ("Orc III" if restoring else "Human II")
+        after.current(17 if restoring else 0)  # H9 is destination 17 after the finale option
+        music.current(1 if restoring else 5)
+        next(b for b in widgets(window, ttk.Button) if b.cget("text") == "OK").invoke()
+
+    monkeypatch.setattr(app, "_run_modal", edit)
+    restoring = False
+    app._cmd_settings()
+    s = app.editor.scenario
+    assert s.allowed == allowed ^ 1 and s.victory == 1
+    assert s.races == [1, 0] and s.controllers == [1, 2, 1]
+    assert s.upgrades[0] == [2, 2, 2, 2, 0] and s.upgrades[3] == [1, 1, 1, 1, 0]
+    assert (s.ai, s.next_slot, s.music) == ("hard", 0, 7)
+    restoring = True
+    app._cmd_settings()
+    s = app.editor.scenario
+    assert s.allowed == allowed and s.victory is None
+    assert s.races is s.controllers is s.upgrades is s.ai is s.next_slot is s.music is None
