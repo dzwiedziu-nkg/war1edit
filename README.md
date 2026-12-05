@@ -219,8 +219,12 @@ the scenario inherit them again.
   and Attack like any soldier. Griselda and Garona have Move and Stop only: the game has no attack
   for them. Medivh and the wounded soldier have no buttons at all; selected together with a unit
   that has them, they follow the group's orders. The game patch **Command buttons for Medivh**
-  gives a Medivh selected alone Move, Stop and Attack (a fireball, no spells). Without it the
-  editor warns before installing a scenario where player 0 has a Medivh or can rescue a neutral one.
+  gives a Medivh selected alone Move, Stop and Attack (a fireball), and the two spells the
+  computer's Medivh casts, with no research needed: Summon Spiders (60 mana for each spider, up to
+  four at a time) and Summon Daemon (255, a full bar). It also shows his magic bar: he starts with
+  85, and every shot costs 5, as with other casters. Cloud of Poison appears when the player knows
+  that spell. Without the patch the editor warns before installing a scenario where player 0 has a
+  Medivh or can rescue a neutral one.
 - The game's font has plain letters only, so accented letters in the texts lose their marks when
   the scenario is installed (ą → a, Ł → L). Texts are no longer than the longest originals: 39
   characters for objectives, 629 for the briefing. The briefing voice-over stays the original one.

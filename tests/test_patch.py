@@ -177,21 +177,58 @@ def _command_rows(blob: bytes) -> dict[int, tuple]:
             for kind in range(52)}
 
 
-def test_medivh_gets_the_first_three_commands_of_a_warlock(exe):
-    stock = _command_rows(exe.read_bytes())
-    assert stock[14] == (0, None) and stock[11][0] == 6 and stock[29][0] == 7
+def test_medivh_gets_a_warlocks_commands_a_magic_bar_and_his_two_spells_without_research(exe):
+    stock = exe.read_bytes()
+    before = _command_rows(stock)
+    assert before[14] == (0, None) and before[11][0] == 6 and before[29][0] == 7
     set_patches(exe, {"medivh"})
-    rows = _command_rows(exe.read_bytes())
-    assert rows[14] == (3, stock[11][1])  # move, stop and attack; a warlock's other three are his spells
-    assert rows[29] == (0, None)  # its relocation went to Medivh: a unit type without a picture, never in a game
-    assert all(rows[kind] == stock[kind] for kind in rows if kind not in (14, 29))
+    patched = exe.read_bytes()
+    rows = _command_rows(patched)
+    assert rows[14] == before[11]  # move, stop, attack, summon spiders, cloud of poison, summon daemon
+    assert rows[29] == (0, None)  # its relocation went to Medivh: a placeholder type without a picture
+    assert all(rows[kind] == before[kind] for kind in rows if kind not in (14, 29))
+    # his record for the panel: the portrait, then 1 for a unit shown with a magic bar
+    assert stock[0x4A8C4:0x4A8C8] == bytes([54, 0, 0, 0]) and patched[0x4A8C4:0x4A8C8] == bytes([54, 0, 1, 0])
+    # "is this spell's button shown?" for spiders and daemon: rewritten around the two addresses the loader fills in
+    for routine, learned in ((0x2A99C, 0x17), (0x2A9E4, 0x21)):
+        assert patched[routine:routine + 36] != stock[routine:routine + 36]
+        assert patched[routine + 4:routine + 8] == stock[routine + 4:routine + 8] == bytes.fromhex("10a10000")
+        assert patched[routine + 16:routine + 20] == stock[routine + 16:routine + 20] == bytes([learned, 0, 0, 0])
+    assert patched[0x2A9C0:0x2A9E4] == stock[0x2A9C0:0x2A9E4]  # cloud of poison still has to be learned
     assert patch_state(exe) == {"medivh"} and not outdated(exe)
 
 
-# the two files Medivh was given orders with in DOSBox
-MEDIVH_VERIFIED = {frozenset({"pictures"}): "ea5f8609a69c7b3dfea1042d52860ccc34835ce348460098d99e37901b4196f0",
+# the patch as it first was on main, with move, stop and attack only; with the pictures it ran in DOSBox
+FIRST_MEDIVH = ((0x119E0, "5c0b028c3b", "8a0a021841"), (0x4A488, "000000000000", "030018410000"),
+                (0x4A55A, "07008c3b0000", "000000000000"))
+FIRST_MEDIVH_AND_PICTURES = "ea5f8609a69c7b3dfea1042d52860ccc34835ce348460098d99e37901b4196f0"
+
+
+@pytest.mark.parametrize("others", [("pictures",), ("pictures", "units", "level")])
+def test_the_first_medivh_patch_is_known_and_brought_up_to_date(exe, others):
+    from war1edit.patch import PATCHES, _put
+    stock = exe.read_bytes()
+    blob = bytearray(stock)
+    for at, old, new in FIRST_MEDIVH:
+        assert blob[at:at + len(old) // 2] == bytes.fromhex(old)
+        blob[at:at + len(old) // 2] = bytes.fromhex(new)
+    for name in others:
+        _put(blob, PATCHES[name])
+    exe.write_bytes(blob)
+    assert (hashlib.sha256(blob).hexdigest() == FIRST_MEDIVH_AND_PICTURES) == (others == ("pictures",))
+    assert patch_state(exe) == {"medivh", *others} and outdated(exe)
+    set_patches(exe)
+    assert patch_state(exe) == {"medivh", *others} and not outdated(exe)
+    assert _command_rows(exe.read_bytes())[14][0] == 6
+    exe.write_bytes(blob)
+    set_patches(exe, set())
+    assert exe.read_bytes() == stock
+
+
+# the two files in which Medivh took orders and summoned spiders in DOSBox
+MEDIVH_VERIFIED = {frozenset({"pictures"}): "0138885af60af760bcc1c4a63c61efbb60c67cb2e4db5ed133fa7bd85115019a",
                    frozenset({"pictures", "units", "level"}):
-                       "d52663a8feed9f0352cd3374db1d386be7b22477bbd07ec8c70e1ffa5989348d"}
+                       "5c00ad04643214a769abaec7667e451535ebcdf4ee821bce3cb48313f7876d63"}
 
 
 @pytest.mark.parametrize("others", [set(), {"pictures"}, {"units"}, {"units", "level"}, {"pictures", "units", "level"}])
@@ -202,7 +239,7 @@ def test_medivhs_commands_go_on_and_off_beside_any_other_patch(exe, others):
     set_patches(exe, others | {"medivh"})
     assert patch_state(exe) == others | {"medivh"}
     assert hashlib.sha256(exe.read_bytes()).hexdigest() == MEDIVH_VERIFIED.get(frozenset(others), ANY)
-    assert _command_rows(exe.read_bytes())[14] == (3, _command_rows(stock)[11][1])
+    assert _command_rows(exe.read_bytes())[14] == _command_rows(stock)[11]
     set_patches(exe, others)
     assert exe.read_bytes() == without
     set_patches(exe, others | {"medivh"})

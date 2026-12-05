@@ -99,26 +99,56 @@ _PICTURES_CODE = bytes.fromhex(
     "8903"          # cca4 mov [ebx], eax
     "5b"            # cca6 pop ebx
     "eb11")         # cca7 jmp ccba                on to the next row
+# "Is this spell's button shown?", one routine per spell, rewritten in place: yes for one selected unit whose player
+# has learned the spell, as before, and now also for one selected Medivh, who like the computer's needs no research.
+# The two addresses the loader fills in (the number of selected units, the player's byte for the spell) stay where
+# they were; the selected unit's type is the word 0x1CC after the first.
+_SPELL_STOCK = "31c066a110a1000083f801751231c0a0{:02x}00000083f8017506b801000000c331c0c38bc0"
+_SPELL_SHOWN = ("31c0"                # xor eax, eax
+                "90"                  # nop
+                "ba10a10000"          # mov edx, offset selected   edx is restored by the caller, C+0x18434
+                "66833a01"            # cmp word [edx], 1          one unit selected?
+                "7514"                # jne no
+                "803d{:02x}00000001"  # cmp byte [learned], 1      its player knows the spell?
+                "740a"                # je yes
+                "6683bacc0100000e"    # cmp word [edx+0x1CC], 14   or it is Medivh?
+                "7501"                # jne no
+                "40"                  # yes: inc eax
+                "c3"                  # no: ret
+                "90")
+
+
+def _spell_shown(routine: str, learned: int) -> bytes:
+    return bytes.fromhex(routine.format(learned))
+
+
 # name -> (stock file offset, stock bytes, new bytes), sorted by offset; see docs/war-exe-notes.md
 PATCHES = {
     # every unit picture for every side in every mission: every row of the table wanted, no slot check, both copies
     "pictures": ((0x1F616, b"\x09\xD0", b"\xB4\xE0"), (0x1F63E, b"\x74", b"\xEB"),
                  (0x1F673, bytes.fromhex("31d2668b110fb76c240885ea74140fb76c240485ea740789f2e8f3fdffff8903"
                                          "eb06c7030000000031d2668b1131c0668b44240485c2"), _PICTURES_CODE)),
-    # Medivh has no command buttons of his own. His row of the command table gets a warlock's first three (move,
-    # stop, attack), whose list is found through a relocation: the one of unit type 29 now fills his row instead,
-    # and type 29 is left as Medivh was. It is one of three placeholders the game calls Dragon (20, 29, 30): no
-    # picture, in no mission, not in the editor's list. Before the units patch, which moves the relocations along.
+    # Medivh has no command buttons of his own. His row of the command table gets the warlock's list, found
+    # through a relocation: the one of unit type 29 now fills his row instead, and type 29 is left as Medivh was.
+    # It is one of three placeholders the game calls Dragon (20, 29, 30): no picture, in no mission, not in the
+    # editor's list. He also gets a magic bar. Before the units patch, which moves the relocations along.
     "medivh": ((0x119E0, bytes.fromhex("5c0b028c3b"), bytes.fromhex("8a0a021841")),
-               (0x4A488, bytes(6), bytes.fromhex("030018410000")),
-               (0x4A55A, bytes.fromhex("07008c3b0000"), bytes(6))),
+               (0x2A99C, _spell_shown(_SPELL_STOCK, 0x17), _spell_shown(_SPELL_SHOWN, 0x17)),  # summon spiders
+               (0x2A9E4, _spell_shown(_SPELL_STOCK, 0x21), _spell_shown(_SPELL_SHOWN, 0x21)),  # summon daemon
+               (0x4A488, bytes(6), bytes.fromhex("060018410000")),
+               (0x4A55A, bytes.fromhex("07008c3b0000"), bytes(6)),
+               (0x4A8C6, b"\x00", b"\x01")),
     "units": _units(),
     "level": _LEVEL,
 }
 MEDIVH = 14
 # name -> what earlier editors put in under it: still recognised and taken out, replaced when patches are next set.
 # 0.3.0 set both race flags on both picture sets, which exchanged the colours of every opponent's unit.
-OLDER = {"pictures": (((0x1F63E, b"\x74", b"\xEB"), (0x47C15, b"\x40", b"\xE0"), (0x47C17, b"\x80", b"\xE0")),)}
+OLDER = {"pictures": (((0x1F63E, b"\x74", b"\xEB"), (0x47C15, b"\x40", b"\xE0"), (0x47C17, b"\x80", b"\xE0")),),
+         # between 0.3.2 and the next release Medivh had move, stop and attack only
+         "medivh": (((0x119E0, bytes.fromhex("5c0b028c3b"), bytes.fromhex("8a0a021841")),
+                     (0x4A488, bytes(6), bytes.fromhex("030018410000")),
+                     (0x4A55A, bytes.fromhex("07008c3b0000"), bytes(6))),)}
 NEEDS = {"level": "units"}  # the bigger level lives in the object the units patch adds
 LEVEL_PATCHED = 8192
 # shortcut: patches are put in one after another at stock offsets and taken out in the opposite order, which holds

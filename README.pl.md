@@ -225,8 +225,11 @@ wartości scenariusz znów dziedziczy je ze slotu.
   jak zwykli żołnierze. Griselda i Garona mają tylko ruch i stop: gra nie ma dla nich ataku. Medivh
   i ranny żołnierz nie mają żadnych przycisków; zaznaczeni razem z jednostką, która je ma, wykonują
   rozkazy grupy. Łatka gry **Przyciski rozkazów dla Medivha** daje Medivhowi zaznaczonemu osobno
-  ruch, stop i atak (kulą ognia, bez czarów). Bez niej edytor ostrzega przed instalacją scenariusza,
-  w którym gracz 0 ma Medivha albo może uratować neutralnego.
+  ruch, stop i atak (kulą ognia) oraz dwa czary, które rzuca Medivh komputera, bez wynajdywania
+  ich: przyzwanie pająków (60 many za każdego, do czterech naraz) i demona (255, czyli pełny
+  pasek). Pokazuje też jego pasek many: na starcie ma 85, a każdy strzał kosztuje 5, jak u innych
+  czarodziejów. Chmura trucizny pojawia się, gdy gracz zna ten czar. Bez łatki edytor ostrzega przed
+  instalacją scenariusza, w którym gracz 0 ma Medivha albo może uratować neutralnego.
 - Czcionka gry nie ma polskich liter, więc przy instalacji tracą one ogonki (ą → a, Ł → L);
   w pliku scenariusza tekst zostaje taki, jak go wpisano. Teksty nie mogą być dłuższe niż
   najdłuższe oryginalne: cele 39 znaków, odprawa 629. Lektor odprawy zostaje oryginalny.

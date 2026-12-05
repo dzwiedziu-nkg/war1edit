@@ -212,11 +212,11 @@ STRINGS: dict[str, tuple[str, str]] = {
                      "The goal is to bring heroes out, but the map has no exit cells (Passability → exit)."),
     "warn.no_orders": ("Medivh gracza 0 (także neutralny, gdy gracz go uratuje) zaznaczony osobno nie ma "
                        "przycisków rozkazów; wykonuje tylko rozkazy wydane grupie z inną jednostką. Łatka gry "
-                       "„Przyciski rozkazów dla Medivha” (Gra → Łatki gry…) daje mu ruch, stop i atak.",
+                       "„Przyciski rozkazów dla Medivha” (Gra → Łatki gry…) daje mu ruch, stop, atak i czary.",
                        "Player 0's Medivh (a neutral one too, once the player rescues him) has no command buttons "
                        "when selected alone; he only follows orders given to a group with another unit. The game "
-                       "patch “Command buttons for Medivh” (Game → Game patches…) gives him Move, Stop and "
-                       "Attack."),
+                       "patch “Command buttons for Medivh” (Game → Game patches…) gives him Move, Stop, "
+                       "Attack and his spells."),
     "warn.no_heroes": ("Gracz 0 ma na początku mniej bohaterów, niż wymaga cel misji ({n}). "
                        "W trakcie misji może uratować neutralnego Lothara lub Garonę.",
                        "Player 0 starts with fewer heroes than the exit requires ({n}). "
@@ -381,15 +381,22 @@ STRINGS: dict[str, tuple[str, str]] = {
                              "takes about 0.8 MB more memory. Outside dungeons the fire elemental and the daemon "
                              "are coloured a little differently, and so are the castles in swamps and dungeons."),
     "patch.medivh": ("Przyciski rozkazów dla Medivha", "Command buttons for Medivh"),
-    "patch.medivh.about": ("Medivh gracza zaznaczony osobno dostaje przyciski ruchu, stopu i ataku kulą ognia. "
-                           "W oryginale nie ma żadnego i wykonuje tylko rozkazy wydane grupie, w której jest "
-                           "jednostka z przyciskami. Czarów nie dostaje. Ranny zostaje bez przycisków, a Griselda "
-                           "i Garona z samym ruchem i stopem: gra nie ma dla nich ataku.",
+    "patch.medivh.about": ("Medivh gracza zaznaczony osobno dostaje przyciski ruchu, stopu i ataku kulą ognia oraz "
+                           "dwa czary Medivha komputera: przyzwanie pająków (60 many za każdego, do czterech naraz) "
+                           "i demona (255, czyli pełny pasek). Nie trzeba ich wynajdywać. Widać też jego pasek "
+                           "many: na starcie ma 85, a każdy strzał kosztuje 5, jak u innych czarodziejów. Chmurę "
+                           "trucizny ma, gdy gracz zna ten czar. W oryginale Medivh nie ma żadnego przycisku "
+                           "i wykonuje tylko rozkazy wydane grupie, w której jest jednostka z przyciskami. Ranny "
+                           "zostaje bez przycisków, a Griselda i Garona z samym ruchem i stopem: gra nie ma dla "
+                           "nich ataku.",
                            "A Medivh of the player's, selected alone, gets the buttons Move, Stop and Attack (a "
-                           "fireball). The original gives him none, and he only follows orders given to a group "
-                           "with a unit that has buttons. He gets no spells. The wounded soldier stays without "
-                           "buttons, and Griselda and Garona with Move and Stop alone: the game has no attack for "
-                           "them."),
+                           "fireball) and the two spells of the computer's Medivh: Summon Spiders (60 mana for "
+                           "each spider, up to four at a time) and Summon Daemon (255, a full bar). They need no "
+                           "research. His magic bar shows too: he starts with 85, and every shot costs 5, as with "
+                           "other casters. He has Cloud of Poison when the player knows that spell. The original "
+                           "gives him no buttons, and he only follows orders given to a group with a unit that has "
+                           "buttons. The wounded soldier stays without buttons, and Griselda and Garona with Move "
+                           "and Stop alone: the game has no attack for them."),
     "patch.units": ("Do 712 jednostek", "Up to 712 units"),
     "patch.units.about": ("Gra mieści 712 jednostek, budynków i kopalń zamiast 200, razem z tymi, które powstaną "
                           "w trakcie gry. Na starcie mapa zmieści ich ok. 680 (opis poziomu ma najwyżej 3000 "
