@@ -245,6 +245,17 @@ STRINGS: dict[str, tuple[str, str]] = {
     "campaign.nothing": ("Brak zmienionych misji do wyeksportowania.", "There are no modified missions to export."),
     "campaign.confirm": ("Zastąpić poniższe misje scenariuszami z kampanii?",
                          "Replace the following missions with the scenarios in this campaign?"),
+    "campaign.with_rules": ("Gra ma zmienione zasady: liczb w statystykach: {numbers}; własne jednostki: {custom}. "
+                            "Zapisać je w pliku kampanii? Kto ją zainstaluje, dostanie je razem z misjami. "
+                            "„Nie” zapisuje same misje.",
+                            "The game's rules are changed: numbers in the statistics: {numbers}; custom units: "
+                            "{custom}. Keep them in the campaign file? Whoever installs it gets them with the "
+                            "missions. “No” saves the missions alone."),
+    "campaign.rules": ("Kampania przynosi własne zasady gry: zmienionych liczb w statystykach: {numbers}; własne "
+                       "jednostki: {custom}. Zastąpią one statystyki i własne jednostki, które gra ma teraz.",
+                       "The campaign brings rules of its own: changed numbers in the statistics: {numbers}; custom "
+                       "units: {custom}. They replace the statistics and the custom units the game has now."),
+    "campaign.rules.none": ("brak", "none"),
     "campaign.installed": ("Kampania została zainstalowana.", "The campaign is installed."),
     "err.campaign_file": ("Oczekiwano pliku kampanii war1edit w wersji 1.",
                           "Expected a version 1 war1edit campaign file."),
@@ -640,20 +651,46 @@ STRINGS: dict[str, tuple[str, str]] = {
     "stats.name.spells": ("Czar", "Spell"),
     "stats.name.research": ("Badanie", "Research"),
     "stats.name.upgrades": ("Poziom ulepszenia", "Level of the upgrade"),
-    "stats.about.units": ("Trafienie zabiera obrażenia (plus premia za miecze albo topory) pomniejszone o pancerz "
-                          "celu (plus premia za tarcze), a do tego obrażenia przebijające (plus premia za strzały "
-                          "albo włócznie u łucznika i włócznika); najwięcej 255. Strzał katapulty którejkolwiek rasy "
-                          "rani liczbą z wiersza katapulty ludzi. Zanik: co ile taktów przyzwany stwór traci siły, "
-                          "0 wyłącza.",
-                          "A hit takes the damage (plus the bonus of swords or axes) less the target's armour (plus "
-                          "the bonus of shields), and on top of it the piercing damage (plus the bonus of arrows or "
-                          "spears for the archer and the spearman); 255 at most. A catapult's shot, of either race, "
-                          "does the damage in the human catapult's row. Decay: every how many ticks a summoned "
-                          "creature weakens, 0 for never."),
+    "stats.about.units": ("Trafienie zabiera obrażenia (plus premia za miecze albo topory, której nie mają łucznik "
+                          "i włócznik) pomniejszone o pancerz celu (plus premia za tarcze), nie mniej niż zero, a do "
+                          "tego obrażenia przebijające (plus premia za strzały albo włócznie u łucznika i włócznika); "
+                          "najwięcej 255. Strzał katapulty którejkolwiek rasy liczy się od liczby z wiersza "
+                          "katapulty ludzi. Zanik: co ile taktów przyzwany stwór traci siły, 0 wyłącza. Widzenie: "
+                          "szerokość i wysokość pola, które jednostka odkrywa, gdy stoi (rogi są ścięte); gra ma "
+                          "tylko 5, 6, 7, 8, 9 i 11, a w marszu każda jednostka odkrywa pas szeroki na 5 pól. Krok: "
+                          "ile taktów trwa przejście jednego pola, więc mniej znaczy szybciej; jeźdźcom szybsze "
+                          "wierzchowce odejmują od niego 5 i 10, a robotnik z ładunkiem ma o 8 więcej. Krok jest "
+                          "zapisany w DATA.WAR; własna jednostka chodzi tak jak jej wzór.",
+                          "A hit takes the damage (plus the bonus of swords or axes, which the archer and the "
+                          "spearman do not get) less the target's armour (plus the bonus of shields), no less than "
+                          "nothing, and on top of it the piercing damage (plus the bonus of arrows or spears for "
+                          "the archer and the spearman); 255 at most. A catapult's shot, of either race, is "
+                          "counted from the number in the human catapult's row. Decay: every how many ticks a "
+                          "summoned creature weakens, 0 for never. Sight: the width and height of what a unit "
+                          "uncovers while it stands (the corners are cut); the game has only 5, 6, 7, 8, 9 and 11, "
+                          "and on the march every unit uncovers a path 5 cells wide. Pace: how many ticks one cell "
+                          "of walking takes, so less is faster; faster mounts take 5 and 10 off a rider's, and a "
+                          "worker with a load has 8 more. The pace is kept in DATA.WAR; a custom unit walks as the "
+                          "unit it is made from."),
     "stats.about.buildings": ("Droga i mur mają tylko cenę, za jedno pole.",
                               "A road and a wall have a price only, for one cell."),
-    "stats.about.spells": ("Zasięg w polach mają czary rzucane w cel; pozostałe nie mają zasięgu do zmiany.",
-                           "The spells cast at a target have a range, in cells; the others have none to change."),
+    "stats.about.spells": ("Zasięg w polach mają leczenie, niewidzialność, wskrzeszanie, zbroja, deszcz ognia "
+                           "i chmura trucizny; dalekowidzenie sięga wszędzie. Mana to koszt rzucenia, od 0 do 127; "
+                           "żywiołak wody i demon mogą kosztować do 255. Przyzwanie kosztuje za każdego stwora (gra "
+                           "przyzywa do czterech naraz, póki starcza many), wskrzeszanie za każdy podniesiony "
+                           "szkielet, a leczenie za każdy punkt życia: tu gra umie liczyć tylko po 1, 3 albo 7 many. "
+                           "Komputer rzuca niewidzialność, zbroję, wskrzeszanie i chmurę przy tym samym koszcie, "
+                           "a Medivh przyzywa pająki, gdy tylko go na nie stać. Z innymi przyzwaniami komputer "
+                           "czeka jak w oryginale na 255 many, a deszcz ognia zaczyna przy 150.",
+                           "Healing, invisibility, raise dead, unholy armor, rain of fire and cloud of poison have "
+                           "a range, in cells; far seeing reaches anywhere. Mana is what a cast costs, 0 to 127; "
+                           "the water elemental and the daemon may cost up to 255. A summons costs for each "
+                           "creature (the game summons up to four at once while the mana lasts), raise dead for "
+                           "each skeleton raised, and healing for each hit point: there the game can only count "
+                           "1, 3 or 7 mana. The computer casts invisibility, armour, raising and the cloud at the "
+                           "same cost, and Medivh summons spiders as soon as he can pay for them. With the other "
+                           "summons the computer waits for 255 mana as in the original game, and it starts a rain "
+                           "of fire at 150."),
     "stats.about.research": ("Czas jest wspólny dla obu poziomów badania. Cena badań broni, tarcz i wierzchowców "
                              "jest w zakładce „Broń i tarcze”.",
                              "Both levels of a research take the same time. The price of weapon, shield and mount "
@@ -673,7 +710,10 @@ STRINGS: dict[str, tuple[str, str]] = {
     "stats.gold": ("Złoto", "Gold"),
     "stats.lumber": ("Drewno", "Lumber"),
     "stats.decay": ("Zanik", "Decay"),
+    "stats.sight": ("Widzenie", "Sight"),
+    "stats.walk": ("Krok", "Pace"),
     "stats.reach": ("Zasięg", "Range"),
+    "stats.mana": ("Mana", "Mana"),
     "stats.research": ("Czas", "Time"),
     "stats.spell_gold": ("Złoto", "Gold"),
     "stats.weapon": ("Premia broni", "Weapon bonus"),
@@ -684,21 +724,42 @@ STRINGS: dict[str, tuple[str, str]] = {
     "stats.done": ("Statystyki zapisane w grze.", "The statistics are written into the game."),
     "dialog.custom.title": ("Własne jednostki", "Custom units"),
     "custom.note": ("Gra ma typy jednostek, których nie używa żadna misja. Dwa z nich mogą tu dostać wygląd, animacje "
-                    "i atak wybranej jednostki oraz własną nazwę. Życie, pancerz, obrażenia i zasięg zaczynają od "
-                    "liczb wzoru; zmienisz je w Statystykach jednostek. Taką jednostkę stawia się na mapie jak "
-                    "każdą inną, dowolnemu graczowi. Definicja siedzi w plikach gry (WAR.EXE i DATA.WAR), a nie "
-                    "w scenariuszu, więc obowiązuje w każdej misji, i włącza łatkę „Wszystkie jednostki widoczne "
-                    "w każdej misji”. Jednostki nie szkoli się w budynkach i komputer jej nie produkuje.",
+                    "i atak wybranej jednostki oraz własną nazwę. Życie, pancerz, obrażenia, zasięg i widzenie "
+                    "zaczynają od liczb wzoru; zmienisz je w Statystykach jednostek. Taką jednostkę stawia się na "
+                    "mapie jak każdą inną, dowolnemu graczowi. Definicja siedzi w plikach gry (WAR.EXE i DATA.WAR), "
+                    "a nie w scenariuszu, więc obowiązuje w każdej misji, i włącza łatkę „Wszystkie jednostki "
+                    "widoczne w każdej misji”. Jednostki nie szkoli się w budynkach i komputer jej nie produkuje.\n"
+                    "Obrazek może być własny: zapisz arkusz (PNG ze wszystkimi klatkami, po pięć w rzędzie), "
+                    "przemaluj go i wczytaj. Arkusz ma paletę gry i program, który ją zachowuje, zachowa kolory "
+                    "co do jednego; z innego obrazka edytor bierze najbliższe kolory, a przezroczyste piksele "
+                    "zostają puste. Odcienie czerwieni i błękitu drużyny gra zamienia miejscami u drugiej strony.",
                     "The game has unit types no mission uses. Two of them can get here the look, the animations "
-                    "and the attack of a unit you choose, and a name of their own. Hit points, armour, damage and "
-                    "range start as that unit's; Unit statistics change them. Such a unit is placed on the map "
-                    "like any other, for any player. The definition lives in the game's files (WAR.EXE and "
+                    "and the attack of a unit you choose, and a name of their own. Hit points, armour, damage, "
+                    "range and sight start as that unit's; Unit statistics change them. Such a unit is placed on "
+                    "the map like any other, for any player. The definition lives in the game's files (WAR.EXE and "
                     "DATA.WAR), not in the scenario, so it holds in every mission, and it switches on the patch "
                     "“Every unit visible in every mission”. The unit is not trained in buildings, and the "
-                    "computer does not produce it."),
+                    "computer does not produce it.\n"
+                    "The picture can be its own: save the sheet (a PNG of every frame, five to a row), paint over "
+                    "it and load it. The sheet has the game's palette, and a program that keeps it keeps every "
+                    "colour exactly; of any other picture the editor takes the nearest colours, and see-through "
+                    "pixels stay empty. The team's shades of red and blue change places for the other side."),
     "custom.unit": ("Jednostka {n} (typ {kind})", "Unit {n} (type {kind})"),
     "custom.name": ("Nazwa:", "Name:"),
     "custom.donor": ("Wygląda i walczy jak:", "Looks and fights like:"),
+    "custom.picture": ("Obrazek:", "Picture:"),
+    "custom.picture.donor": ("wzoru", "the donor's"),
+    "custom.picture.own": ("własny", "its own"),
+    "custom.sheet.save": ("Zapisz arkusz…", "Save the sheet…"),
+    "custom.sheet.load": ("Wczytaj arkusz…", "Load a sheet…"),
+    "custom.sheet.drop": ("Jak wzór", "As the donor"),
+    "file.type.png": ("Obrazek PNG", "PNG picture"),
+    "err.custom_sheet": ("Ten obrazek nie jest arkuszem tej jednostki: potrzebny jest obrazek {width}×{height} "
+                         "pikseli, czyli {count} klatek po {frame_width}×{frame_height}, po pięć w rzędzie. Zapisz "
+                         "arkusz wzoru i maluj po nim.",
+                         "This picture is not a sheet of this unit: it takes a picture of {width}×{height} pixels, "
+                         "which is {count} frames of {frame_width}×{frame_height}, five to a row. Save the donor's "
+                         "sheet and paint over it."),
     "custom.out_of_step": ("Animacje własnych jednostek w DATA.WAR nie zgadzają się z WAR.EXE i nie udało się ich "
                            "poprawić: {reason}",
                            "The animations of the custom units in DATA.WAR do not match WAR.EXE and could not be "
@@ -706,8 +767,27 @@ STRINGS: dict[str, tuple[str, str]] = {
     "custom.done": ("Własne jednostki zapisane w grze.", "The custom units are written into the game."),
     "err.custom_name": ("Nazwa „{name}” nie pasuje: od 1 do {most} znaków, bez polskich liter i bez znaku @.",
                         "The name “{name}” does not fit: 1 to {most} characters, plain letters only, no @."),
+    "err.custom_picture": ("Ten obrazek nie pasuje do wzoru jednostki: wzór ma {count} klatek na polu "
+                           "{width}×{height} pikseli i własny obrazek musi mieć tyle samo.",
+                           "This picture does not fit the unit it is made from: that one has {count} frames on a "
+                           "canvas of {width}×{height} pixels, and a picture of its own must have as many."),
     "err.custom_donor": ("Własną jednostkę można zrobić tylko z jednostki z listy.",
                          "A custom unit can be made only from a unit of the list."),
+    "err.stat_choice": ("Wartość {value} nie pasuje: gra ma tu tylko {values}.",
+                        "The value {value} does not fit: the game has only {values} here."),
+    "err.walk_value": ("Krok {value} nie pasuje do tej jednostki: jej chód mieści od {lo} do {hi} taktów na pole.",
+                       "A pace of {value} does not fit this unit: its walk takes from {lo} to {hi} ticks a cell."),
+    "err.walk_shared": ("Chodu jednostki typu {kind} nie da się tak zmienić: edytor nie zna jej programu chodzenia "
+                        "albo dzieli go ona z jednostką, która ma dostać inny krok.",
+                        "The walk of unit type {kind} cannot be changed like that: the editor does not know its "
+                        "walking program, or it shares it with a unit that is to get another pace."),
+    "err.rules_file": ("Zasady gry zapisane w tym pliku kampanii są uszkodzone albo pochodzą z nowszego edytora.",
+                       "The rules of the game kept in this campaign file are damaged or come from a later editor."),
+    "err.undo_left": ("Poprzedniej zmiany nie udało się cofnąć: plik sprzed niej leży jako {path}. Przywróć go "
+                      "ręcznie pod właściwą nazwą (albo usuń, jeśli gra jest w porządku) i spróbuj ponownie.",
+                      "An earlier change could not be taken back: the file from before it is kept as {path}. Put "
+                      "it back by hand under its proper name (or remove it, if the game is all right) and try "
+                      "again."),
     "err.stat_value": ("Wartość {value} nie pasuje: dozwolone są liczby od {lo} do {hi}, co {step}.",
                        "The value {value} does not fit: numbers from {lo} to {hi} in steps of {step} do."),
     "err.exe_changed": ("Program gry (WAR.EXE) zmienił się, gdy to okno było otwarte (inne okno edytora?). Nic nie "

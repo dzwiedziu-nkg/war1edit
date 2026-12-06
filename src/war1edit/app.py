@@ -12,7 +12,7 @@ from tkinter.scrolledtext import ScrolledText
 
 from PIL import Image, ImageTk
 
-from . import campaign, config, custom
+from . import campaign, config, custom, rules
 from .archive import Archive, ArchiveError
 from .editor import Editor, MapArea
 from .export import export_pud
@@ -21,18 +21,19 @@ from .gfx import (DECORATIONS, FIRST_BUILDING, FLAG_COLORS, TILE, UNIT_NAMES, As
 from .i18n import LANGUAGES, default_language, set_language, t
 from .import_pud import import_pud, pud_tileset
 from .install import (HEROES, InstallError, SlotInfo, _replace_file, backup_path, check, find_data_war, install,
+                      undoable,
                       install_many, installed_scenarios, original_levels, restore_all, restore_slot, slot_infos)
 from .level import (BRIEFING_MAX, LEVEL_MAX, OBJECTIVES_MAX, UNITS_MAX, LevelError, ai_preset, build_info,
                     encode_text, header_settings, races, read_level, slot_number, slot_race, tileset_of, victory_rule)
-from .patch import (HIDDEN, LEVEL_PATCHED, MEDIVH, NEEDS, PATCHES, UNITS_PATCHED, find_exe, original_stats, outdated,
-                    patch_state, read_stats, restore, set_patches, set_stats)
+from .patch import (HIDDEN, LEVEL_PATCHED, MEDIVH, NEEDS, PATCHES, UNITS_PATCHED, find_exe, outdated, patch_state,
+                    read_stats, restore, set_patches)
 from .patch import backup_path as patch_backup  # install.backup_path is the one of DATA.WAR
 from .play import PlayError, dosbox_command, play
 from .pud import PudError
 from .savegame import MAX_HP, Save
 from .stats import CUSTOM as CUSTOM_TYPES
 from .stats import UNITS as UNIT_STATS
-from .stats import TABLES as STAT_TABLES
+from .rules import TABLES as STAT_TABLES
 from .stats import views as stat_views
 from .scenario import (AI_LEVELS, GOLD_MAX, GOLD_MINE, GOLD_STEP, HEROES_MAX, MAP, PLAYERS, UPGRADE_MAX,
                        VICTORIES, Scenario, ScenarioError, Unit)
@@ -380,6 +381,10 @@ class App(tk.Tk):
 
     def _ask(self, message: str) -> bool:
         return messagebox.askokcancel(t("app.title"), message, icon="warning", parent=self)
+
+    def _choose(self, message: str) -> bool | None:
+        """Yes, no, or None for leaving the whole thing be."""
+        return messagebox.askyesnocancel(t("app.title"), message, parent=self)
 
     def _need_game(self) -> Path:
         if self.data_war is None:
@@ -818,12 +823,12 @@ class App(tk.Tk):
         units = {}
         with contextlib.suppress(InstallError):  # no WAR.EXE the editor knows: no custom units
             exe = find_exe(Path(self.cfg["game_dir"]))
-            units = custom.read(exe)
+            units = custom.read(exe, self.data_war)
             try:
                 custom.sync(exe, self.data_war)  # after a restored archive or a change that stopped half-way
             except InstallError as e:
                 self._info(t("custom.out_of_step", reason=e))
-        units = {kind: (unit.name, unit.donor) for kind, unit in units.items()}
+        units = {kind: (unit.name, unit.donor, unit.sprite) for kind, unit in units.items()}
         if units == self._custom:
             return
         self._custom = units
@@ -1152,29 +1157,51 @@ class App(tk.Tk):
             self._changed()
             self._info(t("slot.changed", slot=self._slot_label(info)))
 
+    def _rules_text(self, key: str, found: dict) -> str:
+        count, units = rules.summary(found)
+        return t(key, numbers=count, custom=", ".join(
+            f"{name} ({UNIT_STATS.get(donor, donor)})" for name, donor in units) or t("campaign.rules.none"))
+
     def _cmd_export_campaign(self) -> None:
-        scenarios = installed_scenarios(self._need_game())
+        data_war = self._need_game()
+        scenarios = installed_scenarios(data_war)
         if not scenarios:
             self._info(t("campaign.nothing"))
             return
+        exe = self._game_exe()  # no WAR.EXE the editor knows: no rules to send along
+        found = rules.pack(exe, data_war) if exe else None
+        if found:
+            answer = self._choose(self._rules_text("campaign.with_rules", found))
+            if answer is None:
+                return
+            found = found if answer else None
         path = filedialog.asksaveasfilename(parent=self, defaultextension=CAMPAIGN_EXTENSION,
                                             filetypes=[(t("file.type.campaign"), "*" + CAMPAIGN_EXTENSION)])
         if path:
-            _save(Path(path), campaign.pack(scenarios))
+            _save(Path(path), campaign.pack(scenarios, found))
 
     def _cmd_install_campaign(self) -> None:
         data_war = self._need_game()
         path = filedialog.askopenfilename(parent=self, filetypes=[(t("file.type.campaign"), "*" + CAMPAIGN_EXTENSION)])
         if not path:
             return
-        scenarios = campaign.unpack(Path(path).read_bytes())
+        data = Path(path).read_bytes()
+        scenarios, found = campaign.unpack(data), campaign.unpack_rules(data)
+        exe, brought, parts = None, None, [t("campaign.confirm")]
+        if found:  # rules need a WAR.EXE the editor knows: said before anything is asked
+            exe = find_exe(Path(self.cfg["game_dir"]))
+            patch_state(exe)
+            parts.append(self._rules_text("campaign.rules", found))
+            brought = {int(kind) for kind in found.get("custom", {})}
         self._load_custom()  # before the picture taken next: it may put the game's animations right
-        seen = hashlib.sha256(data_war.read_bytes()).digest()  # what the confirmation below describes
+        with contextlib.suppress(InstallError):  # the limits below are the program file's: it is watched too
+            exe = exe or find_exe(Path(self.cfg["game_dir"]))
+        files = [data_war, exe] if exe else [data_war]  # what the confirmation below describes
+        seen = [hashlib.sha256(path.read_bytes()).digest() for path in files]
         ours = self._our_slots(data_war)
         self.slots = slot_infos(data_war)
         patches = self._game_patches()
         limit = self._units_limit(patches)
-        parts = [t("campaign.confirm")]
         if not backup_path(data_war).exists():
             parts.append(t("install.first_backup", path=backup_path(data_war)))
         for s in scenarios:
@@ -1182,13 +1209,21 @@ class App(tk.Tk):
             if info.tileset != s.tileset or info.race != slot_race(s.slot):
                 raise InstallError("err.slot_mismatch")
             label = self._slot_name(info) + (t("slot.modified") if info.modified else "")
-            warnings = self._install_warnings(s, patches, limit)
+            # custom units come with the patches that show them
+            warnings = self._install_warnings(s, patches | ({"pictures", "custom"} if brought else set()), limit, brought)
             parts.append(label + ("\n" + warnings if warnings else ""))
         if self._confirm_campaign("\n\n".join(parts)):
             # shortcut: no lock against another window writing right after this check; rare
-            if hashlib.sha256(data_war.read_bytes()).digest() != seen:
+            if [hashlib.sha256(path.read_bytes()).digest() for path in files] != seen:
                 raise InstallError("err.changed_meanwhile")
-            install_many(data_war, scenarios, limit, self._level_limit(patches))
+            if found:
+                try:  # the rules and the missions together or not at all
+                    rules.apply(exe, data_war, found, lambda: install_many(
+                        data_war, scenarios, limit, self._level_limit(self._game_patches())))
+                finally:
+                    self._load_custom()
+            else:
+                install_many(data_war, scenarios, limit, self._level_limit(patches))
             self._game_patches(renew=True)
             self._remember_install(data_war, ours | {s.slot for s in scenarios})
             self._info(t("campaign.installed"))
@@ -1213,11 +1248,18 @@ class App(tk.Tk):
         self._run_modal(window, box)
         return confirmed
 
-    def _install_warnings(self, s: Scenario, patches: set[str], limit: int) -> str:
+    def _install_warnings(self, s: Scenario, patches: set[str], limit: int, brought: set[int] | None = None) -> str:
+        """`brought` are the custom unit types that come with the scenario, in place of the game's: those and no
+        others are known then."""
         self._load_custom()  # another window may have changed the game's custom units since
         template = self.original.get(s.slot)
         unseen = None if "pictures" in patches else tuple(s.races or races(template))
-        warnings = check(s, self._tileset(s.tileset)[0].footprints, victory_rule(template), unseen, limit)
+        warnings = [(key, details) for key, details in check(
+            s, self._tileset(s.tileset)[0].footprints, victory_rule(template), unseen, limit)
+            if key != "warn.unknown_unit" or details["type"] not in (brought or ())]
+        if brought is not None:
+            warnings += [("warn.unknown_unit", {"type": u.type, "x": u.x, "y": u.y}) for u in s.units
+                         if u.type in CUSTOM_TYPES and u.type in UNIT_NAMES and u.type not in brought]
         if "medivh" not in patches and any(u.type == MEDIVH and u.player in (0, 4) for u in s.units):
             warnings.insert(0, ("warn.no_orders", {}))  # first: the dialog shows twelve warnings only
         if "heroes" not in patches:
@@ -1333,20 +1375,40 @@ class App(tk.Tk):
             self._load_custom()
             self._info(t("restore.exe_only", path=backup_path(data_war)) + ("" if known else "\n" + t("restore.numbers")))
             return
-        restore_all(data_war)
-        self.slots = slot_infos(data_war)
-        known = True
+        pictured = False  # whether WAR.EXE asks for pictures that are kept in the archive about to be replaced
+        with contextlib.suppress(InstallError):
+            pictured = exe is not None and any(unit.sprite for unit in custom.read(exe, data_war).values())
+        known, failed = True, None
         try:
-            if patched:
-                known = restore(exe)
-            elif problem:
-                raise problem
-        except InstallError as e:
-            self._info(t("restore.data_only", reason=e))
-            return
+            with undoable(data_war):
+                restore_all(data_war)
+                try:
+                    if patched:
+                        known = restore(exe)
+                    elif problem:
+                        raise problem
+                except InstallError as e:
+                    if pictured:
+                        raise  # the archive goes back too: without those pictures the game would not run
+                    failed = e
         finally:
+            self.slots = slot_infos(data_war)
             self._load_custom()  # the game's custom units went with its patches
-        self._info(t("restore.all.done") + ("" if known else "\n" + t("restore.numbers")))
+        if failed:
+            self._info(t("restore.data_only", reason=failed))
+        else:
+            self._info(t("restore.all.done") + ("" if known else "\n" + t("restore.numbers")))
+
+    def _game_exe(self) -> Path | None:
+        """The game's WAR.EXE, if it is there and one the editor knows. Other trouble with it is not passed over."""
+        try:
+            exe = find_exe(Path(self.cfg["game_dir"]))
+            patch_state(exe)
+        except InstallError as e:
+            if e.key in ("err.no_war_exe", "err.unknown_exe"):
+                return None
+            raise
+        return exe
 
     def _game_patches(self, renew: bool = False) -> set[str]:
         """The patches on in the game's WAR.EXE; none when it is missing or not a version the editor knows.
@@ -1400,16 +1462,16 @@ class App(tk.Tk):
         self._info(t("patches.done"))
 
     def _cmd_stats(self) -> None:
-        self._need_game()
+        data_war = self._need_game()
         exe = find_exe(Path(self.cfg["game_dir"]))
-        now = read_stats(exe)
+        now = rules.read(exe, data_war)
 
         def write(numbers) -> bool:
             if numbers != now:
-                set_stats(exe, numbers, now)  # not over what another window wrote meanwhile
+                rules.write(exe, data_war, numbers, now)  # not over what another window wrote meanwhile
             return numbers != now
-        views = stat_views({kind: unit.name for kind, unit in custom.read(exe).items()})
-        if self._edit_stats(now, original_stats(exe), write, views):
+        views = stat_views({kind: unit.name for kind, unit in custom.read(exe, data_war).items()})
+        if self._edit_stats(now, rules.originals(exe, data_war), write, views):
             self._info(t("stats.done"))
 
     def _edit_stats(self, now: dict[str, list[int]], originals: dict[str, list[int]], write, views) -> bool:
@@ -1420,7 +1482,7 @@ class App(tk.Tk):
         numbers = {key: list(column) for key, column in now.items()}
         accepted: list[bool] = []
         lists: list[ttk.Treeview] = []
-        ttk.Label(window, text=t("stats.note"), wraplength=860, justify="left", padding=8).pack(fill="x")
+        ttk.Label(window, text=t("stats.note"), wraplength=1040, justify="left", padding=8).pack(fill="x")
         book = ttk.Notebook(window)
         book.pack(fill="both", expand=True, padx=8)
 
@@ -1505,7 +1567,7 @@ class App(tk.Tk):
             tree.column("name", width=200)
             for key in view.columns:
                 tree.heading(key, text=t(f"stats.{key}"))
-                tree.column(key, width=84, anchor="e")
+                tree.column(key, width=82, anchor="e")
             for row in view.rows:
                 tree.insert("", "end", iid=str(row))
             bar = ttk.Scrollbar(tab, command=tree.yview)
@@ -1519,13 +1581,13 @@ class App(tk.Tk):
             # named, so that each has one place in Tk whatever the dialog looks like
             tree.values = {key: tk.StringVar(window, "", name=f"stats.{view.name}.{key}") for key in view.columns}
             tree.fields, tree.row = {}, None
-            for k, key in enumerate(view.columns):  # five to a row
-                ttk.Label(line, text=t(f"stats.{key}") + ":").grid(row=k // 5, column=2 * (k % 5), sticky="e", pady=2)
+            for k, key in enumerate(view.columns):  # six to a row
+                ttk.Label(line, text=t(f"stats.{key}") + ":").grid(row=k // 6, column=2 * (k % 6), sticky="e", pady=2)
                 tree.fields[key] = ttk.Entry(line, textvariable=tree.values[key], width=7)
-                tree.fields[key].grid(row=k // 5, column=2 * (k % 5) + 1, padx=(2, 10))
+                tree.fields[key].grid(row=k // 6, column=2 * (k % 6) + 1, padx=(2, 10))
             ttk.Button(line, text=t("stats.set"),
-                       command=lambda tree=tree, view=view: taken(tree, view)).grid(row=0, column=10)
-            ttk.Label(tab, text=t(f"stats.about.{view.name}"), wraplength=840, justify="left").grid(
+                       command=lambda tree=tree, view=view: taken(tree, view)).grid(row=0, column=12)
+            ttk.Label(tab, text=t(f"stats.about.{view.name}"), wraplength=1040, justify="left").grid(
                 row=2, column=0, columnspan=2, sticky="w", pady=(6, 0))
             tree.bind("<<TreeviewSelect>>", lambda event, tree=tree, view=view: picked(tree, view))
             lists.append(tree)
@@ -1537,7 +1599,7 @@ class App(tk.Tk):
     def _cmd_custom(self) -> None:
         data_war = self._need_game()
         exe = find_exe(Path(self.cfg["game_dir"]))
-        now = custom.read(exe)
+        now = custom.read(exe, data_war)
 
         def write(units) -> bool:
             if units != now:
@@ -1553,29 +1615,65 @@ class App(tk.Tk):
         refuses is said and the dialog stays."""
         window = self._modal(t("dialog.custom.title"))
         accepted: list[bool] = []
-        ttk.Label(window, text=t("custom.note"), wraplength=620, justify="left", padding=8).pack(fill="x")
+        ttk.Label(window, text=t("custom.note"), wraplength=700, justify="left", padding=8).pack(fill="x")
         form = ttk.Frame(window, padding=8)
         form.pack(fill="x")
         donors = {UNIT_STATS[kind]: kind for kind in custom.DONORS}
-        fields = {}
+        fields, pictures = {}, {kind: unit.sprite for kind, unit in now.items()}
+
+        def shown(kind) -> None:
+            fields[kind][3].set(t("custom.picture.own" if pictures.get(kind) else "custom.picture.donor"))
+
+        def sheet(kind, save: bool) -> None:
+            """Writes the unit's frames to a file to paint over, or takes the painted file for its picture."""
+            _, name, donor, _ = fields[kind]
+            ask = filedialog.asksaveasfilename if save else filedialog.askopenfilename
+            extra = {"defaultextension": ".png", "initialfile": (name.get().strip() or donor.get()) + ".png"} if save else {}
+            path = ask(parent=window, filetypes=[(t("file.type.png"), "*.png")], **extra)
+            if not path:
+                return
+            try:
+                if save:
+                    custom.save_sheet(Path(path), self.original,
+                                      custom.Custom(name.get(), donors[donor.get()], pictures.get(kind)))
+                else:
+                    pictures[kind] = custom.load_sheet(Path(path), self.original, donors[donor.get()])
+            except InstallError as e:
+                messagebox.showerror(t("app.title"), str(e), parent=window)
+            shown(kind)
+
+        def drop(kind) -> None:
+            pictures[kind] = None
+            shown(kind)
+
         for n, kind in enumerate(custom.TYPES):
             unit = now.get(kind)
             # named, so that each has one place in Tk whatever the dialog looks like
             on = tk.BooleanVar(window, unit is not None, name=f"custom.{kind}.on")
             name = tk.StringVar(window, unit.name if unit else "", name=f"custom.{kind}.name")
             donor = tk.StringVar(window, UNIT_STATS[unit.donor if unit else custom.DONORS[0]], name=f"custom.{kind}.donor")
-            fields[kind] = (on, name, donor)
+            fields[kind] = (on, name, donor, tk.StringVar(window, "", name=f"custom.{kind}.picture"))
             ttk.Checkbutton(form, text=t("custom.unit", n=n + 1, kind=kind), variable=on).grid(
-                row=n, column=0, sticky="w", pady=4)
-            ttk.Label(form, text=t("custom.name")).grid(row=n, column=1, sticky="e", padx=(12, 2))
-            ttk.Entry(form, textvariable=name, width=14).grid(row=n, column=2)
-            ttk.Label(form, text=t("custom.donor")).grid(row=n, column=3, sticky="e", padx=(12, 2))
-            ttk.Combobox(form, textvariable=donor, values=list(donors), state="readonly", width=20).grid(row=n, column=4)
+                row=2 * n, column=0, sticky="w", pady=(8, 2))
+            ttk.Label(form, text=t("custom.name")).grid(row=2 * n, column=1, sticky="e", padx=(12, 2))
+            ttk.Entry(form, textvariable=name, width=14).grid(row=2 * n, column=2)
+            ttk.Label(form, text=t("custom.donor")).grid(row=2 * n, column=3, sticky="e", padx=(12, 2))
+            ttk.Combobox(form, textvariable=donor, values=list(donors), state="readonly", width=20).grid(
+                row=2 * n, column=4)
+            line = ttk.Frame(form)
+            line.grid(row=2 * n + 1, column=1, columnspan=4, sticky="w", padx=(12, 0))
+            ttk.Label(line, text=t("custom.picture")).pack(side="left")
+            ttk.Label(line, textvariable=fields[kind][3], width=8).pack(side="left", padx=(4, 8))
+            for label, command in (("custom.sheet.save", lambda kind=kind: sheet(kind, True)),
+                                   ("custom.sheet.load", lambda kind=kind: sheet(kind, False)),
+                                   ("custom.sheet.drop", lambda kind=kind: drop(kind))):
+                ttk.Button(line, text=t(label), command=command).pack(side="left", padx=2)
+            shown(kind)
 
         def accept():
             try:
-                accepted.append(write({kind: custom.Custom(name.get().strip(), donors[donor.get()])
-                                       for kind, (on, name, donor) in fields.items() if on.get()}))
+                accepted.append(write({kind: custom.Custom(name.get().strip(), donors[donor.get()], pictures.get(kind))
+                                       for kind, (on, name, donor, _) in fields.items() if on.get()}))
             except InstallError as e:
                 messagebox.showerror(t("app.title"), str(e), parent=window)
                 return

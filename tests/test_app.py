@@ -1359,6 +1359,11 @@ def test_typed_cells_of_a_save_are_shown_and_odd_digits_are_refused(app, game_di
     assert not app.problems
 
 
+def _data_war(exe):
+    from war1edit.install import find_data_war
+    return find_data_war(exe.parent)
+
+
 def _stats_dialog(app):
     """The open dialog of unit statistics: its buttons by their text and the lists of its tabs."""
     dialog = next(w for w in app.winfo_children() if isinstance(w, tk.Toplevel))
@@ -1436,6 +1441,49 @@ def test_unit_statistics_are_changed_from_the_menu(app, game_dir, tmp_path, monk
     app.said.clear()
     run(lambda dialog, press, lists: press(t("button.cancel")))
     assert not app.said and not app.problems and exe.read_bytes() == stock  # nothing changed, nothing written
+
+
+def test_pace_sight_and_mana_are_changed_in_the_statistics_too(app, game_dir, tmp_path, monkeypatch):
+    from war1edit import rules
+    from war1edit.i18n import t
+    from war1edit.install import find_data_war
+    exe, run = _stats_game(app, game_dir, tmp_path, monkeypatch)
+    data_war = find_data_war(exe.parent)
+
+    def change(dialog, press, lists):
+        units, buildings, spells = lists[:3]
+        assert (units.set("0", "walk"), units.set("0", "sight"), units.set("16", "walk")) == ("48", "5", "")
+        assert buildings.set("40", "sight") == "8" and spells.set("26", "mana") == "50" and not spells.exists("25")
+        units.selection_set("6")  # the knight
+        dialog.update()
+        app.setvar("stats.units.walk", "20")
+        app.setvar("stats.units.sight", "10")
+        press(t("stats.set"))
+        assert app.problems == [t("err.stat_choice", value=10, values="5, 6, 7, 8, 9, 11")]
+        app.problems.clear()
+        app.setvar("stats.units.sight", "9")
+        spells.selection_set("26")
+        dialog.update()
+        app.setvar("stats.spells.mana", "20")
+        press(t("button.ok"))
+        # the knight's walk cannot be that fast: said by the game's files, and the dialog stays
+        assert app.problems == [t("err.walk_value", value=20, lo=26, hi=255)] and dialog.winfo_exists()
+        app.problems.clear()
+        app.setvar("stats.units.walk", "30")
+        press(t("button.ok"))
+
+    run(change)
+    assert not app.problems and app.said == [t("stats.done")]
+    now = rules.read(exe, data_war)
+    assert (now["walk"][6], now["sight"][6], now["mana"][26]) == (30, 9, 20)
+
+    def back(dialog, press, lists):
+        assert lists[0].set("6", "walk") == "30 (41)" and lists[2].set("26", "mana") == "20 (50)"
+        press(t("stats.originals"))
+        press(t("button.ok"))
+
+    run(back)
+    assert not app.problems and rules.read(exe, data_war) == rules.originals(exe, data_war)
 
 
 def test_a_typed_statistic_is_kept_without_set_and_stays_in_its_own_row(app, game_dir, tmp_path, monkeypatch):
@@ -1543,7 +1591,7 @@ def test_a_custom_unit_is_made_from_the_menu_and_joins_the_list_of_units(app, ga
         run(make)
         exe = copy / "WAR.EXE"
         assert not problems and said == [t("custom.done")]
-        assert custom.read(exe) == {20: Custom("Lancer", 6)} and read_stats(exe)["hp"][20] == read_stats(exe)["hp"][6]
+        assert custom.read(exe, _data_war(exe)) == {20: Custom("Lancer", 6)} and read_stats(exe)["hp"][20] == read_stats(exe)["hp"][6]
         names = app.unit_list.get(0, "end")
         assert "Lancer" in names and app.unit_types[names.index("Lancer")] == 20
         app.new_scenario(117, True)
@@ -1558,7 +1606,97 @@ def test_a_custom_unit_is_made_from_the_menu_and_joins_the_list_of_units(app, ga
             press(t("button.ok"))
         said.clear()
         run(look)
-        assert not problems and custom.read(exe) == {} and "Lancer" not in app.unit_list.get(0, "end")
+        assert not problems and custom.read(exe, _data_war(exe)) == {} and "Lancer" not in app.unit_list.get(0, "end")
+    finally:
+        gfx.set_custom({})
+
+
+def test_a_custom_unit_gets_a_picture_painted_on_a_sheet_of_its_donor(app, game_dir, tmp_path, monkeypatch):
+    from PIL import Image
+    from war1edit import custom, gfx
+    from war1edit.i18n import t
+    try:
+        exe, data_war = _custom_game(app, game_dir, tmp_path, monkeypatch)
+        problems, sheet = [], tmp_path / "lancer.png"
+        monkeypatch.setattr("war1edit.app.messagebox.showerror", lambda title, message, **kw: problems.append(message))
+        monkeypatch.setattr(app, "report_callback_exception", lambda kind, value, trace: problems.append(value))
+        monkeypatch.setattr("war1edit.app.filedialog.asksaveasfilename", lambda **kw: str(sheet))
+        monkeypatch.setattr("war1edit.app.filedialog.askopenfilename", lambda **kw: str(sheet))
+
+        def run(steps):
+            def step():
+                dialog = next(w for w in app.winfo_children() if isinstance(w, tk.Toplevel))
+                found, queue = [], [dialog]
+                while queue:
+                    found.append(queue.pop(0))
+                    queue += found[-1].winfo_children()
+                try:
+                    steps(dialog, lambda text: [b for b in found if isinstance(b, ttk.Button)
+                                                and b.cget("text") == text][0].invoke())
+                finally:
+                    app.after(300, lambda: dialog.winfo_exists() and dialog.destroy())
+            app.after(400, step)
+            app._cmd_custom()
+
+        def paint(dialog, press):
+            assert app.getvar("custom.20.picture") == t("custom.picture.donor")
+            press(t("custom.sheet.save"))  # the knight's frames, to paint over
+            with Image.open(sheet) as image:
+                assert image.size == (5 * 32, 15 * 32)
+                image.load()
+            image.putpixel((0, 0), 250)
+            image.save(sheet)
+            Image.new("RGBA", (10, 10)).save(tmp_path / "small.png")
+            monkeypatch.setattr("war1edit.app.filedialog.askopenfilename", lambda **kw: str(tmp_path / "small.png"))
+            press(t("custom.sheet.load"))
+            assert problems == [t("err.custom_sheet", width=160, height=480, count=75, frame_width=32, frame_height=32)]
+            problems.clear()
+            monkeypatch.setattr("war1edit.app.filedialog.askopenfilename", lambda **kw: str(sheet))
+            press(t("custom.sheet.load"))
+            assert app.getvar("custom.20.picture") == t("custom.picture.own")
+            press(t("button.ok"))
+
+        run(paint)
+        assert not problems and app.said == [t("custom.done")]
+        unit = custom.read(exe, data_war)[20]
+        assert unit.sprite and (unit.name, unit.donor) == ("Lancer", 6)
+        assert app._tileset(0)[0].sprites[20].getpixel((0, 0))[3] == 255  # the editor draws it repainted
+        assert app._tileset(0)[0].sprites[6].getpixel((0, 0))[3] == 0
+
+        def drop(dialog, press):
+            assert app.getvar("custom.20.picture") == t("custom.picture.own")
+            sheet.unlink()
+            press(t("custom.sheet.save"))  # the unit's own picture now
+            with Image.open(sheet) as image:
+                assert image.getpixel((0, 0)) == 250
+            press(t("custom.sheet.drop"))
+            assert app.getvar("custom.20.picture") == t("custom.picture.donor")
+            press(t("button.ok"))
+
+        run(drop)
+        assert not problems and custom.read(exe, data_war) == {20: custom.Custom("Lancer", 6)}
+    finally:
+        gfx.set_custom({})
+
+
+def test_a_restore_that_cannot_write_the_program_file_keeps_the_pictures_it_asks_for(app, game_dir, tmp_path, monkeypatch):
+    from war1edit import custom, gfx
+    from war1edit.custom import Custom
+    from war1edit.install import InstallError
+    try:
+        exe, data_war = _custom_game(app, game_dir, tmp_path, monkeypatch)
+        sheet = tmp_path / "sheet.png"
+        custom.save_sheet(sheet, app.original, Custom("Lancer", 6))
+        custom.write(exe, data_war, {20: Custom("Lancer", 6, custom.load_sheet(sheet, app.original, 6))})
+        before = exe.read_bytes(), data_war.read_bytes()
+
+        def held(path):
+            raise InstallError("err.io", path=path, reason="in use")
+        monkeypatch.setattr("war1edit.app.restore", held)
+        with pytest.raises(InstallError):
+            app._cmd_restore_all()
+        # the archive is not left without the picture the program file still asks for
+        assert (exe.read_bytes(), data_war.read_bytes()) == before and custom.read(exe, data_war)[20].sprite
     finally:
         gfx.set_custom({})
 
@@ -1639,7 +1777,7 @@ def test_restoring_the_game_takes_a_custom_unit_away_even_without_the_copy_of_wa
         exe_backup(exe).unlink()
         app._cmd_restore_all()
         programs = Archive.from_bytes(data_war.read_bytes()).get(212)
-        assert custom.read(exe) == {} and patch_state(exe) == set() and "Lancer" not in app.unit_list.get(0, "end")
+        assert custom.read(exe, _data_war(exe)) == {} and patch_state(exe) == set() and "Lancer" not in app.unit_list.get(0, "end")
         assert struct.unpack_from("<H", programs, 40) == struct.unpack_from("<H", programs, 58)  # an unused type's
         assert app.said == [t("restore.all.done")]
     finally:

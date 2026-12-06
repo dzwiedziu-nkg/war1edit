@@ -42,13 +42,15 @@ jako mapę WarCraft II.
   gracza, życie i manę jednostek, tekst celów, odkrywa mapę, a z oznaczeniem „do sprawdzenia”
   także przenosi, usuwa, dodaje i przejmuje jednostki. Szczegóły niżej.
 - **Statystyki jednostek.** **Gra → Statystyki jednostek…** zmienia liczby samej gry: życie, pancerz,
-  obrażenia, zasięg, cenę i czas budowy każdej jednostki i budynku, zasięg czarów, czas i cenę
-  badań oraz to, ile daje każdy poziom broni i tarcz. Szczegóły niżej.
+  obrażenia, zasięg, widzenie, krok, cenę i czas budowy każdej jednostki i budynku, zasięg i koszt
+  many czarów, czas i cenę badań oraz to, ile daje każdy poziom broni i tarcz. Szczegóły niżej.
 - **Własne jednostki.** **Gra → Własne jednostki…** robi z dwóch typów jednostek, których gra nie
-  używa, jednostki Twojego pomysłu: wygląd i atak wybranej jednostki, własna nazwa i własne liczby.
+  używa, jednostki Twojego pomysłu: wygląd i atak wybranej jednostki albo obrazek namalowany
+  samodzielnie, własna nazwa i własne liczby.
 - **Pakiety kampanii.** **Plik → Eksportuj kampanię…** zapisuje wszystkie zmienione misje zainstalowane
-  w grze w jednym pliku `.w1c`, który można udostępnić. **Gra → Zainstaluj kampanię…** wyświetla
-  listę slotów, zaznacza zmienione misje i pokazuje ostrzeżenia. Po potwierdzeniu instaluje całą kampanię.
+  w grze w jednym pliku `.w1c`, który można udostępnić, a razem z nimi, jeśli chcesz, zmienione
+  statystyki i własne jednostki. **Gra → Zainstaluj kampanię…** wyświetla listę slotów, zaznacza
+  zmienione misje i pokazuje ostrzeżenia. Po potwierdzeniu instaluje całą kampanię.
 - **Eksport do WarCraft II** (`.pud`), w rozmiarze 64×64 albo przeskalowany do 128×128, także
   z bazami w dawnym rozmiarze; na wyeksportowanych mapach da się grać w samym WarCraft II.
 - **Import z WarCraft II**: Plik → Importuj z WarCraft II… otwiera mapę `.pud` jako niezapisany scenariusz.
@@ -231,34 +233,60 @@ jednostek** niżej), a gdy jej WAR.EXE nie jest edytorowi znany, do oryginalnych
 zmienić:
 
 - **Jednostki:** życie, pancerz, obrażenia, obrażenia przebijające, zasięg ataku (u strzelających
-  i czarujących), czas szkolenia, złoto i drewno oraz tempo zaniku przyzwanego stwora.
-- **Budynki:** życie, pancerz, czas budowy, złoto i drewno; cena drogi i muru.
-- **Czary:** zasięg czarów rzucanych w cel.
+  i czarujących), widzenie, krok, czas szkolenia, złoto i drewno oraz tempo zaniku przyzwanego stwora.
+- **Budynki:** życie, pancerz, widzenie, czas budowy, złoto i drewno; cena drogi i muru.
+- **Czary:** zasięg czarów rzucanych w cel i koszt many każdego czaru.
 - **Badania:** czas każdego badania i cena badań czarów.
 - **Broń i tarcze:** ile daje każdy poziom ulepszenia oraz cena pierwszego i drugiego zakupu
   badania broni, tarcz albo wierzchowców.
 
 Gra trzyma te liczby w swoim programie, `WAR.EXE` (tylko wersja z GOG), tam, gdzie zmieniał je też
-edytor jednostek Blizzarda z 1995 roku. Obowiązują więc w całej grze: w każdej misji, w oryginalnej
-kampanii, u każdego gracza. Plik scenariusza ani kampanii ich nie przenosi. Zmieniona wartość ma
+edytor jednostek Blizzarda z 1995 roku; tylko krok jednostek siedzi w `DATA.WAR`, razem
+z animacjami. Obowiązują więc w całej grze: w każdej misji, w oryginalnej kampanii, u każdego
+gracza. Plik scenariusza ich nie przenosi. Plik kampanii może: **Plik → Eksportuj kampanię…** pyta,
+czy zapisać w nim zmienione statystyki i własne jednostki, a **Gra → Zainstaluj kampanię…** ustawia
+je wtedy w grze odbiorcy razem z misjami, w miejsce statystyk i własnych jednostek, które ta gra
+miała. Zmieniona wartość ma
 w nawiasie tę, którą gra miała, zanim edytor pierwszy raz ją zmienił; **Oryginalne wartości**
 przywraca wszystkie, tak samo jak **Przywróć oryginalną grę…**. Plik z tamtej chwili zostaje obok
 jako `WAR.EXE.war1edit-orig`. Pola pod tabelą mają liczby zaznaczonego wiersza; edytor bierze je,
 gdy zaznaczysz inny wiersz, naciśniesz **Zmień** albo zatwierdzisz okno.
 
-- Trafienie zabiera obrażenia (plus premia mieczy albo toporów) pomniejszone o pancerz celu (plus
-  premia tarczy), a do tego obrażenia przebijające (plus premia strzał albo włóczni u łucznika
-  i włócznika); najwięcej 255. Część ciosów chybia. Strzał katapulty rani
-  liczbą z wiersza katapulty ludzi, którakolwiek rasa strzela, więc tylko ten wiersz ma tę liczbę.
+- Trafienie zabiera obrażenia (plus premia mieczy albo toporów, której nie mają łucznik i włócznik)
+  pomniejszone o pancerz celu (plus premia tarczy), nie mniej niż zero, a do tego obrażenia
+  przebijające (plus premia strzał albo włóczni u łucznika i włócznika); najwięcej 255. Część
+  ciosów chybia. Strzał katapulty liczy się od liczby z wiersza katapulty ludzi, którakolwiek rasa
+  strzela, więc tylko ten wiersz ma tę liczbę.
 - Czas jest w krokach gry, od 1 do 254: szkolenie albo badanie ustawione na 255 nigdy się nie kończy.
+- Widzenie to szerokość i wysokość pola, które jednostka albo budynek odkrywa wokół siebie, gdy
+  stoi; rogi są ścięte, a brzeg odkryty w połowie. Gra ma sześć takich kształtów i żadnych innych:
+  5, 6, 7, 8, 9 i 11 pól. W marszu każda jednostka odkrywa pas szeroki na 5 pól, jakiekolwiek ma
+  widzenie; zmienione widzenie dociera do jednostki z zapisanej gry, gdy ta następnym razem stanie.
+- Krok to liczba taktów gry na przejście jednego pola, więc mniej znaczy szybciej: piechur ma 48,
+  rycerz 41, katapulta 89. Każdy chód ma swój najszybszy krok, 17 u większości i 26 u jeźdźców;
+  edytor mówi o tym, gdy liczba jest za mała. Szybsze wierzchowce odejmują jeźdźcowi 5 i 10 taktów,
+  a robotnik niosący złoto albo drewno ma o 8 więcej. Griselda i Garona mają wspólny chód. Własna
+  jednostka chodzi tak jak jej wzór.
+- Mana to koszt jednego rzucenia, od 0 do 127; żywiołak wody i demon mogą kosztować do 255.
+  Przyzwanie kosztuje za każdego stwora, a gra przyzywa do czterech naraz, póki starcza many;
+  skorpiony i pająki mają jeden wspólny koszt. Wskrzeszanie kosztuje za każdy podniesiony szkielet.
+  Leczenie kosztuje za każdy punkt życia, a gra umie tu liczyć tylko po 1, 3 albo 7 many.
+  Dalekowidzenie nie ma zasięgu do zmiany: sięga wszędzie. Komputer rzuca niewidzialność, zbroję,
+  wskrzeszanie i chmurę trucizny przy tym samym koszcie, a Medivh przyzywa pająki, gdy tylko go na
+  nie stać. Z innymi przyzwaniami komputer czeka jak w oryginalnej grze na 255 many, a deszcz ognia
+  zaczyna przy 150.
 - Zapisana gra zachowuje życie, które miały jej jednostki i budynki. Gdy maksimum jest teraz
   niższe, pasek wychodzi poza ramkę; notatki Blizzarda nazywają to wadą kosmetyczną.
 - W grze sieciowej obaj gracze muszą mieć te same liczby; gra tego nie sprawdza.
-- Poza oknem zostają: koszty many, szybkość ruchu, zasięg widzenia, wyżywienie z farmy, złoto
-  i drewno z jednego kursu.
+- Poza oknem zostają: mana, z którą czarujący zaczyna, i tempo jej odrastania, wyżywienie z farmy,
+  złoto i drewno z jednego kursu.
 - Sprawdzone w grze przez edytor: zmieniona cena piechura na przycisku koszar, zmienione życie
-  budynku, zmieniona cena zamku pokazana i pobrana. Zmienione obrażenia, pancerz, zasięg, czasy,
-  cenę badania i premię broni widziano w grze przy rozpoznawaniu tabel.
+  budynku, zmieniona cena zamku pokazana i pobrana. Zmieniony koszt każdego czaru: odmowa przy
+  jednym punkcie many mniej i pobranie co do punktu, u gracza i u czarujących komputera; każde
+  z sześciu widzeń policzone pole po polu, także u budynku i własnej jednostki; krok od 17 do 255
+  zmierzony pole po polu, z oboma wierzchowcami i z ładunkiem, prosto i na ukos; gra zapisana
+  w połowie kroku idąca dalej nowym krokiem. Zmienione obrażenia, pancerz, zasięg, czasy, cenę
+  badania, premię broni i leczenie po 7 many widziano w grze przy rozpoznawaniu tabel.
 
 ## Własne jednostki
 
@@ -268,14 +296,37 @@ i 30, jednostki Twojego pomysłu:
 
 - każda bierze wygląd, animacje, dźwięki i atak wybranej jednostki: miecz piechura, strzały
   łucznika, kule ognia czarnoksiężnika, ogra, szkielet, demona i tak dalej;
+- każda może zamiast tego nosić obrazek namalowany przez Ciebie (niżej);
 - każda ma własną nazwę, do dziesięciu liter bez polskich znaków;
-- jej życie, pancerz, obrażenia i zasięg zaczynają od liczb wzoru, a zmienia się je
+- jej życie, pancerz, obrażenia, zasięg i widzenie zaczynają od liczb wzoru, a zmienia się je
   w **Statystykach jednostek**, gdzie własna jednostka ma swój wiersz;
 - trafia na listę jednostek edytora i stawia się ją jak każdą inną, dowolnemu graczowi.
 
-Tak jak statystyki, definicja siedzi w plikach gry (`WAR.EXE` i jeden wpis `DATA.WAR`), a nie
+**Własny obrazek.** Obrazek jednostki to zestaw klatek: każda poza chodzenia, walki i umierania,
+widziana z pięciu stron. **Zapisz arkusz…** zapisuje klatki, które jednostka pokazuje teraz, jako
+jeden plik PNG, po pięć w rzędzie. Przemaluj je w dowolnym programie graficznym i wczytaj
+z powrotem przez **Wczytaj arkusz…**; **Jak wzór** wraca do pożyczonego obrazka.
+
+- Arkusz zostawia klatki na swoich miejscach: obrazek musi mieć ten sam rozmiar i tyle samo
+  klatek, bo pokazują go animacje wzoru.
+- Arkusz ma paletę gry, 256 kolorów, kolor 0 jest przezroczysty. Program, który zachowuje paletę,
+  zachowa każdy kolor co do jednego. Z innego obrazka edytor bierze, piksel po pikselu, najbliższy
+  z kolorów wyglądających tak samo w misjach leśnych, bagiennych i w lochach, u gracza ludzi
+  i orków, a to, co jest więcej niż w połowie przezroczyste, zostawia puste.
+- Kolory drużyny gra przemalowuje sama: osiem odcieni czerwieni i osiem błękitu z palety zamienia
+  się miejscami u drugiej strony. Maluj nimi oznaczenia jednostki, tak jak ma je wzór, i nic poza tym.
+- Portret w panelu zostaje portretem wzoru, tak samo jak to, co po jednostce zostaje, gdy zginie.
+- Obrazek siedzi w `DATA.WAR`, za wpisami samej gry. Gra trzyma go w pamięci dwa razy, po razie
+  dla każdej strony: dwa obrazki z każdą klatką zamalowaną po brzegi nie zmieściły się w grze,
+  która dostała 4 MB, a zmieściły w tej z 5 i z 16 (`memsize` DOSBoxa; GOG ustawia 16).
+- Sprawdzone w grze: dwa obrazki naraz, u gracza i u gracza komputerowego, w misji leśnej,
+  bagiennej i w lochu: chodzenie, walka, śmierć, kolory drużyny po właściwej stronie; misje
+  instalowane potem; zapis gry wczytany po zmianie obrazka i po jego usunięciu.
+
+Tak jak statystyki, definicja siedzi w plikach gry (`WAR.EXE` i `DATA.WAR`), a nie
 w scenariuszu. Obowiązuje w każdej misji, a scenariusz z taką jednostką wymaga gry, w której jest
-ona zdefiniowana: gdzie indziej edytor ostrzega przed instalacją o nieznanej jednostce. Własne
+ona zdefiniowana: gdzie indziej edytor ostrzega przed instalacją o nieznanej jednostce. Plik
+kampanii może przynieść własne jednostki razem z misjami (patrz **Statystyki jednostek**). Własne
 jednostki włączają łatkę **Wszystkie jednostki widoczne w każdej misji**, która zostaje, dopóki
 któraś istnieje. **Przywróć oryginalną grę…** je usuwa.
 

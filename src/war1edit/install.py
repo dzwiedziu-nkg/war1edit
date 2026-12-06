@@ -91,6 +91,62 @@ def _replace_file(path: Path, blob: bytes) -> None:
             tmp.unlink(missing_ok=True)
 
 
+_undoing: set[Path] = set()  # the files an unfinished change keeps as they were
+
+
+def _undo(path: Path) -> Path:
+    return path.with_name(path.name + ".war1edit-undo")
+
+
+def undo_left(*paths: Path) -> None:
+    """Stops what was about to change these files while one has, beside it, the copy a change that could not be
+    taken back left of it: that copy is the only way back."""
+    for path in paths:
+        if path not in _undoing and _undo(path).exists():
+            raise InstallError("err.undo_left", path=_undo(path))
+
+
+@contextlib.contextmanager
+def undoable(*paths: Path):
+    """Whatever is written to these files inside goes back if it ends in an exception, and a first copy
+    (`.war1edit-orig`) made of one of them on the way goes with it. The files as they were are kept beside them
+    before anything changes, so that going back takes no room on a disk that has just run out. A file that
+    cannot be put back keeps that copy beside it, and no new change is begun over such a copy. Inside another
+    such change of the same file this one does nothing: the whole goes back together."""
+    mine = [path for path in paths if path not in _undoing]
+    undo_left(*mine)
+    kept = {path: _undo(path) for path in mine}
+    fresh = [copy for path in mine if not (copy := path.with_name(path.name + BACKUP_SUFFIX)).exists()]
+    made = []
+    try:
+        for path, as_it_was in kept.items():
+            try:
+                blob = path.read_bytes()
+            except OSError as e:
+                raise InstallError("err.io", path=path, reason=e) from None
+            made.append(as_it_was)
+            _replace_file(as_it_was, blob)
+        _undoing.update(mine)
+        try:
+            yield
+        except BaseException:
+            for path, as_it_was in kept.items():
+                try:
+                    if path.read_bytes() != as_it_was.read_bytes():
+                        os.replace(as_it_was, path)
+                except OSError:
+                    made.remove(as_it_was)  # stays: the file as it was, for whoever sets this right
+            for copy in fresh:
+                with contextlib.suppress(OSError):
+                    copy.unlink(missing_ok=True)
+            raise
+    finally:
+        _undoing.difference_update(mine)
+        for as_it_was in made:
+            with contextlib.suppress(OSError):
+                as_it_was.unlink(missing_ok=True)
+
+
 def ensure_backup(data_war: Path) -> Path:
     backup = backup_path(data_war)
     if not backup.exists():
@@ -107,19 +163,19 @@ def _require_backup(data_war: Path) -> Path:
 
 
 def write_archive(data_war: Path, arc: Archive, changed: set[int]) -> None:
-    """Replaces DATA.WAR with arc, which may differ from the file on disk only in `changed` entries."""
+    """Replaces DATA.WAR with arc, which may differ from the file on disk only in `changed` entries; those may
+    also be entries only one of the two has."""
     _require_backup(data_war)
     _, current = _read_archive(data_war, "err.not_archive")
-    if len(arc) != len(current):
-        raise InstallError("err.unexpected_change", index=min(len(arc), len(current)))
-    for i, (new, old) in enumerate(zip(arc.raw, current.raw)):
-        if new != old and i not in changed:
+    for i in range(max(len(arc), len(current))):
+        if (arc.raw[i:i + 1] != current.raw[i:i + 1]) and i not in changed:
             raise InstallError("err.unexpected_change", index=i)
     blob = arc.to_bytes()
     try:
         reread = Archive.from_bytes(blob)
         for i in changed:
-            reread.get(i)
+            if i < len(reread):
+                reread.get(i)
     except ArchiveError as e:
         raise InstallError("err.not_archive", path=data_war, reason=e) from None
     if reread.raw != arc.raw:

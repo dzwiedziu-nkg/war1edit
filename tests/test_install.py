@@ -224,3 +224,61 @@ def test_a_race_the_game_does_not_know_raises_no_picture_warnings():
     s = Scenario.blank(117, 0, 1)
     s.units = [Unit(1, 1, 0, 0)]
     assert check(s, {}, races=(2, 1)) == []
+
+
+def test_a_change_that_fails_goes_back_without_needing_room_on_the_disk(tmp_path, monkeypatch):
+    from war1edit import install
+    from war1edit.install import InstallError, undoable
+    game, first_copy = tmp_path / "DATA.WAR", tmp_path / "DATA.WAR.war1edit-orig"
+    game.write_bytes(b"as it was")
+    with undoable(game):  # a change that ends well stays, and leaves nothing lying about
+        game.write_bytes(b"changed")
+    assert game.read_bytes() == b"changed" and sorted(tmp_path.iterdir()) == [game]
+
+    def full(path, blob):
+        raise InstallError("err.io", path=path, reason="disk full")
+    with pytest.raises(RuntimeError):
+        with undoable(game):
+            with undoable(game):  # a part of the change that is a change itself: the whole goes back together
+                game.write_bytes(b"half done")
+            first_copy.write_bytes(b"changed")  # the first copy, made on the way
+            monkeypatch.setattr(install, "_replace_file", full)  # and now nothing more can be written
+            raise RuntimeError("stopped")
+    assert game.read_bytes() == b"changed" and sorted(tmp_path.iterdir()) == [game]
+    with pytest.raises(InstallError):  # no room even for keeping the file as it was: nothing is begun
+        with undoable(game):
+            game.write_bytes(b"never")
+    assert game.read_bytes() == b"changed" and sorted(tmp_path.iterdir()) == [game]
+
+
+def test_a_file_that_cannot_be_put_back_keeps_its_copy_and_the_others_go_back(tmp_path, monkeypatch):
+    import os
+    from war1edit.install import InstallError, undoable
+    exe, archive = tmp_path / "WAR.EXE", tmp_path / "DATA.WAR"
+    exe.write_bytes(b"program")
+    archive.write_bytes(b"archive")
+    real = os.replace
+
+    def refuse(source, target):  # the program file is held by something: no renaming over it
+        if str(target) == str(exe):
+            raise PermissionError("in use")
+        real(source, target)
+    with pytest.raises(RuntimeError):
+        with undoable(exe, archive):
+            archive.write_bytes(b"changed")  # the program file is not touched: nothing of it to put back
+            monkeypatch.setattr(os, "replace", refuse)
+            raise RuntimeError("stopped")
+    assert (exe.read_bytes(), archive.read_bytes()) == (b"program", b"archive")
+    assert sorted(tmp_path.iterdir()) == [archive, exe]
+    with pytest.raises(RuntimeError):
+        with undoable(exe, archive):
+            exe.write_bytes(b"changed too")
+            archive.write_bytes(b"changed")
+            raise RuntimeError("stopped")
+    kept = tmp_path / "WAR.EXE.war1edit-undo"
+    assert archive.read_bytes() == b"archive" and exe.read_bytes() == b"changed too" and kept.read_bytes() == b"program"
+    monkeypatch.setattr(os, "replace", real)
+    with pytest.raises(InstallError) as refused:  # the copy is the only way back: no new change over it
+        with undoable(exe, archive):
+            archive.write_bytes(b"never")
+    assert refused.value.key == "err.undo_left" and kept.read_bytes() == b"program" and archive.read_bytes() == b"archive"

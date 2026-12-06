@@ -99,7 +99,8 @@ def test_the_dialog_offers_no_number_the_game_does_not_read():
     assert 4 in units["damage"] and 5 not in units["damage"] and not {4, 5} & set(units["piercing"])
     for view in views({20: "Warden", 30: "Bones"}):
         for key, cells in view.columns.items():
-            assert set(cells) <= set(view.rows) and all(0 <= i < len(TABLES[key].at) for i in cells.values())
+            room = 32 if key == "walk" else len(TABLES[key].at)  # the pace of a walk is kept in DATA.WAR: walk.py
+            assert set(cells) <= set(view.rows) and all(0 <= i < room for i in cells.values())
 
 
 def test_no_patch_touches_a_table_of_numbers():
@@ -172,3 +173,101 @@ def test_restoring_without_the_copy_says_that_the_numbers_are_not_known(exe):
     set_stats(exe, stats)
     backup_path(exe).unlink()
     assert restore(exe) is False and read_stats(exe)["hp"][0] == 77 and patch_state(exe) == set()
+
+
+def test_a_spells_mana_is_changed_everywhere_the_game_reads_it(exe):
+    stock = exe.read_bytes()
+    stats = read_stats(exe)
+    assert stats["mana"][26] == 50 and stats["mana"][22] == 255 and stats["mana"][24] == 60  # rain, elemental, spiders
+    stats["mana"][26], stats["mana"][24], stats["mana"][20], stats["mana"][23] = 17, 30, 40, 200
+    set_stats(exe, stats)
+    blob, word = exe.read_bytes(), lambda at: int.from_bytes(exe.read_bytes()[at:at + 2], "little")
+    assert read_stats(exe)["mana"][25] == 30  # the scorpions cost what the spiders do: one number in the game
+    assert blob[0x2A256] == blob[0x2A272] == 17  # what the cast asks for and what it takes
+    assert blob[0x2A2BC] == blob[0x2A2E8] == blob[0x2A395] == 40 and blob[0x2D423] == 40  # the computer's necrolyte too
+    assert word(0x2A40E) == 30 and blob[0x2D4E6] == 30 and word(0x2A3F2) == 200 and word(0x2A3DE) == 255
+    set_stats(exe, None)
+    assert exe.read_bytes() == stock
+
+
+def test_a_spell_cast_at_a_target_costs_127_at_most_and_a_summons_255(exe):
+    stock = exe.read_bytes()
+    stats = read_stats(exe)
+    stats["mana"][19] = 128  # invisibility: the game compares it as a signed byte
+    with pytest.raises(InstallError):
+        set_stats(exe, stats)
+    assert exe.read_bytes() == stock
+    stats["mana"][19], stats["mana"][22] = 127, 0
+    set_stats(exe, stats)
+    assert read_stats(exe)["mana"][19] == 127 and read_stats(exe)["mana"][22] == 0
+
+
+@pytest.mark.parametrize("patches", [set(), {"units", "level", "pictures"}])
+def test_sight_is_one_of_the_squares_the_game_can_show(exe, patches):
+    set_patches(exe, patches)
+    patched = exe.read_bytes()
+    stats = read_stats(exe)
+    assert [stats["sight"][kind] for kind in (0, 4, 8, 20, 40, 51)] == [5, 11, 9, 7, 8, 5]
+    stats["sight"][0], stats["sight"][40] = 9, 11
+    set_stats(exe, stats)
+    assert read_stats(exe)["sight"][0] == 9 and read_stats(exe)["sight"][40] == 11 and patch_state(exe) == patches
+    stats["sight"][1] = 10  # there is no such square
+    with pytest.raises(InstallError) as refused:
+        set_stats(exe, stats)
+    assert refused.value.key == "err.stat_choice" and "5, 6, 7, 8, 9, 11" in str(refused.value)
+    set_stats(exe, None)
+    assert exe.read_bytes() == patched
+
+
+def test_the_spells_tab_has_one_row_for_the_two_small_summons():
+    from war1edit.stats import views
+    spells = next(view for view in views() if view.name == "spells")
+    assert 25 not in spells.rows and set(spells.columns["mana"]) == {17, 18, 19, 20, 21, 22, 23, 24, 26, 27}
+    units = views({20: "Warden"})[0].columns
+    assert {0, 20, 31} <= set(units["sight"]) and 40 in views()[1].columns["sight"]
+
+
+def test_healing_costs_one_three_or_seven_mana_a_hit_point(exe):
+    stock = exe.read_bytes()
+    stats = read_stats(exe)
+    assert stats["mana"][17] == 3
+    stats["mana"][17] = 7
+    set_stats(exe, stats)
+    blob = exe.read_bytes()
+    # the game multiplies by a shift and an add: 7 is one of the three numbers that instruction can make
+    assert (blob[0x2A0E7], blob[0x2A0F3], blob[0x2A117], blob[0x2D336]) == (0xFD, 7, 7, 7)
+    assert read_stats(exe)["mana"][17] == 7
+    stats["mana"][17] = 5
+    with pytest.raises(InstallError) as refused:
+        set_stats(exe, stats)
+    assert refused.value.key == "err.stat_choice" and "1, 3, 7" in str(refused.value)
+    set_stats(exe, None)
+    assert exe.read_bytes() == stock
+
+
+def test_copies_of_a_cost_that_another_tool_set_apart_stay_until_the_cost_is_changed(exe):
+    from war1edit.patch import restore
+    blob = bytearray(exe.read_bytes())
+    blob[0x2A14B] = 35  # far seeing asks for 35 at the cast while its button asks for 50: somebody else's doing
+    exe.write_bytes(blob)
+    stats = read_stats(exe)
+    assert stats["mana"][18] == 50 and stats["mana_check"][0] == 35
+    stats["hp"][0] = 75
+    set_stats(exe, stats)  # nothing about that spell: its bytes are not ours to tidy
+    assert exe.read_bytes()[0x2A14B] == 35
+    stats = read_stats(exe)
+    stats["mana"][18] = 20
+    set_stats(exe, stats)
+    assert exe.read_bytes()[0x2A14B] == exe.read_bytes()[0x2A15C] == 20
+    stats = read_stats(exe)
+    stats["mana"][18] = 50  # typed back by hand: the game's own number brings the game's own copies
+    set_stats(exe, stats)
+    assert exe.read_bytes()[0x2A14B] == 35 and exe.read_bytes()[0x2A15C] == 50
+    stats["mana"][18] = 20
+    set_stats(exe, stats)
+    set_stats(exe, None)
+    assert exe.read_bytes() == bytes(blob)
+    stats["mana"][18] = 20
+    set_stats(exe, stats)
+    restore(exe)
+    assert exe.read_bytes() == bytes(blob)

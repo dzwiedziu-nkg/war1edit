@@ -42,13 +42,16 @@ it as a WarCraft II map.
   player's gold and lumber, units' hit points and mana, the objectives text, reveals the map, and,
   marked "to be checked", moves, removes, adds or takes over units and more. See below.
 - **Unit statistics.** **Game → Unit statistics…** changes the numbers of the game itself: hit
-  points, armour, damage, range, price and time to build of every unit and building, the range of
-  spells, the time and price of research, and what each level of weapons and shields adds. See below.
+  points, armour, damage, range, sight, walking pace, price and time to build of every unit and
+  building, the range and mana cost of spells, the time and price of research, and what each level
+  of weapons and shields adds. See below.
 - **Custom units.** **Game → Custom units…** turns two unit types the game never uses into units of
-  your own: the look and the attack of a unit you choose, a name, and numbers of their own.
+  your own: the look and the attack of a unit you choose or a picture you painted yourself, a name,
+  and numbers of their own.
 - **Campaign packs.** **File → Export campaign…** bundles all modified missions from your game
-  into one shareable `.w1c` file. **Game → Install campaign…** lists the destination
-  slots, marks modified missions and shows warnings. Confirm once to install the whole pack.
+  into one shareable `.w1c` file, together with the changed statistics and the custom units if you
+  want them to go along. **Game → Install campaign…** lists the destination slots, marks modified
+  missions and shows warnings. Confirm once to install the whole pack.
 - **Export to WarCraft II** (`.pud`), at 64×64 or scaled to 128×128, with bases kept at their
   own size if you like; the maps play in WarCraft II itself.
 - **Import from WarCraft II**: File → Import from WarCraft II… opens a `.pud` as an unsaved scenario.
@@ -223,33 +226,61 @@ statistics** below), or to the original ones when its WAR.EXE is not one the edi
 **Game → Unit statistics…** shows the numbers the game keeps for its units and lets you change them:
 
 - **Units:** hit points, armour, damage, piercing damage, attack range (for those who shoot or cast),
-  time to train, gold and lumber, and how fast a summoned creature decays.
-- **Buildings:** hit points, armour, time to build, gold and lumber; the price of a road and a wall.
-- **Spells:** the range of the spells cast at a target.
+  sight, walking pace, time to train, gold and lumber, and how fast a summoned creature decays.
+- **Buildings:** hit points, armour, sight, time to build, gold and lumber; the price of a road and
+  a wall.
+- **Spells:** the range of the spells cast at a target, and the mana each spell costs.
 - **Research:** the time of each research and the price of the spell researches.
 - **Weapons and shields:** what each level of the upgrade adds, and the price of the first and the
   second purchase of a weapon, shield or mount research.
 
 The game keeps these numbers in its program, `WAR.EXE` (the GOG version only), where Blizzard's own
-unit editor of 1995 changed them too. So they hold for the whole game: every mission, the original
-campaign, every player. A scenario or campaign file does not carry them. A changed value shows in
+unit editor of 1995 changed them too; the pace of the walks alone is kept in `DATA.WAR`, with the
+animations. So they hold for the whole game: every mission, the original campaign, every player. A
+scenario file does not carry them. A campaign file can: **File → Export campaign…** asks whether the
+changed statistics and the custom units go into the file, and **Game → Install campaign…** then
+sets them in the player's game together with the missions, in place of the statistics and custom
+units that game had. A changed value shows in
 brackets the one the game had before the editor first changed it; **Original values** brings them
 all back, and so does **Restore original game…**. The file as it was then stays beside the game's
 as `WAR.EXE.war1edit-orig`. The fields under a table hold the numbers of the chosen row; they are
 taken when you choose another row, press **Set** or accept the dialog.
 
-- A hit takes the damage (plus the bonus of swords or axes) less the target's armour (plus the
-  shield bonus), and on top of it the piercing damage (plus the bonus of arrows or spears for the
-  archer and the spearman); 255 at most. Some hits miss. A catapult's shot does the
-  damage of the human catapult's row, whichever race fired it, so that row alone has the number.
+- A hit takes the damage (plus the bonus of swords or axes, which the archer and the spearman do
+  not get) less the target's armour (plus the shield bonus), no less than nothing, and on top of
+  it the piercing damage (plus the bonus of arrows or spears for the archer and the spearman); 255
+  at most. Some hits miss. A catapult's shot is counted from the number in the human catapult's
+  row, whichever race fired it, so that row alone has the number.
 - A time is in the game's own steps, 1 to 254: a training or a research set to 255 never ends.
+- Sight is the width and height of what a unit or building uncovers around itself while it stands;
+  the corners are cut and the edge cells half lit. The game has six such shapes and no others: 5,
+  6, 7, 8, 9 and 11 cells. On the march every unit uncovers a path 5 cells wide, whatever its
+  sight; a changed sight reaches a unit of a saved game when it next stands still.
+- Pace is the number of the game's ticks one cell of walking takes, so less is faster: a footman
+  has 48, a knight 41, a catapult 89. Each walk has a fastest pace, 17 for most and 26 for the
+  riders; the editor says so when a number is too small. Faster mounts take 5 and 10 ticks off a
+  rider's pace, and a worker carrying gold or lumber takes 8 more. Griselda and Garona share one
+  walk. A custom unit walks as the unit it is made from.
+- Mana is what one cast costs, 0 to 127; the water elemental and the daemon may cost up to 255. A
+  summons costs for each creature, and the game summons up to four at once while the mana lasts;
+  scorpions and spiders have one cost between them. Raise dead costs for each skeleton raised.
+  Healing costs by the hit point, and the game can only count 1, 3 or 7 mana for one. Far seeing
+  has no range to change: it reaches anywhere. The computer casts invisibility, unholy armor,
+  raise dead and the cloud of poison at the same cost, and Medivh summons spiders as soon as he can
+  pay for them. With the other summons the computer waits for 255 mana as in the original game,
+  and it starts a rain of fire at 150.
 - A saved game keeps the hit points its units and buildings had. Where the maximum is now lower,
   the bar runs past its frame; Blizzard's notes call it a cosmetic flaw.
 - In a network game both players need the same numbers; the game does not check that.
-- Not in the dialog: mana costs, movement speed, sight, what a farm feeds, gold and lumber per trip.
+- Not in the dialog: the mana a caster starts with and how fast it grows back, what a farm feeds,
+  gold and lumber per trip.
 - Seen in the game through the editor: a footman's changed price on the barracks' button, a
-  building's changed hit points, a castle's changed price shown and charged. Changed damage,
-  armour, range, times, the price of a research and the weapon bonus were seen in the game while
+  building's changed hit points, a castle's changed price shown and charged. Every spell's changed
+  cost refused at one mana less and paid to the point, by the player and by computer casters;
+  each of the six sights counted cell by cell, also for a building and a custom unit; paces from
+  17 to 255 timed cell by cell, with both mounts and with a load, straight and diagonal; a game
+  saved in the middle of a step going on at the new pace. Changed damage, armour, range, times,
+  the price of a research, the weapon bonus and a healing cost of 7 were seen in the game while
   the tables were mapped.
 
 ## Custom units
@@ -260,14 +291,40 @@ of your own:
 
 - each takes the look, the animations, the sounds and the attack of a unit you choose: a footman's
   sword, an archer's arrows, a warlock's fireballs, an ogre, a skeleton, a daemon and so on;
+- each can wear a picture you painted yourself instead (see below);
 - each has a name of its own, up to ten plain letters;
-- its hit points, armour, damage and range start as that unit's and are changed in **Unit
+- its hit points, armour, damage, range and sight start as that unit's and are changed in **Unit
   statistics**, where a custom unit has its row;
 - it joins the editor's list of units and is placed like any other, for any player.
 
-Like the statistics, the definition lives in the game's files (`WAR.EXE` and one entry of
-`DATA.WAR`), not in the scenario. It holds in every mission, and a scenario with such a unit needs a
-game where the unit is defined: elsewhere the editor warns about an unknown unit before installing.
+**A picture of its own.** A unit's picture is a set of frames: every pose of walking, fighting and
+dying, seen from five sides. **Save the sheet…** writes the frames the unit shows now as one PNG,
+five to a row. Paint over them in any painting program and take the result back with **Load a
+sheet…**; **As the donor** returns to the borrowed picture.
+
+- The sheet keeps the frames where they are: the picture has to stay as big, with as many frames,
+  because the animations of the unit it is made from show it.
+- The sheet has the game's palette of 256 colours, colour 0 see-through. A program that keeps the
+  palette keeps every colour exactly. Of any other picture the editor takes, pixel by pixel, the
+  nearest of the colours that look alike in forest, swamp and dungeon missions and for a human and
+  an orc player, and leaves empty what is more than half transparent.
+- The game repaints the team's colours itself: eight shades of red and eight of blue in the
+  palette change places for the other side. Paint the unit's markings in them, as the unit it is
+  made from has them, and nothing else.
+- The portrait in the panel stays that of the unit it is made from, and so does what it leaves
+  behind when it dies.
+- The picture is kept in `DATA.WAR`, after the game's own entries. The game holds it in memory
+  twice, once for each side: two pictures with every frame painted to the edges did not fit a
+  game given 4 MB, and did fit one with 5 or 16 (DOSBox's `memsize`; GOG sets 16).
+- Seen in the game: two pictures at once, for the player and for a computer player, in a forest,
+  a swamp and a dungeon mission: walking, fighting, dying, the team's colours the right way round;
+  missions installed afterwards; a saved game loaded after the picture was changed and after it
+  was taken away.
+
+Like the statistics, the definition lives in the game's files (`WAR.EXE` and `DATA.WAR`), not in
+the scenario. It holds in every mission, and a scenario with such a unit needs a game where the
+unit is defined: elsewhere the editor warns about an unknown unit before installing. A campaign
+file can bring the custom units along with its missions (see **Unit statistics**).
 Custom units switch on the patch **Every unit visible in every mission**, which stays on while one
 exists. **Restore original game…** takes them away.
 

@@ -30,7 +30,7 @@ def test_invalid_packs_are_refused():
     for data in (b"\xff", b"{", b"[]", b'{"version":1}'):
         with pytest.raises(ScenarioError):
             unpack(data)
-    for fields in ({"format": "other"}, {"version": 2}, {"version": True}, {"scenarios": {}},
+    for fields in ({"format": "other"}, {"version": 3}, {"version": True}, {"scenarios": {}},
                    {"scenarios": []}, {"scenarios": [s, s]}, {"scenarios": [s, dict(s, slot=118, tiles=[])]}):
         with pytest.raises(ScenarioError):
             unpack(json.dumps(valid | fields).encode())
@@ -166,3 +166,138 @@ def test_campaign_reinstalls_header_settings(fake_game):
     install.restore_slot(fake_game, s.slot)
     install.install_many(fake_game, exported)
     assert fake_game.read_bytes() == installed
+
+
+def test_a_campaign_file_carries_the_rules_of_the_game_when_it_is_given_them():
+    from war1edit.campaign import unpack_rules
+    first = Scenario.blank(117, 0, 3)
+    rules = {"numbers": {"hp": {"0": 75}}, "custom": {}}
+    plain, ruled = pack([first]), pack([first], rules)
+    assert json.loads(plain)["version"] == 1 and "rules" not in json.loads(plain)  # as every editor so far reads it
+    assert json.loads(ruled)["version"] == 2 and unpack(ruled) == [first] == unpack(plain)
+    assert unpack_rules(ruled) == rules and unpack_rules(plain) is None
+    for odd in ({"rules": [1]}, {"rules": {}}, {"rules": None}, {"version": 1}):
+        with pytest.raises(ScenarioError):
+            unpack_rules(json.dumps(json.loads(ruled) | odd).encode())
+    stripped = json.loads(ruled)
+    del stripped["rules"]  # said to carry rules and carrying none: not to be installed as missions alone
+    with pytest.raises(ScenarioError):
+        unpack(json.dumps(stripped).encode())
+
+
+def test_a_campaign_is_exported_and_installed_with_the_rules_of_the_game(game_dir, tmp_path, monkeypatch):
+    import shutil
+    from war1edit import custom, rules
+    from war1edit.app import App
+    from war1edit.campaign import unpack_rules
+    from war1edit.custom import Custom
+    from war1edit.gfx import set_custom
+    for name in ("author", "player"):
+        shutil.copytree(game_dir / "DATA", tmp_path / name / "DATA")
+        shutil.copy(game_dir / "WAR.EXE", tmp_path / name / "WAR.EXE")
+    exe, data_war = tmp_path / "author" / "WAR.EXE", install.find_data_war(tmp_path / "author")
+    custom.write(exe, data_war, {20: Custom("Lancer", 6)})
+    numbers = rules.read(exe, data_war)
+    numbers["hp"][0], numbers["walk"][0] = 75, 30
+    rules.write(exe, data_war, numbers)
+    app = App.__new__(App)
+    app.cfg, app._config_path = {}, tmp_path / "config.json"
+    app.editor, app._tilesets, app._installed, app._custom = None, {}, {}, None
+    app._changed, app._info, app._fill_units, app._unit_chosen = Mock(), Mock(), Mock(), Mock()
+    try:
+        app.open_game(tmp_path / "author")
+        s = Scenario.blank(117, app._slot_info(117).tileset, 1)
+        s.units = [Unit(3, 3, 0, 0), Unit(5, 5, 20, 0)]  # a footman and the custom unit
+        install.install(data_war, s)
+        path = tmp_path / "ruled.w1c"
+        monkeypatch.setattr("war1edit.app.filedialog.asksaveasfilename", lambda **kw: str(path))
+        monkeypatch.setattr("war1edit.app.filedialog.askopenfilename", lambda **kw: str(path))
+        choose = Mock(return_value=None)
+        monkeypatch.setattr(app, "_choose", choose)
+        app._cmd_export_campaign()  # asked whether the rules go along, and the answer was to leave it
+        assert not path.exists() and t("campaign.with_rules", numbers=2, custom="Lancer (Knight)") in choose.call_args.args
+        choose.return_value = False
+        app._cmd_export_campaign()
+        assert unpack_rules(path.read_bytes()) is None and unpack(path.read_bytes()) == [s]
+        choose.return_value = True
+        app._cmd_export_campaign()
+        assert unpack_rules(path.read_bytes()) == rules.pack(exe, data_war)
+        # rules that cannot be read are said, not left out without a word
+        from war1edit.patch import backup_path as exe_backup
+        kept = exe_backup(exe).read_bytes()
+        exe_backup(exe).write_bytes(kept[:1000])
+        path.unlink()
+        with pytest.raises(install.InstallError):
+            app._cmd_export_campaign()
+        assert not path.exists()
+        exe_backup(exe).write_bytes(kept)
+        app._cmd_export_campaign()
+
+        app.open_game(tmp_path / "player")
+        theirs, their_war = tmp_path / "player" / "WAR.EXE", install.find_data_war(tmp_path / "player")
+        before = theirs.read_bytes(), their_war.read_bytes()
+        confirm = Mock(return_value=False)
+        monkeypatch.setattr(app, "_confirm_campaign", confirm)
+        app._cmd_install_campaign()
+        message = confirm.call_args.args[0]
+        assert t("campaign.rules", numbers=2, custom="Lancer (Knight)") in message
+        assert t("warn.unknown_unit", type=20, x=5, y=5) not in message  # the campaign brings the unit along
+        # a unit the player's game has and the campaign's rules have not will be gone when the mission starts
+        custom.write(theirs, their_war, {30: Custom("Bones", 27)})
+        odd = json.loads(path.read_bytes())
+        odd["scenarios"][0]["units"].append({"x": 7, "y": 5, "type": 30, "player": 0})
+        path.with_suffix(".odd").write_text(json.dumps(odd), encoding="utf-8")
+        monkeypatch.setattr("war1edit.app.filedialog.askopenfilename", lambda **kw: str(path.with_suffix(".odd")))
+        app._cmd_install_campaign()
+        assert t("warn.unknown_unit", type=30, x=7, y=5) in confirm.call_args.args[0]
+        custom.write(theirs, their_war, {})
+        for name in ("WAR.EXE", "DATA/DATA.WAR"):
+            (tmp_path / "player" / name).write_bytes(before[name != "WAR.EXE"])
+            (tmp_path / "player" / (name + ".war1edit-orig")).unlink(missing_ok=True)
+        monkeypatch.setattr("war1edit.app.filedialog.askopenfilename", lambda **kw: str(path))
+        assert (theirs.read_bytes(), their_war.read_bytes()) == before
+        # a mission that cannot be installed takes the campaign's rules back out with it
+        bad = json.loads(path.read_bytes())
+        bad["scenarios"][0]["tiles"] = [60000] * 4096
+        path.with_suffix(".bad").write_text(json.dumps(bad), encoding="utf-8")
+        monkeypatch.setattr("war1edit.app.filedialog.askopenfilename", lambda **kw: str(path.with_suffix(".bad")))
+        confirm.return_value = True
+        with pytest.raises(install.InstallError):
+            app._cmd_install_campaign()
+        assert (theirs.read_bytes(), their_war.read_bytes()) == before
+        monkeypatch.setattr("war1edit.app.filedialog.askopenfilename", lambda **kw: str(path))
+
+        def unpatched(message):  # another window takes a patch off while the question is on the screen
+            from war1edit.patch import set_patches
+            set_patches(theirs, {"heroes"})
+            return True
+        plain = tmp_path / "plain.w1c"
+        plain.write_bytes(pack([s.__class__.blank(118, app._slot_info(118).tileset, 1)]))  # missions alone
+        monkeypatch.setattr("war1edit.app.filedialog.askopenfilename", lambda **kw: str(plain))
+        confirm.side_effect = unpatched
+        with pytest.raises(install.InstallError) as caught:
+            app._cmd_install_campaign()
+        assert caught.value.key == "err.changed_meanwhile" and not install.installed_scenarios(their_war)
+        from war1edit.patch import set_patches
+        set_patches(theirs, set())
+        theirs.with_name("WAR.EXE.war1edit-orig").unlink()
+        assert theirs.read_bytes() == before[0]
+        monkeypatch.setattr("war1edit.app.filedialog.askopenfilename", lambda **kw: str(path))
+
+        def meanwhile(message):  # another window changes a number while the question is on the screen
+            numbers = rules.read(theirs, their_war)
+            numbers["hp"][1] = 82
+            rules.write(theirs, their_war, numbers)
+            return True
+        confirm.side_effect = meanwhile
+        with pytest.raises(install.InstallError) as caught:
+            app._cmd_install_campaign()
+        assert caught.value.key == "err.changed_meanwhile" and rules.read(theirs, their_war)["hp"][1] == 82
+        rules.write(theirs, their_war, None)
+        confirm.side_effect = None
+        app._cmd_install_campaign()
+        assert rules.read(theirs, their_war) == rules.read(exe, data_war)
+        assert custom.read(theirs, their_war) == {20: Custom("Lancer", 6)}
+        assert install.installed_scenarios(their_war) == [s]
+    finally:
+        set_custom({})
