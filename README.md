@@ -41,6 +41,9 @@ it as a WarCraft II map.
 - **Saved games.** **Game → Edit saved game…** opens a `SAVE?.SAV` of the game and changes the
   player's gold and lumber, units' hit points and mana, the objectives text, reveals the map, and,
   marked "to be checked", moves, removes, adds or takes over units and more. See below.
+- **Unit statistics.** **Game → Unit statistics…** changes the numbers of the game itself: hit
+  points, armour, damage, range, price and time to build of every unit and building, the range of
+  spells, the time and price of research, and what each level of weapons and shields adds. See below.
 - **Campaign packs.** **File → Export campaign…** bundles all modified missions from your game
   into one shareable `.w1c` file. **Game → Install campaign…** lists the destination
   slots, marks modified missions and shows warnings. Confirm once to install the whole pack.
@@ -199,7 +202,39 @@ that is moving, working, fighting or under a spell. Load the save afterwards and
 Games saved with the patches **Up to 712 units** and **Bigger levels** are opened as well: their
 files are longer, with 712 places for units, and are written back in the same form. Not
 supported: network games, and anything a save does not hold, such as the map's size or the
-units' statistics. Hit points are limited to the stock game's values.
+units' statistics. Hit points are limited to those of the game the save lies in (see **Unit
+statistics** below), or to the original ones when its WAR.EXE is not one the editor knows.
+
+## Unit statistics
+
+**Game → Unit statistics…** shows the numbers the game keeps for its units and lets you change them:
+
+- **Units:** hit points, armour, damage, piercing damage, attack range (for those who shoot or cast),
+  time to train, gold and lumber, and how fast a summoned creature decays.
+- **Buildings:** hit points, armour, time to build, gold and lumber; the price of a road and a wall.
+- **Spells:** the range of the spells cast at a target.
+- **Research:** the time of each research and the price of the spell researches.
+- **Weapons and shields:** what each level of the upgrade adds, and the price of the first and the
+  second purchase of a weapon, shield or mount research.
+
+The game keeps these numbers in its program, `WAR.EXE` (the GOG version only), where Blizzard's own
+unit editor of 1995 changed them too. So they hold for the whole game: every mission, the original
+campaign, every player. A scenario or campaign file does not carry them. A changed value shows the
+original one in brackets; **Original values** brings them all back, and so does **Restore original
+game…**. The original file stays beside the game's as `WAR.EXE.war1edit-orig`.
+
+- A hit takes the damage (plus the weapon bonus) less the target's armour (plus the shield bonus),
+  and on top of it the piercing damage; 255 at most. Some hits miss. A catapult's blast uses the
+  number of the human catapult for both races.
+- A time is in the game's own steps, 1 to 254: a training or a research set to 255 never ends.
+- A saved game keeps the hit points its units and buildings had. Where the maximum is now lower,
+  the bar runs past its frame; Blizzard's notes call it a cosmetic flaw.
+- In a network game both players need the same numbers; the game does not check that.
+- Not in the dialog: mana costs, movement speed, sight, what a farm feeds, gold and lumber per trip.
+- Seen in the game through the editor: a footman's changed price on the barracks' button, a
+  building's changed hit points, a castle's changed price shown and charged. Changed damage,
+  armour, range, times, the price of a research and the weapon bonus were seen in the game while
+  the tables were mapped.
 
 ## Good to know
 
@@ -253,6 +288,12 @@ units' statistics. Hit points are limited to the stock game's values.
   The original WAR.EXE stays beside it as `WAR.EXE.war1edit-orig`; unticking a patch or
   **Restore original game…** takes it off. The patches work in every game started from that
   folder, the campaign included.
+- **A destroyed castle.** A player who has lost his hall can have a worker rebuild it on the same
+  spot: build advanced structure, then rebuild the town hall (the scenario must allow the Town
+  Hall). The original game always raises a plain Town Hall there, even where a Stormwind Keep or a
+  Blackrock Spire stood. With the game patch **A castle is rebuilt as a castle** a castle of the
+  worker's race follows a castle, at a castle's price and time: 2,500 gold and 2,000 lumber unless
+  **Unit statistics** say otherwise. Seen in the game, also after saving and loading in between.
 - **Which characters take orders.** As the player's units, Lothar and the dungeon creatures (ogre,
   spider, slime, fire elemental, scorpion, brigand, skeleton, daemon) have the buttons Move, Stop
   and Attack like any soldier. Griselda and Garona have Move and Stop only: the game has no attack

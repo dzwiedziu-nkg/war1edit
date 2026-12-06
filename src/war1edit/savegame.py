@@ -22,8 +22,7 @@ _LEVEL, _ENTITY, _EFFECT, _NONE = 0x5AA, 92, 38, 0xFFFFFFFF
 SIZE = _LEVEL + 3000 + 512 + 10 * MAP * MAP + _ENTITY * 200 + _EFFECT * 100  # the stock game's: 68,122 bytes
 _UNIT, _BUILDING, _PLAYERS, _OPPONENTS = 0x100, 0x200, 0x1000, 0x800  # in a cell's flags: what stands there
 _TERRAIN = 0xE0  # exit, water, forest or rock: all that natural ground has
-# shortcut: the stock game's hit points per type (WAR.EXE, D+0x1978); a game changed with Blizzard's unit editor
-# has its own, read them from WAR.EXE when that matters
+# the stock game's hit points per type (WAR.EXE, D+0x1978); a game with other numbers passes its own to Save
 MAX_HP = (60, 60, 40, 40, 120, 120, 90, 90, 60, 60, 40, 40, 40, 40, 150, 50,
           40, 30, 30, 60, 250, 30, 150, 200, 30, 40, 40, 30, 300, 250, 250, 250)
 # where the idle animation of each ordinary unit starts in the game's animation scripts (DATA.WAR entry 212)
@@ -70,7 +69,7 @@ def _whole(change):
 
 
 class Save:
-    def __init__(self, data: bytes):
+    def __init__(self, data: bytes, max_hp=MAX_HP):
         _need(data[0x28:0x2C] == b"War1" and bytes(data[0x2C:0x30]) in _FORMATS, "err.save_format")
         self._level_size, self._slots = _FORMATS[bytes(data[0x2C:0x30])]
         self._state_at = _LEVEL + self._level_size
@@ -83,6 +82,7 @@ class Save:
         _need(len(data) == self._effects_at + _EFFECT * 100
               and struct.unpack_from("<I", data, 0x20)[0] == checksum(data), "err.save_format")
         self._raw = bytearray(data)
+        self._max_hp = tuple(max_hp[:len(MAX_HP)])
         _need(self.race in (0, 1), "err.save_format")
         # the objectives as the game wrote them: where they start and how long they are. Offset 0 is the game's
         # built-in text, and a text lies after the level's header and ends inside the level description
@@ -186,8 +186,8 @@ class Save:
     def set_hp(self, slot: int, hp: int) -> None:
         at = self._entity(slot)
         kind = self._raw[at + 0x1B]
-        _need(kind < len(MAX_HP), "err.save_building")
-        _need(1 <= hp <= MAX_HP[kind], "err.save_hp", limit=MAX_HP[kind])
+        _need(kind < len(self._max_hp), "err.save_building")
+        _need(1 <= hp <= self._max_hp[kind], "err.save_hp", limit=self._max_hp[kind])
         self._put16(at + 0x16, hp)
 
     @_whole
@@ -327,7 +327,7 @@ class Save:
         self._raw[at + 6] = 1
         self._put16(at + 0x0E, 0x300)
         self._put16(at + 0x10, 0x480)
-        self._put16(at + 0x16, MAX_HP[kind])
+        self._put16(at + 0x16, self._max_hp[kind])
         self._raw[at + 0x1B:at + 0x22] = bytes((kind, kind, 2 * kind + 1, 0, 2, 31, 31))
         for field in (0x3A, 0x42, 0x52):
             self._put32(at + field, _NONE)

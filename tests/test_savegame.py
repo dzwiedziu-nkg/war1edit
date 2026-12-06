@@ -348,3 +348,15 @@ def test_real_saves_of_patched_games_round_trip_and_crossed_ones_are_refused():
     for name in ("crossed-short", "crossed-long"):  # the game refuses these two as well
         with pytest.raises(InstallError):
             Save((REAL / f"{name}.sav").read_bytes())
+
+
+def test_hit_points_follow_the_numbers_of_the_game_the_save_is_from(fake_save):
+    from war1edit.savegame import MAX_HP
+    footman = next(u for u in Save(fake_save).units() if u.type == 0 and u.owner == 0)
+    with pytest.raises(InstallError):
+        Save(fake_save).set_hp(footman.slot, 75)
+    changed = Save(fake_save, max_hp=[75, *MAX_HP[1:]])  # a game whose footman was given 75
+    changed.set_hp(footman.slot, 75)
+    assert next(u for u in changed.units() if u.slot == footman.slot).hp == 75
+    with pytest.raises(InstallError):
+        changed.set_hp(footman.slot, 76)

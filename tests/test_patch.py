@@ -268,3 +268,20 @@ def test_a_hero_of_the_computers_may_die_without_ending_the_game(exe):
     assert patch_state(exe) == {"heroes", "pictures", "medivh", "units", "level"}
     set_patches(exe, set())
     assert exe.read_bytes() == stock
+
+
+CASTLE = "9326b346a03d4e6e10002408a003c49701a798ddbea87ff3cc1854f716a35a9a"  # Codex's research, rebuilt in DOSBox
+CASTLE_AND_ALL = "9c2807e144fed345f3535c61cbc030821a80a36584578dd04fb7c639d43e623b"  # the same, with the other five
+
+
+def test_the_castle_patch_goes_on_alone_and_with_every_other(exe):
+    stock = exe.read_bytes()
+    set_patches(exe, {"castle"})
+    assert hashlib.sha256(exe.read_bytes()).hexdigest() == CASTLE and patch_state(exe) == {"castle"}
+    assert len(exe.read_bytes()) == len(stock)
+    everything = {"pictures", "medivh", "heroes", "castle", "units", "level"}
+    set_patches(exe, everything)  # as tried in DOSBox: a Peasant built a Keep where a Spire had stood
+    assert patch_state(exe) == everything
+    assert hashlib.sha256(exe.read_bytes()).hexdigest() == CASTLE_AND_ALL
+    set_patches(exe, set())
+    assert exe.read_bytes() == stock

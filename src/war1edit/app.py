@@ -24,12 +24,14 @@ from .install import (HEROES, InstallError, SlotInfo, _replace_file, backup_path
                       install_many, installed_scenarios, original_levels, restore_all, restore_slot, slot_infos)
 from .level import (BRIEFING_MAX, LEVEL_MAX, OBJECTIVES_MAX, UNITS_MAX, LevelError, ai_preset, build_info,
                     encode_text, header_settings, races, read_level, slot_number, slot_race, tileset_of, victory_rule)
-from .patch import (LEVEL_PATCHED, MEDIVH, NEEDS, PATCHES, UNITS_PATCHED, find_exe, outdated, patch_state,
-                    set_patches)
+from .patch import (LEVEL_PATCHED, MEDIVH, NEEDS, PATCHES, UNITS_PATCHED, find_exe, original_stats, outdated,
+                    patch_state, read_stats, restore, set_patches, set_stats)
 from .patch import backup_path as patch_backup  # install.backup_path is the one of DATA.WAR
 from .play import PlayError, dosbox_command, play
 from .pud import PudError
-from .savegame import ORDINARY, Save
+from .savegame import MAX_HP, ORDINARY, Save
+from .stats import TABLES as STAT_TABLES
+from .stats import VIEWS as STAT_VIEWS
 from .scenario import (AI_LEVELS, GOLD_MAX, GOLD_MINE, GOLD_STEP, HEROES_MAX, MAP, PLAYERS, UPGRADE_MAX,
                        VICTORIES, Scenario, ScenarioError, Unit)
 from .terrain import Terrain
@@ -174,6 +176,7 @@ class App(tk.Tk):
                            ("menu.game.restore_slot", g(self._cmd_restore_slot)),
                            ("menu.game.restore_all", g(self._cmd_restore_all)), None,
                            ("menu.game.patches", g(self._cmd_patches)),
+                           ("menu.game.stats", g(self._cmd_stats)),
                            ("menu.game.edit_save", g(self._cmd_edit_save)))),
         )
         for title, items in menus:
@@ -1283,14 +1286,14 @@ class App(tk.Tk):
         if not self._ask(t("restore.all.confirm")):
             return
         if not backup_path(data_war).exists():
-            set_patches(exe, set())
+            restore(exe)
             self._info(t("restore.exe_only", path=backup_path(data_war)))
             return
         restore_all(data_war)
         self.slots = slot_infos(data_war)
         try:
             if patched:
-                set_patches(exe, set())
+                restore(exe)
         except InstallError as e:
             self._info(t("restore.data_only", reason=e))
             return
@@ -1347,6 +1350,113 @@ class App(tk.Tk):
         set_patches(exe, wanted)
         self._info(t("patches.done"))
 
+    def _cmd_stats(self) -> None:
+        self._need_game()
+        exe = find_exe(Path(self.cfg["game_dir"]))
+        now = read_stats(exe)
+        wanted = self._edit_stats(now, original_stats(exe))
+        if wanted is None or wanted == now:
+            return
+        set_stats(exe, wanted)
+        self._info(t("stats.done"))
+
+    def _edit_stats(self, now: dict[str, list[int]], originals: dict[str, list[int]] | None):
+        """Modal tables of the game's numbers; the numbers as changed when accepted, else None."""
+        window = self._modal(t("dialog.stats.title"))
+        numbers = {key: list(column) for key, column in now.items()}
+        # named, so that each has one place in Tk whatever the dialog looks like
+        values = {key: tk.StringVar(window, "", name=f"stats.{key}") for key in STAT_TABLES}
+        accepted: list[bool] = []
+        lists: list[ttk.Treeview] = []
+        ttk.Label(window, text=t("stats.note"), wraplength=860, justify="left", padding=8).pack(fill="x")
+        book = ttk.Notebook(window)
+        book.pack(fill="both", expand=True, padx=8)
+
+        def shown(key, i):
+            was = numbers[key][i] if originals is None else originals[key][i]
+            return str(numbers[key][i]) if was == numbers[key][i] else f"{numbers[key][i]} ({was})"
+
+        def chosen(tree):
+            return int(tree.selection()[0]) if tree.selection() else None
+
+        def picked(tree, view):
+            """The chosen row's numbers in the fields; a field stays empty where the row has no such number."""
+            row = chosen(tree)
+            for key, cells in view.columns.items():
+                values[key].set(str(numbers[key][cells[row]]) if row in cells else "")
+                tree.fields[key].configure(state="normal" if row in cells else "disabled")
+
+        def refresh():
+            for tree, view in zip(lists, STAT_VIEWS):
+                for row, name in view.rows.items():
+                    tree.item(str(row), values=(name, *(shown(key, cells[row]) if row in cells else ""
+                                                        for key, cells in view.columns.items())))
+                picked(tree, view)
+
+        def put(tree, view):
+            row = chosen(tree)
+            try:
+                if row is None:
+                    raise InstallError("err.stats_pick")
+                new = {}
+                for key, cells in view.columns.items():
+                    if row in cells:
+                        table = STAT_TABLES[key]
+                        new[key] = self._number(values[key].get(), t(f"stats.{key}"), table.lo, table.hi)
+                        table.check(new[key])
+            except (InstallError, ScenarioError) as e:
+                messagebox.showerror(t("app.title"), str(e), parent=window)
+                return
+            for key, value in new.items():
+                numbers[key][view.columns[key][row]] = value
+            refresh()
+
+        def back():
+            for key in numbers:
+                numbers[key][:] = originals[key]
+            refresh()
+
+        def accept():
+            accepted.append(True)
+            window.destroy()
+
+        for view in STAT_VIEWS:
+            tab = ttk.Frame(book, padding=4)
+            book.add(tab, text=t(f"stats.tab.{view.name}"))
+            tree = ttk.Treeview(tab, columns=("name", *view.columns), show="headings", height=14, selectmode="browse")
+            tree.heading("name", text=t(f"stats.name.{view.name}"))
+            tree.column("name", width=200)
+            for key in view.columns:
+                tree.heading(key, text=t(f"stats.{key}"))
+                tree.column(key, width=84, anchor="e")
+            for row in view.rows:
+                tree.insert("", "end", iid=str(row))
+            bar = ttk.Scrollbar(tab, command=tree.yview)
+            tree.configure(yscrollcommand=bar.set)
+            tree.grid(row=0, column=0, sticky="nsew")
+            bar.grid(row=0, column=1, sticky="ns")
+            tab.columnconfigure(0, weight=1)
+            tab.rowconfigure(0, weight=1)
+            line = ttk.Frame(tab)
+            line.grid(row=1, column=0, columnspan=2, sticky="w", pady=(6, 0))
+            tree.fields = {}
+            for k, key in enumerate(view.columns):  # five to a row
+                ttk.Label(line, text=t(f"stats.{key}") + ":").grid(row=k // 5, column=2 * (k % 5), sticky="e", pady=2)
+                tree.fields[key] = ttk.Entry(line, textvariable=values[key], width=7)
+                tree.fields[key].grid(row=k // 5, column=2 * (k % 5) + 1, padx=(2, 10))
+            ttk.Button(line, text=t("stats.set"), command=lambda tree=tree, view=view: put(tree, view)).grid(
+                row=0, column=10)
+            ttk.Label(tab, text=t(f"stats.about.{view.name}"), wraplength=840, justify="left").grid(
+                row=2, column=0, columnspan=2, sticky="w", pady=(6, 0))
+            tree.bind("<<TreeviewSelect>>", lambda event, tree=tree, view=view: picked(tree, view))
+            lists.append(tree)
+        refresh()
+        row = self._buttons(window, accept)
+        ttk.Button(row, text=t("stats.originals"), command=back,
+                   state="normal" if originals else "disabled").pack(side="left")
+        self._run_modal(window, lists[0])
+        return numbers if accepted else None
+
     def _cmd_edit_save(self) -> None:
         self._need_game()
         path = filedialog.askopenfilename(parent=self, initialdir=self.cfg["game_dir"],
@@ -1358,7 +1468,10 @@ class App(tk.Tk):
             before = path.read_bytes()
         except OSError as e:
             raise InstallError("err.io", path=path, reason=e) from None
-        save = Save(before)
+        max_hp = MAX_HP
+        with contextlib.suppress(InstallError):  # the hit points of the game the save lies in, if they were changed
+            max_hp = read_stats(find_exe(path.parent))["hp"]
+        save = Save(before, max_hp)
         if not self._edit_save(save) or save.to_bytes() == before:
             return
         backup = path.with_name(path.name + SAVE_BEFORE)
@@ -1467,7 +1580,7 @@ class App(tk.Tk):
 
         self._buttons(window, accept)
         window.bind("<Return>", accept)
-        ttk.Label(window, text=t("dialog.patches.hint"), wraplength=560, padding=8, justify="left").pack(anchor="w")
+        ttk.Label(window, text=t("dialog.patches.hint"), wraplength=900, padding=8, justify="left").pack(anchor="w")
         for name, need in NEEDS.items():  # ticking a patch ticks what it needs; unticking that unticks it
             ticks[name].trace_add("write", lambda *_, name=name, need=need: ticks[name].get() and ticks[need].set(True))
             ticks[need].trace_add("write", lambda *_, name=name, need=need: ticks[need].get() or ticks[name].set(False))
@@ -1475,7 +1588,7 @@ class App(tk.Tk):
         for name, ticked in ticks.items():
             boxes.append(ttk.Checkbutton(window, text=t(f"patch.{name}"), variable=ticked))
             boxes[-1].pack(anchor="w", padx=8, pady=(8, 0))
-            ttk.Label(window, text=t(f"patch.{name}.about"), wraplength=540, justify="left").pack(anchor="w", padx=28)
+            ttk.Label(window, text=t(f"patch.{name}.about"), wraplength=880, justify="left").pack(anchor="w", padx=28)
         self._run_modal(window, boxes[0])
         return chosen[0] if chosen else None
 

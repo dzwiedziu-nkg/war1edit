@@ -41,6 +41,9 @@ jako mapę WarCraft II.
 - **Zapisy gry.** **Gra → Edytuj zapis gry…** otwiera plik `SAVE?.SAV` gry i zmienia złoto i drewno
   gracza, życie i manę jednostek, tekst celów, odkrywa mapę, a z oznaczeniem „do sprawdzenia”
   także przenosi, usuwa, dodaje i przejmuje jednostki. Szczegóły niżej.
+- **Statystyki jednostek.** **Gra → Statystyki jednostek…** zmienia liczby samej gry: życie, pancerz,
+  obrażenia, zasięg, cenę i czas budowy każdej jednostki i budynku, zasięg czarów, czas i cenę
+  badań oraz to, ile daje każdy poziom broni i tarcz. Szczegóły niżej.
 - **Pakiety kampanii.** **Plik → Eksportuj kampanię…** zapisuje wszystkie zmienione misje zainstalowane
   w grze w jednym pliku `.w1c`, który można udostępnić. **Gra → Zainstaluj kampanię…** wyświetla
   listę slotów, zaznacza zmienione misje i pokazuje ostrzeżenia. Po potwierdzeniu instaluje całą kampanię.
@@ -205,7 +208,40 @@ jednostkę, która idzie, pracuje, walczy albo jest pod czarem. Po zmianie wczyt
 Otwierane są także gry zapisane z łatkami **Do 712 jednostek** i **Większe poziomy**: ich pliki są
 dłuższe, z 712 miejscami na jednostki, i wracają na dysk w tej samej postaci. Nieobsługiwane:
 gry sieciowe oraz wszystko, czego zapis nie przechowuje, na przykład rozmiar mapy i statystyki
-jednostek. Życie jest ograniczone do wartości z oryginalnej gry.
+jednostek. Życie jest ograniczone do wartości z gry, w której katalogu leży zapis (zob. **Statystyki
+jednostek** niżej), a gdy jej WAR.EXE nie jest edytorowi znany, do oryginalnych.
+
+## Statystyki jednostek
+
+**Gra → Statystyki jednostek…** pokazuje liczby, które gra trzyma dla swoich jednostek, i pozwala je
+zmienić:
+
+- **Jednostki:** życie, pancerz, obrażenia, obrażenia przebijające, zasięg ataku (u strzelających
+  i czarujących), czas szkolenia, złoto i drewno oraz tempo zaniku przyzwanego stwora.
+- **Budynki:** życie, pancerz, czas budowy, złoto i drewno; cena drogi i muru.
+- **Czary:** zasięg czarów rzucanych w cel.
+- **Badania:** czas każdego badania i cena badań czarów.
+- **Broń i tarcze:** ile daje każdy poziom ulepszenia oraz cena pierwszego i drugiego zakupu
+  badania broni, tarcz albo wierzchowców.
+
+Gra trzyma te liczby w swoim programie, `WAR.EXE` (tylko wersja z GOG), tam, gdzie zmieniał je też
+edytor jednostek Blizzarda z 1995 roku. Obowiązują więc w całej grze: w każdej misji, w oryginalnej
+kampanii, u każdego gracza. Plik scenariusza ani kampanii ich nie przenosi. Zmieniona wartość ma
+oryginalną w nawiasie; **Oryginalne wartości** przywraca wszystkie, tak samo jak **Przywróć
+oryginalną grę…**. Oryginalny plik zostaje obok jako `WAR.EXE.war1edit-orig`.
+
+- Trafienie zabiera obrażenia (plus premia broni) pomniejszone o pancerz celu (plus premia tarczy),
+  a do tego obrażenia przebijające; najwięcej 255. Część ciosów chybia. Katapulta rani obszarowo
+  liczbą katapulty ludzi u obu ras.
+- Czas jest w krokach gry, od 1 do 254: szkolenie albo badanie ustawione na 255 nigdy się nie kończy.
+- Zapisana gra zachowuje życie, które miały jej jednostki i budynki. Gdy maksimum jest teraz
+  niższe, pasek wychodzi poza ramkę; notatki Blizzarda nazywają to wadą kosmetyczną.
+- W grze sieciowej obaj gracze muszą mieć te same liczby; gra tego nie sprawdza.
+- Poza oknem zostają: koszty many, szybkość ruchu, zasięg widzenia, wyżywienie z farmy, złoto
+  i drewno z jednego kursu.
+- Sprawdzone w grze przez edytor: zmieniona cena piechura na przycisku koszar, zmienione życie
+  budynku, zmieniona cena zamku pokazana i pobrana. Zmienione obrażenia, pancerz, zasięg, czasy,
+  cenę badania i premię broni widziano w grze przy rozpoznawaniu tabel.
 
 ## Co trzeba wiedzieć
 
@@ -259,6 +295,12 @@ jednostek. Życie jest ograniczone do wartości z oryginalnej gry.
   instalacji scenariusza albo po zatwierdzeniu okna **Łatki gry…**. Oryginalny WAR.EXE zostaje obok
   jako `WAR.EXE.war1edit-orig`; łatkę zdejmuje odznaczenie jej albo **Przywróć oryginalną grę…**.
   Łatki działają w każdej grze uruchomionej z tego katalogu, także w kampanii.
+- **Zniszczony zamek.** Gracz, który stracił ratusz, może kazać robotnikowi odbudować go w tym
+  samym miejscu: budowle zaawansowane, potem „rebuild the town hall” (scenariusz musi zezwalać na
+  ratusz). Oryginalna gra stawia tam zawsze zwykły ratusz, także gdy stał tam Stormwind Keep albo
+  Blackrock Spire. Z łatką gry **Zamek odbudowuje się jako zamek** po zamku staje zamek rasy
+  robotnika, za cenę i w czasie zamku: 2500 złota i 2000 drewna, chyba że **Statystyki jednostek**
+  mówią inaczej. Sprawdzone w grze, także z zapisem i wczytaniem po drodze.
 - **Które postacie słuchają rozkazów.** Jako jednostki gracza Lothar i stwory z lochów (ogr, pająk,
   szlam, żywiołak ognia, skorpion, rozbójnik, szkielet, demon) mają przyciski ruchu, stopu i ataku
   jak zwykli żołnierze. Griselda i Garona mają tylko ruch i stop: gra nie ma dla nich ataku. Medivh

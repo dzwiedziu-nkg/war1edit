@@ -612,7 +612,7 @@ def test_the_patch_dialog_shows_what_is_on(app, game_dir, tmp_path):
 
     seen = []
     app.after(400, untick_and_accept)
-    assert app._choose_patches({"pictures"}) == set() and seen == [[True, False, False, False, False]]
+    assert app._choose_patches({"pictures"}) == set() and seen == [[True, False, False, False, False, False]]
 
 
 def test_restore_says_what_it_could_not_restore(app, game_dir, tmp_path, monkeypatch):
@@ -1339,3 +1339,75 @@ def test_typed_cells_of_a_save_are_shown_and_odd_digits_are_refused(app, game_di
     app._cmd_edit_save()
     assert labels == [True, True, True] and seen == [t("err.number", what=t("save.cell"), lo=0, hi=63)]
     assert not app.problems
+
+
+def _stats_dialog(app):
+    """The open dialog of unit statistics: its buttons by their text and the lists of its tabs."""
+    dialog = next(w for w in app.winfo_children() if isinstance(w, tk.Toplevel))
+    found, queue = [], [dialog]
+    while queue:
+        widget = queue.pop(0)
+        found.append(widget)
+        queue += widget.winfo_children()
+    return (dialog, [w for w in found if isinstance(w, ttk.Button)], [w for w in found if isinstance(w, ttk.Treeview)])
+
+
+def test_unit_statistics_are_changed_from_the_menu(app, game_dir, tmp_path, monkeypatch):
+    import shutil
+    from war1edit.i18n import t
+    from war1edit.patch import read_stats
+    copy = tmp_path / "game"
+    shutil.copytree(game_dir / "DATA", copy / "DATA")
+    shutil.copy(game_dir / "WAR.EXE", copy / "WAR.EXE")
+    exe = copy / "WAR.EXE"
+    stock = exe.read_bytes()
+    app.deiconify()
+    app.open_game(copy)
+    said, failed = [], []
+    monkeypatch.setattr(app, "_info", said.append)
+    monkeypatch.setattr("war1edit.app.messagebox.showerror", lambda title, message, **kw: failed.append(message))
+    # an exception in a step or in a button's command must fail the test, not leave the dialog waiting
+    monkeypatch.setattr(app, "report_callback_exception", lambda kind, value, trace: failed.append(value))
+
+    def run(steps):
+        def step():
+            dialog, buttons, lists = _stats_dialog(app)
+            try:
+                steps(dialog, lambda text: [b for b in buttons if b.cget("text") == text][0].invoke(), lists)
+            finally:
+                app.after(300, lambda: dialog.winfo_exists() and dialog.destroy())
+        app.after(400, step)
+        app._cmd_stats()
+
+    def change(dialog, press, lists):
+        units, buildings = lists[:2]
+        assert units.set("0", "name") == "Footman" and units.set("0", "hp") == "60"
+        assert buildings.set("40", "name") == "Town Hall (human)" and not units.exists("40")
+        units.selection_set("0")
+        dialog.update()
+        assert (app.getvar("stats.hp"), app.getvar("stats.gold")) == ("60", "400")
+        app.setvar("stats.hp", "75")
+        app.setvar("stats.gold", "455")  # the game keeps gold in tens
+        press(t("stats.set"))
+        assert failed and units.set("0", "hp") == "60"  # refused whole
+        failed.clear()
+        app.setvar("stats.gold", "450")
+        press(t("stats.set"))
+        assert units.set("0", "hp") == "75 (60)" and units.set("0", "gold") == "450 (400)"
+        press(t("button.ok"))
+
+    run(change)
+    assert not failed and said == [t("stats.done")]
+    assert read_stats(exe)["hp"][0] == 75 and read_stats(exe)["gold"][0] == 450
+
+    def back(dialog, press, lists):
+        assert lists[0].set("0", "hp") == "75 (60)"
+        press(t("stats.originals"))
+        assert lists[0].set("0", "hp") == "60"
+        press(t("button.ok"))
+
+    run(back)
+    assert not failed and exe.read_bytes() == stock
+    said.clear()
+    run(lambda dialog, press, lists: press(t("button.cancel")))
+    assert not said and not failed and exe.read_bytes() == stock  # nothing changed, nothing written

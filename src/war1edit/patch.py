@@ -8,6 +8,7 @@ from itertools import combinations, product
 from pathlib import Path
 from struct import pack
 
+from . import stats
 from .install import BACKUP_SUFFIX, InstallError, _replace_file
 
 STOCK = "1e966220bf09ab007c49c5ea5ebc42eb494f5cf2f74f894d3969b6115df8d8a9"
@@ -150,6 +151,26 @@ PATCHES = {
         "7507"         # e1d5 jnz e1de                    a computer's: an ordinary death
         "e860150000"   # e1d7 call 1f73c                  the defeat, as before
         "31c0")),),    # e1dc xor eax, eax                and on, past the question about Griselda
+    # A worker rebuilds a destroyed hall as a Town Hall, even where a Stormwind Keep or a Blackrock Spire stood.
+    # Now the game remembers, in a spare byte per owner of the block a saved game holds (D+0E7C), whether the
+    # player's last hall was a castle, and the rebuild button and the worker's order add 8 to the type then.
+    # The helpers sit in the zeros after the version text and reach data from an address a stock routine
+    # returns, so no relocation is added. Codex's research of 2026-12-06, with the assembly in the notes.
+    "castle": ((0x165C7, bytes.fromhex("31db8a581e"), bytes.fromhex("e8b0460000")),  # a hall is finished
+               (0x1AC7C, bytes(95), bytes.fromhex(
+                   # 827c remember: for a player's hall (controller 0), 0 for a town hall and 8 for a castle
+                   "508a481be88f9a010080bc180c56ffff00750c80e110d0e9888c18fc63ffff58c3"
+                   # 829d a new game clears the five bytes, a restored one keeps what its save held
+                   "85c07513e86e9a01008990fc63ffff88900064ffff31c0e94bbaffff"
+                   # 82b9 the rebuild button is shown: its two parameters become 40 and 41 plus player 0's byte
+                   "52e8559a01008a90fc63ffff80c22888908e95fffffec288900696ffff5a6a0158c3")),
+               (0x1C118, bytes.fromhex("e8e7a5ffff"), bytes.fromhex("e880ebffff")),  # a new or restored game
+               # the worker's order: 40, plus 1 for a Peon, plus the byte of the worker's owner
+               (0x23D7C, bytes.fromhex("8a461b240125ff0000000f95c025ff00000083c0288804240fb6f831c08a461e89fbba01000000"),
+                bytes.fromhex("e8930901000fb6561e8a8410fc63ffff04288a5e1b80e30100d80fb6f888042489d089fb6a015a")),
+               (0x2A5AA, bytes.fromhex("b801000000"), bytes.fromhex("e90a07ffff")),  # the button is shown
+               # a castle being built is drawn with the town hall's scaffolding instead of a footman
+               (0x4726E, bytes(3), bytes.fromhex("400041"))),
     "units": _units(),
     "level": _LEVEL,
 }
@@ -199,7 +220,8 @@ def _take_out(blob: bytearray, edits) -> bool:
 
 
 def _read(exe: Path) -> tuple[bytearray, set[str], bool]:
-    """The stock bytes of a recognised file, the patches it has on, and whether any is an earlier editor's."""
+    """A recognised file with its patches taken out (stock but for the numbers of units, which stay as they are),
+    the patches it has on, and whether any is an earlier editor's."""
     try:
         blob = exe.read_bytes()
     except OSError as e:
@@ -210,7 +232,7 @@ def _read(exe: Path) -> tuple[bytearray, set[str], bool]:
                 continue  # e.g. bigger levels without the object the units patch adds: a broken game, not ours
             for edits in product(*((PATCHES[name], *OLDER.get(name, ())) for name in on)):
                 stock = bytearray(blob)
-                if all(_take_out(stock, e) for e in reversed(edits)) and hashlib.sha256(stock).hexdigest() == STOCK:
+                if all(_take_out(stock, e) for e in reversed(edits)) and stats.program(stock) == stats.PROGRAM:
                     return stock, set(on), any(e is not PATCHES[name] for name, e in zip(on, edits))
     raise InstallError("err.unknown_exe", path=exe)  # also a patch only partly on: somebody else's change
 
@@ -228,12 +250,49 @@ def set_patches(exe: Path, wanted: set[str] | None = None) -> None:
     """Puts on exactly the wanted patches, in their present form; None renews the ones that are on."""
     stock, on, _ = _read(exe)
     wanted = on if wanted is None else wanted
+    _write(exe, stock, stock, wanted | {NEEDS[name] for name in wanted if name in NEEDS})
+
+
+def _write(exe: Path, before: bytearray, plain: bytearray, wanted: set[str]) -> None:
+    """Keeps the file as it was without patches beside it, once, then writes it anew with the wanted patches."""
     backup = backup_path(exe)
     if not backup.exists():
-        _replace_file(backup, bytes(stock))
-    wanted = wanted | {NEEDS[name] for name in wanted if name in NEEDS}
-    blob = bytearray(stock)
+        _replace_file(backup, bytes(before))
+    blob = bytearray(plain)
     for name in PATCHES:
         if name in wanted:
             _put(blob, PATCHES[name])
     _replace_file(exe, bytes(blob))
+
+
+def restore(exe: Path) -> None:
+    """The game as sold: no patches, and its own numbers of units when they are known."""
+    before, _, _ = _read(exe)
+    plain = bytearray(before)
+    stats.write(plain, original_stats(exe) or stats.read(before))
+    _write(exe, before, plain, set())
+
+
+def read_stats(exe: Path) -> dict[str, list[int]]:
+    return stats.read(_read(exe)[0])
+
+
+def original_stats(exe: Path) -> dict[str, list[int]] | None:
+    """The numbers of the game as sold: this file's while it still has them, else those of the copy kept beside
+    it. None when neither is the file as sold, as after another tool changed the numbers first."""
+    candidates = [bytes(_read(exe)[0])]
+    if backup_path(exe).exists():
+        candidates.append(backup_path(exe).read_bytes())
+    return next((stats.read(blob) for blob in candidates if hashlib.sha256(blob).hexdigest() == STOCK), None)
+
+
+def set_stats(exe: Path, numbers: dict[str, list[int]] | None) -> None:
+    """Writes the numbers into the game, leaving its patches as they are; None brings the game's own back."""
+    before, on, _ = _read(exe)
+    if numbers is None:
+        numbers = original_stats(exe)
+        if numbers is None:
+            raise InstallError("err.stats_unknown", path=backup_path(exe))
+    plain = bytearray(before)
+    stats.write(plain, numbers)
+    _write(exe, before, plain, on)
