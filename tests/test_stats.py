@@ -51,19 +51,55 @@ def test_a_number_the_game_cannot_hold_is_refused(exe):
         assert exe.read_bytes() == stock
 
 
-def test_numbers_changed_by_another_tool_are_read_but_the_originals_are_then_unknown(exe):
+def test_numbers_changed_by_another_tool_count_as_the_games_own(exe):
+    from war1edit.patch import restore
     blob = bytearray(exe.read_bytes())
     at = TABLES["hp"].at[0]
     blob[at:at + 2] = (77).to_bytes(2, "little")
     exe.write_bytes(blob)
-    assert read_stats(exe)["hp"][0] == 77 and original_stats(exe) is None
-    with pytest.raises(InstallError):
-        set_stats(exe, None)
+    assert read_stats(exe)["hp"][0] == 77 and original_stats(exe)["hp"][0] == 77
+    stats = read_stats(exe)
+    stats["hp"][0] = 98
+    set_patches(exe, {"castle"})
+    set_stats(exe, stats)
+    assert backup_path(exe).read_bytes() == blob and original_stats(exe)["hp"][0] == 77
+    restore(exe)  # the game as it was before the editor: the other tool's number, not ours
+    assert exe.read_bytes() == blob
     other = bytearray(blob)
     other[0x20000] ^= 1  # a byte of the program itself is not a number of ours
     exe.write_bytes(other)
     with pytest.raises(InstallError):
         read_stats(exe)
+
+
+def test_a_number_outside_the_dialogs_limits_stays_and_comes_back(exe):
+    from war1edit.patch import restore
+    stock = exe.read_bytes()
+    set_patches(exe, {"castle"})  # the copy beside the game is made
+    assert read_stats(exe)["reach"][4] == 255 and read_stats(exe)["time"][14] == 0  # no spell; never trained
+    blob = bytearray(exe.read_bytes())
+    for key, i, value in (("reach", 4, 8), ("time", 32, 255)):  # another tool: an order's range, a farm's time
+        blob[TABLES[key].at[i]] = value
+    exe.write_bytes(blob)
+    stats = read_stats(exe)
+    stats["gold"][32] = 600  # the farm's price alone: its time of 255 is not ours to refuse
+    set_stats(exe, stats)
+    assert read_stats(exe)["time"][32] == 255 and read_stats(exe)["gold"][32] == 600
+    set_stats(exe, None)  # the game's own 255 for that order is outside what the dialog takes, and still comes back
+    assert read_stats(exe)["reach"][4] == 255 and patch_state(exe) == {"castle"}
+    exe.write_bytes(blob)
+    restore(exe)
+    assert exe.read_bytes() == stock
+
+
+def test_the_dialog_offers_no_number_the_game_does_not_read():
+    from war1edit.stats import VIEWS
+    units = VIEWS[0].columns
+    # a catapult's shot does the damage of the human catapult's row whoever fired it, and nothing pierces
+    assert 4 in units["damage"] and 5 not in units["damage"] and not {4, 5} & set(units["piercing"])
+    for view in VIEWS:
+        for key, cells in view.columns.items():
+            assert set(cells) <= set(view.rows) and all(0 <= i < len(TABLES[key].at) for i in cells.values())
 
 
 def test_no_patch_touches_a_table_of_numbers():

@@ -52,7 +52,9 @@ PROGRAM = "e5532aecfb674e9d833a92ecc9d251dca90fc37e8ce4322041fb81d67b56a3f2"
 
 _UNITS = {**{kind: name for kind, name in UNIT_NAMES.items() if kind < 32}, 26: "Skeleton (raised)",
           31: "Water Elemental"}
-_ATTACKERS = [kind for kind in _UNITS if kind not in (2, 3, 16, 17, 18)]  # the others have no attack to give numbers
+# who has an attack to give numbers to. A catapult's shot does the damage of the human catapult's row whichever
+# race fired it, and nothing of it pierces.
+_ATTACKERS = [kind for kind in _UNITS if kind not in (2, 3, 4, 5, 16, 17, 18)]
 _BUILDINGS = {kind: name for kind, name in UNIT_NAMES.items() if 32 <= kind < 50}
 _SPELLS = {17: "Healing", 18: "Far Seeing / Dark Vision", 19: "Invisibility", 20: "Raise Dead", 21: "Unholy Armor",
            22: "Water Elemental", 23: "Daemon", 24: "Spiders", 25: "Scorpions", 26: "Rain of Fire",
@@ -76,7 +78,8 @@ class View(NamedTuple):
 
 VIEWS = (
     View("units", dict(sorted(_UNITS.items())), {
-        "hp": _same(_UNITS), "armor": _same(_UNITS), "damage": _same(_ATTACKERS), "piercing": _same(_ATTACKERS),
+        "hp": _same(_UNITS), "armor": _same(_UNITS), "damage": _same((4, *_ATTACKERS)),
+        "piercing": _same(_ATTACKERS),
         "range": _same((4, 5, 8, 9, 10, 11, 12, 13, 14, 31)), "time": _same(range(14)), "gold": _same(range(14)),
         "lumber": _same(range(14)), "decay": _same((21, 24, 26, 28, 31))}),
     View("buildings", {**_BUILDINGS, 52: "Road", 53: "Wall"}, {
@@ -94,15 +97,15 @@ def read(blob: bytes) -> dict[str, list[int]]:
             for key, t in TABLES.items()}
 
 
-def write(blob: bytearray, stats: dict[str, list[int]]) -> None:
+def write(blob: bytearray, stats: dict[str, list[int]], own: dict[str, list[int]]) -> None:
     """Puts the numbers into the file's bytes; all or nothing. A number that changes has to be one its table
-    takes; what the file already holds stays, whatever it is."""
+    takes or the game's `own` one there; what the file already holds stays, whatever it is."""
     now = read(blob)
     for key, t in TABLES.items():
         if len(stats[key]) != len(t.at):
             raise ValueError(key)
-        for value, old in zip(stats[key], now[key]):
-            if value != old:
+        for value, old, original in zip(stats[key], now[key], own[key]):
+            if value not in (old, original):
                 t.check(value)
     for key, t in TABLES.items():
         for at, value in zip(t.at, stats[key]):

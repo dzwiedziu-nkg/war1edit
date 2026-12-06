@@ -1357,15 +1357,16 @@ class App(tk.Tk):
         wanted = self._edit_stats(now, original_stats(exe))
         if wanted is None or wanted == now:
             return
+        if read_stats(exe) != now:  # another window wrote meanwhile: its numbers are not this dialog's to undo
+            raise InstallError("err.stats_changed")
         set_stats(exe, wanted)
         self._info(t("stats.done"))
 
-    def _edit_stats(self, now: dict[str, list[int]], originals: dict[str, list[int]] | None):
-        """Modal tables of the game's numbers; the numbers as changed when accepted, else None."""
+    def _edit_stats(self, now: dict[str, list[int]], originals: dict[str, list[int]]):
+        """Modal tables of the game's numbers; the numbers as changed when accepted, else None. The fields under
+        a table hold the numbers of its chosen row, and go into it when another row is chosen, on Set and on OK."""
         window = self._modal(t("dialog.stats.title"))
         numbers = {key: list(column) for key, column in now.items()}
-        # named, so that each has one place in Tk whatever the dialog looks like
-        values = {key: tk.StringVar(window, "", name=f"stats.{key}") for key in STAT_TABLES}
         accepted: list[bool] = []
         lists: list[ttk.Treeview] = []
         ttk.Label(window, text=t("stats.note"), wraplength=860, justify="left", padding=8).pack(fill="x")
@@ -1373,43 +1374,47 @@ class App(tk.Tk):
         book.pack(fill="both", expand=True, padx=8)
 
         def shown(key, i):
-            was = numbers[key][i] if originals is None else originals[key][i]
+            was = originals[key][i]
             return str(numbers[key][i]) if was == numbers[key][i] else f"{numbers[key][i]} ({was})"
 
-        def chosen(tree):
-            return int(tree.selection()[0]) if tree.selection() else None
-
-        def picked(tree, view):
-            """The chosen row's numbers in the fields; a field stays empty where the row has no such number."""
-            row = chosen(tree)
+        def load(tree, view):
+            """The chosen row's numbers into the fields; a field is shut where the row has no such number."""
+            tree.row = int(tree.selection()[0]) if tree.selection() else None
             for key, cells in view.columns.items():
-                values[key].set(str(numbers[key][cells[row]]) if row in cells else "")
-                tree.fields[key].configure(state="normal" if row in cells else "disabled")
+                tree.values[key].set(str(numbers[key][cells[tree.row]]) if tree.row in cells else "")
+                tree.fields[key].configure(state="normal" if tree.row in cells else "disabled")
+
+        def store(tree, view) -> bool:
+            """The fields into the row they were filled from; False, with the reason said, when a number is bad.
+            A number left as it was is not judged: another tool may have put it there."""
+            try:
+                new = {}
+                for key, cells in view.columns.items():
+                    if tree.row in cells and tree.values[key].get().strip() != str(numbers[key][cells[tree.row]]):
+                        table = STAT_TABLES[key]
+                        new[key] = self._number(tree.values[key].get(), t(f"stats.{key}"), table.lo, table.hi)
+                        table.check(new[key])
+            except (InstallError, ScenarioError) as e:
+                messagebox.showerror(t("app.title"), str(e), parent=window)
+                return False
+            for key, value in new.items():
+                numbers[key][view.columns[key][tree.row]] = value
+            return True
 
         def refresh():
             for tree, view in zip(lists, STAT_VIEWS):
                 for row, name in view.rows.items():
                     tree.item(str(row), values=(name, *(shown(key, cells[row]) if row in cells else ""
                                                         for key, cells in view.columns.items())))
-                picked(tree, view)
+                load(tree, view)
 
-        def put(tree, view):
-            row = chosen(tree)
-            try:
-                if row is None:
-                    raise InstallError("err.stats_pick")
-                new = {}
-                for key, cells in view.columns.items():
-                    if row in cells:
-                        table = STAT_TABLES[key]
-                        new[key] = self._number(values[key].get(), t(f"stats.{key}"), table.lo, table.hi)
-                        table.check(new[key])
-            except (InstallError, ScenarioError) as e:
-                messagebox.showerror(t("app.title"), str(e), parent=window)
+        def picked(tree, view):
+            if tree.selection() == (() if tree.row is None else (str(tree.row),)):
                 return
-            for key, value in new.items():
-                numbers[key][view.columns[key][row]] = value
-            refresh()
+            if store(tree, view):
+                refresh()
+            else:
+                tree.selection_set(str(tree.row))  # back to the row whose number is bad
 
         def back():
             for key in numbers:
@@ -1417,8 +1422,9 @@ class App(tk.Tk):
             refresh()
 
         def accept():
-            accepted.append(True)
-            window.destroy()
+            if all(store(tree, view) for tree, view in zip(lists, STAT_VIEWS)):
+                accepted.append(True)
+                window.destroy()
 
         for view in STAT_VIEWS:
             tab = ttk.Frame(book, padding=4)
@@ -1439,21 +1445,21 @@ class App(tk.Tk):
             tab.rowconfigure(0, weight=1)
             line = ttk.Frame(tab)
             line.grid(row=1, column=0, columnspan=2, sticky="w", pady=(6, 0))
-            tree.fields = {}
+            # named, so that each has one place in Tk whatever the dialog looks like
+            tree.values = {key: tk.StringVar(window, "", name=f"stats.{view.name}.{key}") for key in view.columns}
+            tree.fields, tree.row = {}, None
             for k, key in enumerate(view.columns):  # five to a row
                 ttk.Label(line, text=t(f"stats.{key}") + ":").grid(row=k // 5, column=2 * (k % 5), sticky="e", pady=2)
-                tree.fields[key] = ttk.Entry(line, textvariable=values[key], width=7)
+                tree.fields[key] = ttk.Entry(line, textvariable=tree.values[key], width=7)
                 tree.fields[key].grid(row=k // 5, column=2 * (k % 5) + 1, padx=(2, 10))
-            ttk.Button(line, text=t("stats.set"), command=lambda tree=tree, view=view: put(tree, view)).grid(
-                row=0, column=10)
+            ttk.Button(line, text=t("stats.set"),
+                       command=lambda tree=tree, view=view: store(tree, view) and refresh()).grid(row=0, column=10)
             ttk.Label(tab, text=t(f"stats.about.{view.name}"), wraplength=840, justify="left").grid(
                 row=2, column=0, columnspan=2, sticky="w", pady=(6, 0))
             tree.bind("<<TreeviewSelect>>", lambda event, tree=tree, view=view: picked(tree, view))
             lists.append(tree)
         refresh()
-        row = self._buttons(window, accept)
-        ttk.Button(row, text=t("stats.originals"), command=back,
-                   state="normal" if originals else "disabled").pack(side="left")
+        ttk.Button(self._buttons(window, accept), text=t("stats.originals"), command=back).pack(side="left")
         self._run_modal(window, lists[0])
         return numbers if accepted else None
 

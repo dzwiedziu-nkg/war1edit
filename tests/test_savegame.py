@@ -360,3 +360,7 @@ def test_hit_points_follow_the_numbers_of_the_game_the_save_is_from(fake_save):
     assert next(u for u in changed.units() if u.slot == footman.slot).hp == 75
     with pytest.raises(InstallError):
         changed.set_hp(footman.slot, 76)
+    broken = Save(fake_save, max_hp=[0, *MAX_HP[1:]])  # a game file with no hit points for him: the stock number
+    broken.set_hp(footman.slot, 60)
+    with pytest.raises(InstallError):
+        broken.set_hp(footman.slot, 61)

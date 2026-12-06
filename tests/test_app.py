@@ -1352,22 +1352,20 @@ def _stats_dialog(app):
     return (dialog, [w for w in found if isinstance(w, ttk.Button)], [w for w in found if isinstance(w, ttk.Treeview)])
 
 
-def test_unit_statistics_are_changed_from_the_menu(app, game_dir, tmp_path, monkeypatch):
+def _stats_game(app, game_dir, tmp_path, monkeypatch):
+    """A copy of the game opened in the editor, and `run(steps)`: the statistics dialog driven by
+    `steps(dialog, press, lists)`. What the editor says is in app.said, what goes wrong in app.problems."""
     import shutil
-    from war1edit.i18n import t
-    from war1edit.patch import read_stats
     copy = tmp_path / "game"
     shutil.copytree(game_dir / "DATA", copy / "DATA")
     shutil.copy(game_dir / "WAR.EXE", copy / "WAR.EXE")
-    exe = copy / "WAR.EXE"
-    stock = exe.read_bytes()
     app.deiconify()
     app.open_game(copy)
-    said, failed = [], []
-    monkeypatch.setattr(app, "_info", said.append)
-    monkeypatch.setattr("war1edit.app.messagebox.showerror", lambda title, message, **kw: failed.append(message))
+    app.said, app.problems = [], []
+    monkeypatch.setattr(app, "_info", app.said.append)
+    monkeypatch.setattr("war1edit.app.messagebox.showerror", lambda title, message, **kw: app.problems.append(message))
     # an exception in a step or in a button's command must fail the test, not leave the dialog waiting
-    monkeypatch.setattr(app, "report_callback_exception", lambda kind, value, trace: failed.append(value))
+    monkeypatch.setattr(app, "report_callback_exception", lambda kind, value, trace: app.problems.append(value))
 
     def run(steps):
         def step():
@@ -1378,26 +1376,35 @@ def test_unit_statistics_are_changed_from_the_menu(app, game_dir, tmp_path, monk
                 app.after(300, lambda: dialog.winfo_exists() and dialog.destroy())
         app.after(400, step)
         app._cmd_stats()
+    return copy / "WAR.EXE", run
+
+
+def test_unit_statistics_are_changed_from_the_menu(app, game_dir, tmp_path, monkeypatch):
+    from war1edit.i18n import t
+    from war1edit.patch import read_stats
+    exe, run = _stats_game(app, game_dir, tmp_path, monkeypatch)
+    stock = exe.read_bytes()
 
     def change(dialog, press, lists):
         units, buildings = lists[:2]
         assert units.set("0", "name") == "Footman" and units.set("0", "hp") == "60"
         assert buildings.set("40", "name") == "Town Hall (human)" and not units.exists("40")
+        assert units.set("0", "range") == "" and units.set("8", "range") == "5"  # a footman has no range to change
         units.selection_set("0")
         dialog.update()
-        assert (app.getvar("stats.hp"), app.getvar("stats.gold")) == ("60", "400")
-        app.setvar("stats.hp", "75")
-        app.setvar("stats.gold", "455")  # the game keeps gold in tens
+        assert (app.getvar("stats.units.hp"), app.getvar("stats.units.gold")) == ("60", "400")
+        app.setvar("stats.units.hp", "75")
+        app.setvar("stats.units.gold", "455")  # the game keeps gold in tens
         press(t("stats.set"))
-        assert failed and units.set("0", "hp") == "60"  # refused whole
-        failed.clear()
-        app.setvar("stats.gold", "450")
+        assert app.problems and units.set("0", "hp") == "60"  # refused whole
+        app.problems.clear()
+        app.setvar("stats.units.gold", "450")
         press(t("stats.set"))
         assert units.set("0", "hp") == "75 (60)" and units.set("0", "gold") == "450 (400)"
         press(t("button.ok"))
 
     run(change)
-    assert not failed and said == [t("stats.done")]
+    assert not app.problems and app.said == [t("stats.done")]
     assert read_stats(exe)["hp"][0] == 75 and read_stats(exe)["gold"][0] == 450
 
     def back(dialog, press, lists):
@@ -1407,7 +1414,64 @@ def test_unit_statistics_are_changed_from_the_menu(app, game_dir, tmp_path, monk
         press(t("button.ok"))
 
     run(back)
-    assert not failed and exe.read_bytes() == stock
-    said.clear()
+    assert not app.problems and exe.read_bytes() == stock
+    app.said.clear()
     run(lambda dialog, press, lists: press(t("button.cancel")))
-    assert not said and not failed and exe.read_bytes() == stock  # nothing changed, nothing written
+    assert not app.said and not app.problems and exe.read_bytes() == stock  # nothing changed, nothing written
+
+
+def test_a_typed_statistic_is_kept_without_set_and_stays_in_its_own_row(app, game_dir, tmp_path, monkeypatch):
+    from war1edit.i18n import t
+    from war1edit.patch import read_stats
+    exe, run = _stats_game(app, game_dir, tmp_path, monkeypatch)
+    stock = read_stats(exe)
+
+    def change(dialog, press, lists):
+        units, buildings = lists[:2]
+        units.selection_set("0")
+        dialog.update()
+        buildings.selection_set("32")  # a farm in the other tab: its numbers are not the footman's
+        dialog.update()
+        assert app.getvar("stats.units.hp") == "60" and app.getvar("stats.buildings.hp") == "400"
+        app.setvar("stats.units.damage", "11")
+        units.selection_set("1")  # on to the grunt: what was typed for the footman is his
+        dialog.update()
+        assert units.set("0", "damage") == "11 (9)" and app.getvar("stats.units.damage") == "9"
+        app.setvar("stats.units.armor", "x")
+        units.selection_set("6")  # a bad number keeps its row chosen until it is put right
+        dialog.update()
+        assert app.problems and units.selection() == ("1",)
+        app.problems.clear()
+        app.setvar("stats.units.armor", "3")
+        app.setvar("stats.buildings.gold", "550")
+        press(t("button.ok"))  # and what is typed and not yet set counts too
+
+    run(change)
+    now = read_stats(exe)
+    assert not app.problems and app.said == [t("stats.done")]
+    assert (now["damage"][0], now["armor"][1], now["gold"][32]) == (11, 3, 550)
+    assert (now["hp"][0], now["gold"][0], now["time"][0]) == (60, 400, 60)  # the footman got nothing of the farm's
+    changed = [(key, i) for key in now for i in range(len(now[key])) if now[key][i] != stock[key][i]]
+    assert sorted(changed) == [("armor", 1), ("damage", 0), ("gold", 32)]
+
+
+def test_statistics_another_window_changed_meanwhile_are_not_overwritten(app, game_dir, tmp_path, monkeypatch):
+    from war1edit.i18n import t
+    from war1edit.install import InstallError
+    from war1edit.patch import read_stats, set_stats
+    exe, run = _stats_game(app, game_dir, tmp_path, monkeypatch)
+
+    def change(dialog, press, lists):
+        other = read_stats(exe)
+        other["hp"][0] = 75
+        set_stats(exe, other)  # somebody else, while this dialog is open
+        lists[0].selection_set("1")
+        dialog.update()
+        app.setvar("stats.units.gold", "500")
+        press(t("button.ok"))
+
+    monkeypatch.setattr(app, "report_callback_exception", lambda kind, value, trace: app.problems.append(str(value)))
+    with pytest.raises(InstallError) as refused:
+        run(change)
+    assert refused.value.key == "err.stats_changed"
+    assert read_stats(exe)["hp"][0] == 75 and read_stats(exe)["gold"][1] == 400

@@ -266,10 +266,10 @@ def _write(exe: Path, before: bytearray, plain: bytearray, wanted: set[str]) -> 
 
 
 def restore(exe: Path) -> None:
-    """The game as sold: no patches, and its own numbers of units when they are known."""
+    """The game as it was before the editor: no patches, and the numbers of units it had then."""
     before, _, _ = _read(exe)
     plain = bytearray(before)
-    stats.write(plain, original_stats(exe) or stats.read(before))
+    stats.write(plain, original_stats(exe), original_stats(exe))
     _write(exe, before, plain, set())
 
 
@@ -277,22 +277,21 @@ def read_stats(exe: Path) -> dict[str, list[int]]:
     return stats.read(_read(exe)[0])
 
 
-def original_stats(exe: Path) -> dict[str, list[int]] | None:
-    """The numbers of the game as sold: this file's while it still has them, else those of the copy kept beside
-    it. None when neither is the file as sold, as after another tool changed the numbers first."""
-    candidates = [bytes(_read(exe)[0])]
-    if backup_path(exe).exists():
-        candidates.append(backup_path(exe).read_bytes())
-    return next((stats.read(blob) for blob in candidates if hashlib.sha256(blob).hexdigest() == STOCK), None)
+def original_stats(exe: Path) -> dict[str, list[int]]:
+    """The numbers the game had before the editor first changed it: those of the copy kept beside it, and the
+    file's own while there is no copy yet."""
+    backup = backup_path(exe)
+    if backup.exists():
+        blob = backup.read_bytes()
+        if stats.program(blob) == stats.PROGRAM:
+            return stats.read(blob)
+    return read_stats(exe)
 
 
 def set_stats(exe: Path, numbers: dict[str, list[int]] | None) -> None:
     """Writes the numbers into the game, leaving its patches as they are; None brings the game's own back."""
     before, on, _ = _read(exe)
-    if numbers is None:
-        numbers = original_stats(exe)
-        if numbers is None:
-            raise InstallError("err.stats_unknown", path=backup_path(exe))
+    own = original_stats(exe)
     plain = bytearray(before)
-    stats.write(plain, numbers)
+    stats.write(plain, own if numbers is None else numbers, own)
     _write(exe, before, plain, on)

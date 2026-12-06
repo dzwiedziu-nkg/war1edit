@@ -227,12 +227,14 @@ zmienić:
 Gra trzyma te liczby w swoim programie, `WAR.EXE` (tylko wersja z GOG), tam, gdzie zmieniał je też
 edytor jednostek Blizzarda z 1995 roku. Obowiązują więc w całej grze: w każdej misji, w oryginalnej
 kampanii, u każdego gracza. Plik scenariusza ani kampanii ich nie przenosi. Zmieniona wartość ma
-oryginalną w nawiasie; **Oryginalne wartości** przywraca wszystkie, tak samo jak **Przywróć
-oryginalną grę…**. Oryginalny plik zostaje obok jako `WAR.EXE.war1edit-orig`.
+w nawiasie tę, którą gra miała, zanim edytor pierwszy raz ją zmienił; **Oryginalne wartości**
+przywraca wszystkie, tak samo jak **Przywróć oryginalną grę…**. Plik z tamtej chwili zostaje obok
+jako `WAR.EXE.war1edit-orig`. Pola pod tabelą mają liczby zaznaczonego wiersza; edytor bierze je,
+gdy zaznaczysz inny wiersz, naciśniesz **Zmień** albo zatwierdzisz okno.
 
 - Trafienie zabiera obrażenia (plus premia broni) pomniejszone o pancerz celu (plus premia tarczy),
-  a do tego obrażenia przebijające; najwięcej 255. Część ciosów chybia. Katapulta rani obszarowo
-  liczbą katapulty ludzi u obu ras.
+  a do tego obrażenia przebijające; najwięcej 255. Część ciosów chybia. Strzał katapulty rani
+  liczbą z wiersza katapulty ludzi, którakolwiek rasa strzela, więc tylko ten wiersz ma tę liczbę.
 - Czas jest w krokach gry, od 1 do 254: szkolenie albo badanie ustawione na 255 nigdy się nie kończy.
 - Zapisana gra zachowuje życie, które miały jej jednostki i budynki. Gdy maksimum jest teraz
   niższe, pasek wychodzi poza ramkę; notatki Blizzarda nazywają to wadą kosmetyczną.
@@ -300,7 +302,10 @@ oryginalną grę…**. Oryginalny plik zostaje obok jako `WAR.EXE.war1edit-orig`
   ratusz). Oryginalna gra stawia tam zawsze zwykły ratusz, także gdy stał tam Stormwind Keep albo
   Blackrock Spire. Z łatką gry **Zamek odbudowuje się jako zamek** po zamku staje zamek rasy
   robotnika, za cenę i w czasie zamku: 2500 złota i 2000 drewna, chyba że **Statystyki jednostek**
-  mówią inaczej. Sprawdzone w grze, także z zapisem i wczytaniem po drodze.
+  mówią inaczej. Sprawdzone w grze, także z zapisem i wczytaniem po drodze. Łatka musi być włączona,
+  póki zamek jeszcze stoi: gra zapisana bez niej po upadku zamku nie wie, co tam stało. Własny test
+  gry na przegraną nadal liczy cenę ratusza, 400 złota i 400 drewna: gracz, któremu zostali sami
+  robotnicy i mniej, niż kosztuje jego zamek, nie zostaje uznany za pokonanego, choć nie odbuduje.
 - **Które postacie słuchają rozkazów.** Jako jednostki gracza Lothar i stwory z lochów (ogr, pająk,
   szlam, żywiołak ognia, skorpion, rozbójnik, szkielet, demon) mają przyciski ruchu, stopu i ataku
   jak zwykli żołnierze. Griselda i Garona mają tylko ruch i stop: gra nie ma dla nich ataku. Medivh

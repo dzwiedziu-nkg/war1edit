@@ -219,13 +219,15 @@ statistics** below), or to the original ones when its WAR.EXE is not one the edi
 
 The game keeps these numbers in its program, `WAR.EXE` (the GOG version only), where Blizzard's own
 unit editor of 1995 changed them too. So they hold for the whole game: every mission, the original
-campaign, every player. A scenario or campaign file does not carry them. A changed value shows the
-original one in brackets; **Original values** brings them all back, and so does **Restore original
-game…**. The original file stays beside the game's as `WAR.EXE.war1edit-orig`.
+campaign, every player. A scenario or campaign file does not carry them. A changed value shows in
+brackets the one the game had before the editor first changed it; **Original values** brings them
+all back, and so does **Restore original game…**. The file as it was then stays beside the game's
+as `WAR.EXE.war1edit-orig`. The fields under a table hold the numbers of the chosen row; they are
+taken when you choose another row, press **Set** or accept the dialog.
 
 - A hit takes the damage (plus the weapon bonus) less the target's armour (plus the shield bonus),
-  and on top of it the piercing damage; 255 at most. Some hits miss. A catapult's blast uses the
-  number of the human catapult for both races.
+  and on top of it the piercing damage; 255 at most. Some hits miss. A catapult's shot does the
+  damage of the human catapult's row, whichever race fired it, so that row alone has the number.
 - A time is in the game's own steps, 1 to 254: a training or a research set to 255 never ends.
 - A saved game keeps the hit points its units and buildings had. Where the maximum is now lower,
   the bar runs past its frame; Blizzard's notes call it a cosmetic flaw.
@@ -294,6 +296,10 @@ game…**. The original file stays beside the game's as `WAR.EXE.war1edit-orig`.
   Blackrock Spire stood. With the game patch **A castle is rebuilt as a castle** a castle of the
   worker's race follows a castle, at a castle's price and time: 2,500 gold and 2,000 lumber unless
   **Unit statistics** say otherwise. Seen in the game, also after saving and loading in between.
+  The patch has to be on while the castle still stands: a game saved without it after the castle
+  fell does not know what stood there. The game's own test for a lost game still counts on a Town
+  Hall's price, 400 gold and 400 lumber: a player left with workers alone and less than his castle
+  costs is not declared defeated, though he cannot rebuild.
 - **Which characters take orders.** As the player's units, Lothar and the dungeon creatures (ogre,
   spider, slime, fire elemental, scorpion, brigand, skeleton, daemon) have the buttons Move, Stop
   and Attack like any soldier. Griselda and Garona have Move and Stop only: the game has no attack

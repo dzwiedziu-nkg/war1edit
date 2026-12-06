@@ -82,7 +82,7 @@ class Save:
         _need(len(data) == self._effects_at + _EFFECT * 100
               and struct.unpack_from("<I", data, 0x20)[0] == checksum(data), "err.save_format")
         self._raw = bytearray(data)
-        self._max_hp = tuple(max_hp[:len(MAX_HP)])
+        self._max_hp = tuple(hp or stock for hp, stock in zip(max_hp, MAX_HP))  # none at all: a broken file
         _need(self.race in (0, 1), "err.save_format")
         # the objectives as the game wrote them: where they start and how long they are. Offset 0 is the game's
         # built-in text, and a text lies after the level's header and ends inside the level description

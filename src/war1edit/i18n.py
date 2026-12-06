@@ -493,13 +493,14 @@ STRINGS: dict[str, tuple[str, str]] = {
                            "(budowle zaawansowane → „rebuild the town hall”, gdy scenariusz zezwala na ratusz) "
                            "i zawsze stawia zwykły ratusz, także tam, gdzie stał Stormwind Keep albo Blackrock "
                            "Spire. Z łatką po zamku staje zamek rasy robotnika, za cenę i w czasie zamku "
-                           "(oryginalnie 2500 złota i 2000 drewna; cenę zmienisz w statystykach jednostek).",
+                           "(oryginalnie 2500 złota i 2000 drewna; cenę zmienisz w statystykach jednostek). Dotyczy "
+                           "zamku, który stał, gdy łatka była już włączona.",
                            "In the original a worker of a player who lost his hall can rebuild it on the same spot "
                            "(advanced structures → “rebuild the town hall”, when the scenario allows the Town "
                            "Hall), and always raises a plain Town Hall, even where a Stormwind Keep or a Blackrock "
                            "Spire stood. With the patch a castle of the worker's race follows a castle, at a "
                            "castle's price and time (2,500 gold and 2,000 lumber in the original; the unit "
-                           "statistics change the price)."),
+                           "statistics change the price). It holds for a castle that stood while the patch was on."),
     "patch.units": ("Do 712 jednostek", "Up to 712 units"),
     "patch.units.about": ("Gra mieści 712 jednostek, budynków i kopalń zamiast 200, razem z tymi, które powstaną "
                           "w trakcie gry. Na starcie mapa zmieści ich ok. 680 (opis poziomu ma najwyżej 3000 "
@@ -606,11 +607,11 @@ STRINGS: dict[str, tuple[str, str]] = {
     "stats.note": ("Te liczby gra trzyma w swoim programie (WAR.EXE), więc obowiązują w każdej misji, także "
                    "w oryginalnej kampanii, i u wszystkich graczy. Budynki i jednostki z zapisanej gry zachowują "
                    "życie, które miały. W grze sieciowej obie strony muszą mieć takie same liczby. Zmieniona "
-                   "wartość ma oryginalną w nawiasie; puste pole znaczy, że w tym wierszu takiej liczby nie ma.",
+                   "wartość ma w nawiasie tę sprzed zmian; puste pole znaczy, że w tym wierszu takiej liczby nie ma.",
                    "The game keeps these numbers in its program (WAR.EXE), so they hold in every mission, the "
                    "original campaign included, and for every player. Buildings and units of a saved game keep "
                    "the hit points they had. In a network game both sides need the same numbers. A changed value "
-                   "has the original one in brackets; an empty cell means the row has no such number."),
+                   "has the one from before the changes in brackets; an empty cell means the row has no such number."),
     "stats.tab.units": ("Jednostki", "Units"),
     "stats.tab.buildings": ("Budynki", "Buildings"),
     "stats.tab.spells": ("Czary", "Spells"),
@@ -623,13 +624,14 @@ STRINGS: dict[str, tuple[str, str]] = {
     "stats.name.upgrades": ("Poziom ulepszenia", "Level of the upgrade"),
     "stats.about.units": ("Trafienie zabiera obrażenia (plus premia za miecze albo topory) pomniejszone o pancerz "
                           "celu (plus premia za tarcze), a do tego obrażenia przebijające (plus premia za strzały "
-                          "albo włócznie u łucznika i włócznika); najwięcej 255. Katapulta rani obszarowo liczbą "
-                          "z wiersza katapulty ludzi. Zanik: co ile taktów przyzwany stwór traci siły, 0 wyłącza.",
+                          "albo włócznie u łucznika i włócznika); najwięcej 255. Strzał katapulty którejkolwiek rasy "
+                          "rani liczbą z wiersza katapulty ludzi. Zanik: co ile taktów przyzwany stwór traci siły, "
+                          "0 wyłącza.",
                           "A hit takes the damage (plus the bonus of swords or axes) less the target's armour (plus "
                           "the bonus of shields), and on top of it the piercing damage (plus the bonus of arrows or "
-                          "spears for the archer and the spearman); 255 at most. A catapult's blast uses the number "
-                          "in the human catapult's row. Decay: every how many ticks a summoned creature weakens, "
-                          "0 for never."),
+                          "spears for the archer and the spearman); 255 at most. A catapult's shot, of either race, "
+                          "does the damage in the human catapult's row. Decay: every how many ticks a summoned "
+                          "creature weakens, 0 for never."),
     "stats.about.buildings": ("Droga i mur mają tylko cenę, za jedno pole.",
                               "A road and a wall have a price only, for one cell."),
     "stats.about.spells": ("Zasięg w polach mają czary rzucane w cel; pozostałe nie mają zasięgu do zmiany.",
@@ -662,13 +664,12 @@ STRINGS: dict[str, tuple[str, str]] = {
     "stats.set": ("Zmień", "Set"),
     "stats.originals": ("Oryginalne wartości", "Original values"),
     "stats.done": ("Statystyki zapisane w grze.", "The statistics are written into the game."),
-    "err.stats_pick": ("Najpierw zaznacz wiersz na liście.", "Choose a row of the list first."),
     "err.stat_value": ("Wartość {value} nie pasuje: dozwolone są liczby od {lo} do {hi}, co {step}.",
                        "The value {value} does not fit: numbers from {lo} to {hi} in steps of {step} do."),
-    "err.stats_unknown": ("Nie wiadomo, jakie były oryginalne statystyki: plik gry zmieniono innym narzędziem, zanim "
-                          "edytor zrobił kopię {path}. Wgraj oryginalny WAR.EXE.",
-                          "The original statistics are not known: the game's file was changed by another tool "
-                          "before the editor made its copy {path}. Put the original WAR.EXE back."),
+    "err.stats_changed": ("Statystyki w grze zmieniły się, gdy to okno było otwarte (inne okno edytora?). Nic nie "
+                          "zapisano; otwórz statystyki jeszcze raz.",
+                          "The game's statistics changed while this dialog was open (another window of the editor?). "
+                          "Nothing was written; open the statistics again."),
     "err.unknown_exe": ("{path} to inna wersja gry niż ta z GOG (1.22h) albo plik już zmieniony innym narzędziem. "
                         "Łatki pasują tylko do tamtej wersji, więc plik został bez zmian.",
                         "{path} is another version of the game than the GOG one (1.22h), or a file already changed "
