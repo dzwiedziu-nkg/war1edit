@@ -98,11 +98,16 @@ def _undo(path: Path) -> Path:
     return path.with_name(path.name + ".war1edit-undo")
 
 
+def _key(path: Path) -> Path:
+    """One name for a file however its folder is spelled. The file itself may be a link, which a write replaces."""
+    return path.parent.resolve() / path.name
+
+
 def undo_left(*paths: Path) -> None:
     """Stops what was about to change these files while one has, beside it, the copy a change that could not be
     taken back left of it: that copy is the only way back."""
     for path in paths:
-        if path not in _undoing and _undo(path).exists():
+        if _key(path) not in _undoing and _undo(path).exists():
             raise InstallError("err.undo_left", path=_undo(path))
 
 
@@ -113,7 +118,7 @@ def undoable(*paths: Path):
     before anything changes, so that going back takes no room on a disk that has just run out. A file that
     cannot be put back keeps that copy beside it, and no new change is begun over such a copy. Inside another
     such change of the same file this one does nothing: the whole goes back together."""
-    mine = [path for path in paths if path not in _undoing]
+    mine = [path for path in paths if _key(path) not in _undoing]
     undo_left(*mine)
     kept = {path: _undo(path) for path in mine}
     fresh = [copy for path in mine if not (copy := path.with_name(path.name + BACKUP_SUFFIX)).exists()]
@@ -126,7 +131,7 @@ def undoable(*paths: Path):
                 raise InstallError("err.io", path=path, reason=e) from None
             made.append(as_it_was)
             _replace_file(as_it_was, blob)
-        _undoing.update(mine)
+        _undoing.update(_key(path) for path in mine)
         try:
             yield
         except BaseException:
@@ -141,7 +146,7 @@ def undoable(*paths: Path):
                     copy.unlink(missing_ok=True)
             raise
     finally:
-        _undoing.difference_update(mine)
+        _undoing.difference_update(_key(path) for path in mine)
         for as_it_was in made:
             with contextlib.suppress(OSError):
                 as_it_was.unlink(missing_ok=True)
@@ -150,6 +155,7 @@ def undoable(*paths: Path):
 def ensure_backup(data_war: Path) -> Path:
     backup = backup_path(data_war)
     if not backup.exists():
+        undo_left(data_war)  # what a change left half-way is not the game's own file
         blob, _ = _read_archive(data_war, "err.not_archive")
         _replace_file(backup, blob)
     return backup
@@ -165,6 +171,7 @@ def _require_backup(data_war: Path) -> Path:
 def write_archive(data_war: Path, arc: Archive, changed: set[int]) -> None:
     """Replaces DATA.WAR with arc, which may differ from the file on disk only in `changed` entries; those may
     also be entries only one of the two has."""
+    undo_left(data_war)
     _require_backup(data_war)
     _, current = _read_archive(data_war, "err.not_archive")
     for i in range(max(len(arc), len(current))):
@@ -184,6 +191,7 @@ def write_archive(data_war: Path, arc: Archive, changed: set[int]) -> None:
 
 
 def restore_all(data_war: Path) -> None:
+    undo_left(data_war)
     backup = _require_backup(data_war)
     blob, arc = _read_archive(backup, "err.backup_damaged")
     _check_game(arc, backup, "err.backup_damaged")

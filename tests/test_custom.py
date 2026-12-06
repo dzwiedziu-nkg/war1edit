@@ -465,3 +465,22 @@ def test_nothing_is_put_in_step_over_a_change_that_could_not_be_taken_back(game)
     left.unlink()
     custom.sync(exe, data_war)
     assert len(Archive.from_bytes(data_war.read_bytes())) == 583
+
+
+@pytest.mark.parametrize("cut", [True, False])
+def test_a_donor_that_cannot_be_read_says_nothing_against_the_picture_kept_for_its_unit(game, cut):
+    from war1edit.gfx import sprite_entry
+    exe, data_war = game
+    custom.write(exe, data_war, {20: Custom("Lancer", 6, painted(data_war, 6))})
+    arc = Archive.from_bytes(data_war.read_bytes())
+    if cut:  # the game's own knight, cut short
+        arc.raw[sprite_entry(6)] = arc.raw[sprite_entry(6)][:5]
+    else:  # or said to have 32768 frames more than it has
+        knight = bytearray(arc.get(sprite_entry(6)))
+        knight[1] ^= 0x80
+        arc.put(sprite_entry(6), bytes(knight))
+    data_war.write_bytes(arc.to_bytes())
+    before = exe.read_bytes(), data_war.read_bytes()
+    with pytest.raises(InstallError):
+        custom.sync(exe, data_war)  # not: the painting thrown out for not fitting
+    assert (exe.read_bytes(), data_war.read_bytes()) == before

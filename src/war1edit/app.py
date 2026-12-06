@@ -1375,9 +1375,9 @@ class App(tk.Tk):
             self._load_custom()
             self._info(t("restore.exe_only", path=backup_path(data_war)) + ("" if known else "\n" + t("restore.numbers")))
             return
-        pictured = False  # whether WAR.EXE asks for pictures that are kept in the archive about to be replaced
-        with contextlib.suppress(InstallError):
-            pictured = exe is not None and any(unit.sprite for unit in custom.read(exe, data_war).values())
+        # the archive about to be replaced keeps pictures: a WAR.EXE that stays, or the copy a change that could
+        # not be taken back left of it, may ask for them, whatever can be read of it now
+        pictured = custom.pictures(data_war)
         known, failed = True, None
         try:
             with undoable(data_war):

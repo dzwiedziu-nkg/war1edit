@@ -80,7 +80,7 @@ def pack(exe: Path, data_war: Path) -> dict | None:
     units = {str(kind): {"name": unit.name, "donor": unit.donor,
                          "numbers": {key: now[key][kind] for key in stats.CUSTOM_NUMBERS},
                          **({"picture": base64.b64encode(unit.sprite).decode("ascii")} if unit.sprite else {})}
-             for kind, unit in custom.read(exe, data_war).items()}
+             for kind, unit in custom.read(exe, data_war, whole=True).items()}
     return {"numbers": numbers, "custom": units} if numbers or units else None
 
 

@@ -218,3 +218,15 @@ def test_a_sheet_whose_colour_0_was_made_solid_keeps_those_pixels_as_a_colour(tm
         back = sheet_sprite(saved, data, RAINBOW, {1, 2, 3, 4})
     assert decode_sprite(back, RAINBOW, 0).getpixel((0, 0))[3] == 255  # in the game colour 0 is always a hole
     assert decode_sprite(back, RAINBOW, 3).getpixel((0, 0))[3] == 0    # the frame that was all blue
+
+
+def test_a_sheet_saved_without_its_see_through_mark_still_has_colour_0_for_the_hole(tmp_path):
+    from war1edit.gfx import sheet_sprite, sprite_sheet
+    data = five_frames()
+    sheet = sprite_sheet(data, RAINBOW)
+    del sheet.info["transparency"]  # some painting programs keep the palette and drop the mark
+    sheet.save(tmp_path / "sheet.png")
+    with Image.open(tmp_path / "sheet.png") as saved:
+        assert saved.mode == "P" and "transparency" not in saved.info
+        back = sheet_sprite(saved, data, RAINBOW, {1, 2, 3, 4})
+    assert back == sheet_sprite(sprite_sheet(data, RAINBOW), data, RAINBOW, {1, 2, 3, 4})  # not a black box round it

@@ -9,7 +9,7 @@ from pathlib import Path
 from struct import pack
 
 from . import stats
-from .install import BACKUP_SUFFIX, InstallError, _replace_file
+from .install import BACKUP_SUFFIX, InstallError, _replace_file, undo_left
 
 STOCK = "1e966220bf09ab007c49c5ea5ebc42eb494f5cf2f74f894d3969b6115df8d8a9"
 UNITS_PATCHED = 712  # entity slots with the units patch: 712 records of 92 bytes fill the game's 16-bit save block
@@ -270,6 +270,7 @@ def set_patches(exe: Path, wanted: set[str] | None = None, seen: set[str] | None
 
 def _write(exe: Path, before: bytearray, plain: bytearray, wanted: set[str]) -> None:
     """Keeps the file as it was without patches beside it, once, then writes it anew with the wanted patches."""
+    undo_left(exe)
     if _kept(exe) is None:
         _replace_file(backup_path(exe), bytes(before))
     blob = bytearray(plain)

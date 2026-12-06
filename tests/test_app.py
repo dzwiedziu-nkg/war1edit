@@ -1679,7 +1679,9 @@ def test_a_custom_unit_gets_a_picture_painted_on_a_sheet_of_its_donor(app, game_
         gfx.set_custom({})
 
 
-def test_a_restore_that_cannot_write_the_program_file_keeps_the_pictures_it_asks_for(app, game_dir, tmp_path, monkeypatch):
+@pytest.mark.parametrize("held", ["war1edit.app.restore", "war1edit.patch._read", None])
+def test_a_restore_that_cannot_change_the_program_file_keeps_the_pictures_it_asks_for(
+        app, game_dir, tmp_path, monkeypatch, held):
     from war1edit import custom, gfx
     from war1edit.custom import Custom
     from war1edit.install import InstallError
@@ -1690,13 +1692,40 @@ def test_a_restore_that_cannot_write_the_program_file_keeps_the_pictures_it_asks
         custom.write(exe, data_war, {20: Custom("Lancer", 6, custom.load_sheet(sheet, app.original, 6))})
         before = exe.read_bytes(), data_war.read_bytes()
 
-        def held(path):
+        def refuse(path):
             raise InstallError("err.io", path=path, reason="in use")
-        monkeypatch.setattr("war1edit.app.restore", held)
-        with pytest.raises(InstallError):
-            app._cmd_restore_all()
+        left = exe.with_name(exe.name + ".war1edit-undo")
+        with monkeypatch.context() as meanwhile:
+            if held:  # the file cannot be written, or not even read
+                meanwhile.setattr(held, refuse)
+            else:  # or a change that could not be taken back left its way back beside it
+                left.write_bytes(before[0])
+            with pytest.raises(InstallError):
+                app._cmd_restore_all()
+        left.unlink(missing_ok=True)
         # the archive is not left without the picture the program file still asks for
         assert (exe.read_bytes(), data_war.read_bytes()) == before and custom.read(exe, data_war)[20].sprite
+    finally:
+        gfx.set_custom({})
+
+
+def test_a_restore_that_cannot_read_the_program_file_still_restores_an_archive_without_pictures(
+        app, game_dir, tmp_path, monkeypatch):
+    from war1edit import gfx
+    from war1edit.i18n import t
+    from war1edit.install import InstallError, find_data_war
+    try:
+        exe, data_war = _custom_game(app, game_dir, tmp_path, monkeypatch)  # a unit in its donor's picture
+        program = exe.read_bytes()
+        assert data_war.read_bytes() != find_data_war(game_dir).read_bytes()
+
+        def refuse(path):
+            raise InstallError("err.io", path=path, reason="in use")
+        with monkeypatch.context() as meanwhile:
+            meanwhile.setattr("war1edit.patch._read", refuse)
+            app._cmd_restore_all()
+        assert data_war.read_bytes() == find_data_war(game_dir).read_bytes() and exe.read_bytes() == program
+        assert app.said[-1].startswith(t("restore.data_only", reason="")[:20])
     finally:
         gfx.set_custom({})
 

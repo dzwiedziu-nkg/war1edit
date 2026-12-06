@@ -75,10 +75,15 @@ def _sprite(arc: Archive, kind: int, donor: int) -> bytes | None:
     """The picture kept for a custom type, if it is one this donor's animations can show: a change that stopped
     between the two files can leave the picture of the donor before."""
     if len(arc) > ENTRIES and _ours(arc) and arc.raw[_entry(kind)]:
-        with contextlib.suppress(ArchiveError, InstallError):
+        try:
             sprite = arc.get(_entry(kind))
             _check_picture(arc, Custom("", donor, sprite))
             return sprite
+        except ArchiveError:
+            pass
+        except InstallError as e:
+            if not e.details.get("count"):  # the donor's own picture cannot be read: that says nothing against this one
+                raise
     return None
 
 
@@ -94,15 +99,22 @@ def _check_picture(arc: Archive, unit: Custom) -> None:
     all of it in memory, twice."""
     count = width = height = 0  # what is said of a donor whose own picture cannot be read
     try:
-        count, width, height = size = sprite_size(arc.get(sprite_entry(unit.donor)))
+        count, width, height = size = _frames(arc.get(sprite_entry(unit.donor)))
         if sprite_size(unit.sprite) != size or len(unit.sprite) > 4 + count * (8 + width * height):
             raise GfxError("another size")
-        for frame in range(count):
-            x, y, w, h, start = struct.unpack_from("<4BI", unit.sprite, 4 + 8 * frame)
-            if x + w > width or y + h > height or not 4 + 8 * count <= start <= len(unit.sprite) - w * h:
-                raise GfxError(f"frame {frame}")
+        _frames(unit.sprite)
     except (GfxError, ArchiveError, IndexError, struct.error):
         raise InstallError("err.custom_picture", count=count, width=width, height=height) from None
+
+
+def _frames(sprite: bytes) -> tuple[int, int, int]:
+    """The size of a sprite whose every frame lies inside the canvas and inside the data."""
+    count, width, height = sprite_size(sprite)
+    for frame in range(count):
+        x, y, w, h, start = struct.unpack_from("<4BI", sprite, 4 + 8 * frame)
+        if x + w > width or y + h > height or not 4 + 8 * count <= start <= len(sprite) - w * h:
+            raise GfxError(f"frame {frame}")
+    return count, width, height
 
 
 def save_sheet(path: Path, arc: Archive, unit: Custom) -> None:
@@ -137,10 +149,30 @@ def load_sheet(path: Path, arc: Archive, donor: int) -> bytes:
         raise InstallError("err.io", path=path, reason=e) from None
 
 
-def read(exe: Path, data_war: Path) -> dict[int, Custom]:
-    """The custom units the game has now, by unit type."""
+def pictures(data_war: Path) -> bool:
+    """Whether the archive keeps pictures of custom units: a WAR.EXE that stays as it is may go on asking for
+    them. One that cannot be read gives the game no picture either way."""
+    with contextlib.suppress(InstallError):
+        arc = _read_archive(data_war, "err.not_archive")[1]
+        return len(arc) > ENTRIES and _ours(arc)
+    return False
+
+
+def _lost(blob: bytes, units: dict[int, Custom]) -> bool:
+    """Whether WAR.EXE asks, for one of these units, for a picture of its own that the archive did not give."""
+    pictures = stats.read(blob)["picture"]
+    return any((pictures[i] & 0xFFF) - 2 >= ENTRIES and kind in units and units[kind].sprite is None
+               for i, kind in enumerate(TYPES))
+
+
+def read(exe: Path, data_war: Path, whole: bool = False) -> dict[int, Custom]:
+    """The custom units the game has now, by unit type. `whole` is for what carries them elsewhere: a unit whose
+    own picture cannot be had is then refused, not given in its donor's."""
     blob, on, _ = patch._read(exe)
-    return _units(blob, _read_archive(data_war, "err.not_archive")[1]) if "custom" in on else {}
+    units = _units(blob, _read_archive(data_war, "err.not_archive")[1]) if "custom" in on else {}
+    if whole and _lost(blob, units):
+        raise InstallError("err.not_archive", path=data_war, reason="a custom unit's own picture cannot be read")
+    return units
 
 
 def write(exe: Path, data_war: Path, units: dict[int, Custom], seen: dict[int, Custom] | None = None) -> None:
@@ -202,8 +234,7 @@ def sync(exe: Path, data_war: Path) -> None:
     blob, on, _ = patch._read(exe)
     arc = _read_archive(data_war, "err.not_archive")[1]
     units = _units(blob, arc) if "custom" in on else {}
-    asked = {kind for i, kind in enumerate(TYPES) if (stats.read(blob)["picture"][i] & 0xFFF) - 2 >= ENTRIES}
-    if any(units[kind].sprite is None for kind in asked & set(units)):
+    if _lost(blob, units):
         if not _ours(arc):  # somebody else's entries where the pictures were: neither file is the editor's to bend
             raise InstallError("err.not_archive", path=data_war, reason=f"{len(arc)} entries")
         write(exe, data_war, units)

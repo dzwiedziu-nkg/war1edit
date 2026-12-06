@@ -291,3 +291,11 @@ def test_the_castle_patch_goes_on_alone_and_with_every_other(exe):
     assert hashlib.sha256(exe.read_bytes()).hexdigest() == CASTLE_AND_ALL
     set_patches(exe, set())
     assert exe.read_bytes() == stock
+
+
+def test_no_patch_is_switched_over_a_change_that_could_not_be_taken_back(exe):
+    before = exe.read_bytes()
+    exe.with_name(exe.name + ".war1edit-undo").write_bytes(b"the program file from before")
+    with pytest.raises(InstallError) as refused:
+        set_patches(exe, {"pictures"})
+    assert refused.value.key == "err.undo_left" and exe.read_bytes() == before and not backup_path(exe).exists()

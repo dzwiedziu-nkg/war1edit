@@ -196,3 +196,15 @@ def test_a_copy_beside_the_game_without_its_walks_is_said_not_taken_for_no_chang
             with pytest.raises(InstallError) as refused:
                 attempt()
             assert refused.value.key == "err.backup_damaged"
+
+
+def test_rules_are_not_packed_without_a_picture_the_program_file_asks_for(game, tmp_path):
+    exe, data_war = game
+    custom.write(exe, data_war, {20: Custom("Lancer", 6, repainted(data_war, tmp_path, 6))})
+    assert "picture" in rules.pack(exe, data_war)["custom"]["20"]
+    arc = Archive.from_bytes(data_war.read_bytes())
+    arc.raw.append(arc.raw[0])  # somebody else's entry after the editor's: the pictures are not the editor's to read
+    data_war.write_bytes(arc.to_bytes())
+    assert custom.read(exe, data_war)[20].sprite is None  # the dialogs go on with the donor's
+    with pytest.raises(InstallError):
+        rules.pack(exe, data_war)  # a file for others does not: the unit would arrive without its picture

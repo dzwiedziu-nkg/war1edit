@@ -282,3 +282,42 @@ def test_a_file_that_cannot_be_put_back_keeps_its_copy_and_the_others_go_back(tm
         with undoable(exe, archive):
             archive.write_bytes(b"never")
     assert refused.value.key == "err.undo_left" and kept.read_bytes() == b"program" and archive.read_bytes() == b"archive"
+
+
+def test_no_archive_is_written_over_a_change_that_could_not_be_taken_back(game):
+    orig = game.read_bytes()
+    left = game.with_name(game.name + ".war1edit-undo")
+    left.write_bytes(b"the archive from before")  # the only way back from a change that stopped half-way
+    with pytest.raises(InstallError) as refused:
+        ensure_backup(game)  # what lies here now is not the game's own file to keep a first copy of
+    assert refused.value.key == "err.undo_left" and not backup_path(game).exists()
+    left.unlink()
+    ensure_backup(game)
+    left.write_bytes(b"the archive from before")
+    arc = Archive.from_bytes(orig)
+    arc.put(1, b"TWO!")
+    for change in (lambda: write_archive(game, arc, {1}), lambda: restore_all(game)):
+        with pytest.raises(InstallError) as refused:
+            change()
+        assert refused.value.key == "err.undo_left" and game.read_bytes() == orig
+
+
+def test_a_change_knows_its_own_file_under_another_spelling_of_the_path(game):
+    from war1edit.install import undoable
+    again = game.parent / ".." / game.parent.name / game.name
+    with undoable(game):
+        ensure_backup(again)  # a part of the same change: not stopped by the copy that change keeps
+    assert backup_path(game).exists()
+
+
+def test_a_change_knows_its_own_file_when_it_is_a_link_that_a_write_replaces(game):
+    from war1edit.install import _replace_file, undoable
+    link = game.with_name("LINK.WAR")
+    try:
+        link.symlink_to(game)
+    except OSError:
+        pytest.skip("no links to files here")
+    with undoable(link):
+        _replace_file(link, game.read_bytes())  # the link gives way to a file of its own
+        ensure_backup(link)
+    assert backup_path(link).exists() and not link.is_symlink()
