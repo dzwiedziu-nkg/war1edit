@@ -1444,6 +1444,9 @@ def test_a_typed_statistic_is_kept_without_set_and_stays_in_its_own_row(app, gam
         app.problems.clear()
         app.setvar("stats.units.armor", "3")
         app.setvar("stats.buildings.gold", "550")
+        lists[2].selection_set("18")  # a look at a spell with no number to change, in a third tab
+        dialog.update()
+        assert app.getvar("stats.units.armor") == "3" and app.getvar("stats.buildings.gold") == "550"
         press(t("button.ok"))  # and what is typed and not yet set counts too
 
     run(change)

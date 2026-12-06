@@ -120,3 +120,31 @@ def test_restoring_the_game_brings_its_own_numbers_back_with_the_patches_off(exe
     set_stats(exe, stats)
     restore(exe)
     assert exe.read_bytes() == stock
+
+
+def test_a_damaged_copy_beside_the_game_stops_the_editor_before_it_writes(exe):
+    from war1edit.patch import restore
+    set_patches(exe, {"castle"})
+    stats = read_stats(exe)
+    stats["gold"][0] = 550
+    set_stats(exe, stats)
+    written = exe.read_bytes()
+    backup_path(exe).write_bytes(backup_path(exe).read_bytes()[:1000])  # cut short: no longer the game's file
+    for attempt in (lambda: original_stats(exe), lambda: set_stats(exe, None), lambda: restore(exe)):
+        with pytest.raises(InstallError):
+            attempt()
+        assert exe.read_bytes() == written
+
+
+def test_numbers_are_written_only_over_the_ones_the_dialog_was_opened_with(exe):
+    seen = read_stats(exe)
+    other = read_stats(exe)
+    other["hp"][0] = 75
+    set_stats(exe, other)  # another window, meanwhile
+    mine = {key: list(column) for key, column in seen.items()}
+    mine["gold"][1] = 500
+    with pytest.raises(InstallError) as refused:
+        set_stats(exe, mine, seen)
+    assert refused.value.key == "err.stats_changed" and read_stats(exe) == other
+    set_stats(exe, {**other, "gold": mine["gold"]}, other)
+    assert read_stats(exe)["hp"][0] == 75 and read_stats(exe)["gold"][1] == 500

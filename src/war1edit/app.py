@@ -1357,9 +1357,7 @@ class App(tk.Tk):
         wanted = self._edit_stats(now, original_stats(exe))
         if wanted is None or wanted == now:
             return
-        if read_stats(exe) != now:  # another window wrote meanwhile: its numbers are not this dialog's to undo
-            raise InstallError("err.stats_changed")
-        set_stats(exe, wanted)
+        set_stats(exe, wanted, now)  # not over what another window wrote meanwhile
         self._info(t("stats.done"))
 
     def _edit_stats(self, now: dict[str, list[int]], originals: dict[str, list[int]]):
@@ -1401,25 +1399,33 @@ class App(tk.Tk):
                 numbers[key][view.columns[key][tree.row]] = value
             return True
 
-        def refresh():
+        def draw():
             for tree, view in zip(lists, STAT_VIEWS):
                 for row, name in view.rows.items():
                     tree.item(str(row), values=(name, *(shown(key, cells[row]) if row in cells else ""
                                                         for key, cells in view.columns.items())))
+
+        def taken(tree, view) -> bool:
+            """Stores this tab's fields and shows the result; the other tabs' fields keep what is typed in them."""
+            if store(tree, view):
+                draw()
                 load(tree, view)
+                return True
+            return False
 
         def picked(tree, view):
-            if tree.selection() == (() if tree.row is None else (str(tree.row),)):
-                return
-            if store(tree, view):
-                refresh()
-            else:
+            if tree.selection() != (() if tree.row is None else (str(tree.row),)) and not taken(tree, view):
                 tree.selection_set(str(tree.row))  # back to the row whose number is bad
+
+        def fill():
+            draw()
+            for tree, view in zip(lists, STAT_VIEWS):
+                load(tree, view)
 
         def back():
             for key in numbers:
                 numbers[key][:] = originals[key]
-            refresh()
+            fill()
 
         def accept():
             if all(store(tree, view) for tree, view in zip(lists, STAT_VIEWS)):
@@ -1453,12 +1459,12 @@ class App(tk.Tk):
                 tree.fields[key] = ttk.Entry(line, textvariable=tree.values[key], width=7)
                 tree.fields[key].grid(row=k // 5, column=2 * (k % 5) + 1, padx=(2, 10))
             ttk.Button(line, text=t("stats.set"),
-                       command=lambda tree=tree, view=view: store(tree, view) and refresh()).grid(row=0, column=10)
+                       command=lambda tree=tree, view=view: taken(tree, view)).grid(row=0, column=10)
             ttk.Label(tab, text=t(f"stats.about.{view.name}"), wraplength=840, justify="left").grid(
                 row=2, column=0, columnspan=2, sticky="w", pady=(6, 0))
             tree.bind("<<TreeviewSelect>>", lambda event, tree=tree, view=view: picked(tree, view))
             lists.append(tree)
-        refresh()
+        fill()
         ttk.Button(self._buttons(window, accept), text=t("stats.originals"), command=back).pack(side="left")
         self._run_modal(window, lists[0])
         return numbers if accepted else None

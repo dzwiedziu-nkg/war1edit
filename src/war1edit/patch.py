@@ -281,16 +281,22 @@ def original_stats(exe: Path) -> dict[str, list[int]]:
     """The numbers the game had before the editor first changed it: those of the copy kept beside it, and the
     file's own while there is no copy yet."""
     backup = backup_path(exe)
-    if backup.exists():
-        blob = backup.read_bytes()
-        if stats.program(blob) == stats.PROGRAM:
-            return stats.read(blob)
-    return read_stats(exe)
+    if not backup.exists():
+        return read_stats(exe)
+    blob = backup.read_bytes()
+    if stats.program(blob) != stats.PROGRAM:  # not the game's file: nothing to go back to, so nothing is written
+        raise InstallError("err.unknown_exe", path=backup)
+    return stats.read(blob)
 
 
-def set_stats(exe: Path, numbers: dict[str, list[int]] | None) -> None:
-    """Writes the numbers into the game, leaving its patches as they are; None brings the game's own back."""
+def set_stats(exe: Path, numbers: dict[str, list[int]] | None, seen: dict[str, list[int]] | None = None) -> None:
+    """Writes the numbers into the game, leaving its patches as they are; None brings the game's own back.
+    `seen` is what the numbers were when they were read to be changed: the file must still hold them."""
     before, on, _ = _read(exe)
+    # shortcut: compared with the very bytes the new file is made from, not under a lock; two editors writing
+    # within the same instant can still cross
+    if seen is not None and stats.read(before) != seen:
+        raise InstallError("err.stats_changed")
     own = original_stats(exe)
     plain = bytearray(before)
     stats.write(plain, own if numbers is None else numbers, own)

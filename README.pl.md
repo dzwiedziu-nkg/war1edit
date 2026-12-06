@@ -304,8 +304,9 @@ gdy zaznaczysz inny wiersz, naciśniesz **Zmień** albo zatwierdzisz okno.
   robotnika, za cenę i w czasie zamku: 2500 złota i 2000 drewna, chyba że **Statystyki jednostek**
   mówią inaczej. Sprawdzone w grze, także z zapisem i wczytaniem po drodze. Łatka musi być włączona,
   póki zamek jeszcze stoi: gra zapisana bez niej po upadku zamku nie wie, co tam stało. Własny test
-  gry na przegraną nadal liczy cenę ratusza, 400 złota i 400 drewna: gracz, któremu zostali sami
-  robotnicy i mniej, niż kosztuje jego zamek, nie zostaje uznany za pokonanego, choć nie odbuduje.
+  gry na przegraną ma na stałe oryginalną cenę ratusza: gracz, któremu zostali sami robotnicy,
+  przegrywa poniżej 400 złota albo poniżej 400 drewna, jakiekolwiek są teraz ceny. Mając co najmniej
+  tyle, a mniej, niż kosztuje jego zamek, nie zostaje uznany za pokonanego, choć nie odbuduje.
 - **Które postacie słuchają rozkazów.** Jako jednostki gracza Lothar i stwory z lochów (ogr, pająk,
   szlam, żywiołak ognia, skorpion, rozbójnik, szkielet, demon) mają przyciski ruchu, stopu i ataku
   jak zwykli żołnierze. Griselda i Garona mają tylko ruch i stop: gra nie ma dla nich ataku. Medivh

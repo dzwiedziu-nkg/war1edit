@@ -494,13 +494,16 @@ STRINGS: dict[str, tuple[str, str]] = {
                            "i zawsze stawia zwykły ratusz, także tam, gdzie stał Stormwind Keep albo Blackrock "
                            "Spire. Z łatką po zamku staje zamek rasy robotnika, za cenę i w czasie zamku "
                            "(oryginalnie 2500 złota i 2000 drewna; cenę zmienisz w statystykach jednostek). Dotyczy "
-                           "zamku, który stał, gdy łatka była już włączona.",
+                           "zamku, który stał, gdy łatka była już włączona. Gracza z samymi robotnikami gra uznaje za "
+                           "pokonanego dopiero poniżej 400 złota albo 400 drewna, choć zamek kosztuje więcej.",
                            "In the original a worker of a player who lost his hall can rebuild it on the same spot "
                            "(advanced structures → “rebuild the town hall”, when the scenario allows the Town "
                            "Hall), and always raises a plain Town Hall, even where a Stormwind Keep or a Blackrock "
                            "Spire stood. With the patch a castle of the worker's race follows a castle, at a "
                            "castle's price and time (2,500 gold and 2,000 lumber in the original; the unit "
-                           "statistics change the price). It holds for a castle that stood while the patch was on."),
+                           "statistics change the price). It holds for a castle that stood while the patch was on. "
+                           "A player with workers alone is still declared defeated only below 400 gold or 400 "
+                           "lumber, though a castle costs more."),
     "patch.units": ("Do 712 jednostek", "Up to 712 units"),
     "patch.units.about": ("Gra mieści 712 jednostek, budynków i kopalń zamiast 200, razem z tymi, które powstaną "
                           "w trakcie gry. Na starcie mapa zmieści ich ok. 680 (opis poziomu ma najwyżej 3000 "
