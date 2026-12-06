@@ -1354,15 +1354,18 @@ class App(tk.Tk):
         self._need_game()
         exe = find_exe(Path(self.cfg["game_dir"]))
         now = read_stats(exe)
-        wanted = self._edit_stats(now, original_stats(exe))
-        if wanted is None or wanted == now:
-            return
-        set_stats(exe, wanted, now)  # not over what another window wrote meanwhile
-        self._info(t("stats.done"))
 
-    def _edit_stats(self, now: dict[str, list[int]], originals: dict[str, list[int]]):
-        """Modal tables of the game's numbers; the numbers as changed when accepted, else None. The fields under
-        a table hold the numbers of its chosen row, and go into it when another row is chosen, on Set and on OK."""
+        def write(numbers) -> bool:
+            if numbers != now:
+                set_stats(exe, numbers, now)  # not over what another window wrote meanwhile
+            return numbers != now
+        if self._edit_stats(now, original_stats(exe), write):
+            self._info(t("stats.done"))
+
+    def _edit_stats(self, now: dict[str, list[int]], originals: dict[str, list[int]], write) -> bool:
+        """Modal tables of the game's numbers. OK hands the numbers as changed to `write` and gives its answer;
+        what `write` refuses is said and the dialog stays, so nothing typed is lost. The fields under a table
+        hold the numbers of its chosen row, and go into it when another row is chosen, on Set and on OK."""
         window = self._modal(t("dialog.stats.title"))
         numbers = {key: list(column) for key, column in now.items()}
         accepted: list[bool] = []
@@ -1428,9 +1431,14 @@ class App(tk.Tk):
             fill()
 
         def accept():
-            if all(store(tree, view) for tree, view in zip(lists, STAT_VIEWS)):
-                accepted.append(True)
-                window.destroy()
+            if not all([taken(tree, view) for tree, view in zip(lists, STAT_VIEWS)]):
+                return
+            try:
+                accepted.append(write(numbers))
+            except InstallError as e:
+                messagebox.showerror(t("app.title"), str(e), parent=window)
+                return
+            window.destroy()
 
         for view in STAT_VIEWS:
             tab = ttk.Frame(book, padding=4)
@@ -1467,7 +1475,7 @@ class App(tk.Tk):
         fill()
         ttk.Button(self._buttons(window, accept), text=t("stats.originals"), command=back).pack(side="left")
         self._run_modal(window, lists[0])
-        return numbers if accepted else None
+        return bool(accepted and accepted[0])
 
     def _cmd_edit_save(self) -> None:
         self._need_game()

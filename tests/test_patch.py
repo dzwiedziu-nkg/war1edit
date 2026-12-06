@@ -67,9 +67,15 @@ def test_no_two_patches_change_the_same_bytes():
 
 
 def test_the_backup_is_made_once_and_never_overwritten(exe):
-    backup_path(exe).write_bytes(b"somebody's own copy")
+    stock = exe.read_bytes()
     set_patches(exe, {"pictures"})
-    assert backup_path(exe).read_bytes() == b"somebody's own copy"
+    set_patches(exe, {"pictures", "heroes"})
+    assert backup_path(exe).read_bytes() == stock
+    backup_path(exe).write_bytes(b"somebody's own copy")  # not the game's file: nothing to go back to
+    patched = exe.read_bytes()
+    with pytest.raises(InstallError):
+        set_patches(exe, set())
+    assert backup_path(exe).read_bytes() == b"somebody's own copy" and exe.read_bytes() == patched
 
 
 def test_an_unknown_war_exe_is_left_alone(tmp_path):

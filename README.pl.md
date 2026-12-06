@@ -303,7 +303,9 @@ gdy zaznaczysz inny wiersz, naciśniesz **Zmień** albo zatwierdzisz okno.
   Blackrock Spire. Z łatką gry **Zamek odbudowuje się jako zamek** po zamku staje zamek rasy
   robotnika, za cenę i w czasie zamku: 2500 złota i 2000 drewna, chyba że **Statystyki jednostek**
   mówią inaczej. Sprawdzone w grze, także z zapisem i wczytaniem po drodze. Łatka musi być włączona,
-  póki zamek jeszcze stoi: gra zapisana bez niej po upadku zamku nie wie, co tam stało. Własny test
+  póki zamek jeszcze stoi: gra zapisana bez niej po upadku zamku nie wie, co tam stało. Włączaj
+  ją i wyłączaj między grami, nie w środku jednej: zapis trzyma znak zamku z czasu, gdy łatka
+  działała. Własny test
   gry na przegraną ma na stałe oryginalną cenę ratusza: gracz, któremu zostali sami robotnicy,
   przegrywa poniżej 400 złota albo poniżej 400 drewna, jakiekolwiek są teraz ceny. Mając co najmniej
   tyle, a mniej, niż kosztuje jego zamek, nie zostaje uznany za pokonanego, choć nie odbuduje.

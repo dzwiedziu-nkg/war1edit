@@ -1460,7 +1460,6 @@ def test_a_typed_statistic_is_kept_without_set_and_stays_in_its_own_row(app, gam
 
 def test_statistics_another_window_changed_meanwhile_are_not_overwritten(app, game_dir, tmp_path, monkeypatch):
     from war1edit.i18n import t
-    from war1edit.install import InstallError
     from war1edit.patch import read_stats, set_stats
     exe, run = _stats_game(app, game_dir, tmp_path, monkeypatch)
 
@@ -1472,9 +1471,10 @@ def test_statistics_another_window_changed_meanwhile_are_not_overwritten(app, ga
         dialog.update()
         app.setvar("stats.units.gold", "500")
         press(t("button.ok"))
+        # refused, and the dialog stays with what was typed, to be read off before it is opened anew
+        assert app.problems == [t("err.stats_changed")] and dialog.winfo_exists()
+        assert lists[0].set("1", "gold") == "500 (400)"
 
-    monkeypatch.setattr(app, "report_callback_exception", lambda kind, value, trace: app.problems.append(str(value)))
-    with pytest.raises(InstallError) as refused:
-        run(change)
-    assert refused.value.key == "err.stats_changed"
+    run(change)
+    assert app.problems == [t("err.stats_changed")] and not app.said
     assert read_stats(exe)["hp"][0] == 75 and read_stats(exe)["gold"][1] == 400

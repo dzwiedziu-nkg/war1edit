@@ -255,9 +255,8 @@ def set_patches(exe: Path, wanted: set[str] | None = None) -> None:
 
 def _write(exe: Path, before: bytearray, plain: bytearray, wanted: set[str]) -> None:
     """Keeps the file as it was without patches beside it, once, then writes it anew with the wanted patches."""
-    backup = backup_path(exe)
-    if not backup.exists():
-        _replace_file(backup, bytes(before))
+    if _kept(exe) is None:
+        _replace_file(backup_path(exe), bytes(before))
     blob = bytearray(plain)
     for name in PATCHES:
         if name in wanted:
@@ -273,6 +272,19 @@ def restore(exe: Path) -> None:
     _write(exe, before, plain, set())
 
 
+def _kept(exe: Path) -> bytes | None:
+    """The copy kept beside the game, None while there is none. One that is not the game's file stops whatever
+    was about to be written: there would be nothing to go back to.
+    shortcut: only the program around the numbers is checked, the copy's numbers are taken as they are."""
+    backup = backup_path(exe)
+    if not backup.exists():
+        return None
+    blob = backup.read_bytes()
+    if stats.program(blob) != stats.PROGRAM:
+        raise InstallError("err.unknown_exe", path=backup)
+    return blob
+
+
 def read_stats(exe: Path) -> dict[str, list[int]]:
     return stats.read(_read(exe)[0])
 
@@ -280,13 +292,8 @@ def read_stats(exe: Path) -> dict[str, list[int]]:
 def original_stats(exe: Path) -> dict[str, list[int]]:
     """The numbers the game had before the editor first changed it: those of the copy kept beside it, and the
     file's own while there is no copy yet."""
-    backup = backup_path(exe)
-    if not backup.exists():
-        return read_stats(exe)
-    blob = backup.read_bytes()
-    if stats.program(blob) != stats.PROGRAM:  # not the game's file: nothing to go back to, so nothing is written
-        raise InstallError("err.unknown_exe", path=backup)
-    return stats.read(blob)
+    blob = _kept(exe)
+    return read_stats(exe) if blob is None else stats.read(blob)
 
 
 def set_stats(exe: Path, numbers: dict[str, list[int]] | None, seen: dict[str, list[int]] | None = None) -> None:

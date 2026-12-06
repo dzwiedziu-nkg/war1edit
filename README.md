@@ -297,7 +297,8 @@ taken when you choose another row, press **Set** or accept the dialog.
   worker's race follows a castle, at a castle's price and time: 2,500 gold and 2,000 lumber unless
   **Unit statistics** say otherwise. Seen in the game, also after saving and loading in between.
   The patch has to be on while the castle still stands: a game saved without it after the castle
-  fell does not know what stood there. The game's own test for a lost game is fixed at a Town
+  fell does not know what stood there. Switch it on or off between games, not in the middle of
+  one: a saved game keeps the mark of a castle from the time the patch was on. The game's own test for a lost game is fixed at a Town
   Hall's original price: a player left with workers alone loses below 400 gold or below 400 lumber,
   whatever the prices are now. With at least that much and less than his castle costs he is not
   declared defeated, though he cannot rebuild.

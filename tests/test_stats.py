@@ -130,7 +130,8 @@ def test_a_damaged_copy_beside_the_game_stops_the_editor_before_it_writes(exe):
     set_stats(exe, stats)
     written = exe.read_bytes()
     backup_path(exe).write_bytes(backup_path(exe).read_bytes()[:1000])  # cut short: no longer the game's file
-    for attempt in (lambda: original_stats(exe), lambda: set_stats(exe, None), lambda: restore(exe)):
+    for attempt in (lambda: original_stats(exe), lambda: set_stats(exe, None), lambda: restore(exe),
+                    lambda: set_patches(exe, {"castle", "heroes"}), lambda: set_patches(exe, set())):
         with pytest.raises(InstallError):
             attempt()
         assert exe.read_bytes() == written
