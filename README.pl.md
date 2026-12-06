@@ -44,6 +44,8 @@ jako mapę WarCraft II.
 - **Statystyki jednostek.** **Gra → Statystyki jednostek…** zmienia liczby samej gry: życie, pancerz,
   obrażenia, zasięg, cenę i czas budowy każdej jednostki i budynku, zasięg czarów, czas i cenę
   badań oraz to, ile daje każdy poziom broni i tarcz. Szczegóły niżej.
+- **Własne jednostki.** **Gra → Własne jednostki…** robi z dwóch typów jednostek, których gra nie
+  używa, jednostki Twojego pomysłu: wygląd i atak wybranej jednostki, własna nazwa i własne liczby.
 - **Pakiety kampanii.** **Plik → Eksportuj kampanię…** zapisuje wszystkie zmienione misje zainstalowane
   w grze w jednym pliku `.w1c`, który można udostępnić. **Gra → Zainstaluj kampanię…** wyświetla
   listę slotów, zaznacza zmienione misje i pokazuje ostrzeżenia. Po potwierdzeniu instaluje całą kampanię.
@@ -195,15 +197,27 @@ Zmiany bezpieczne, każda sprawdzona wczytaniem w grze:
 - odkrycie całej mapy;
 - tekst celów misji, nie dłuższy niż ten, który zastępuje.
 
-Zmiany „do sprawdzenia w grze”. Dotykają kilku miejsc zapisu naraz i wypróbowano je tylko na
-bezczynnych zwykłych jednostkach (od piechura do nekromanty) i farmach, więc edytor odrzuca
-jednostkę, która idzie, pracuje, walczy albo jest pod czarem. Po zmianie wczytaj zapis i zobacz:
+Zmiany „do sprawdzenia w grze”. Dotykają kilku miejsc zapisu naraz. Działają na bezczynnych
+jednostkach, także bohaterach i stworach, oraz na gotowych budynkach i kopalniach bez zajęcia. Po
+zmianie wczytaj zapis i zobacz:
 
-- przeniesienie jednostki na wolne pole albo jej usunięcie;
-- dodanie graczowi jednostki jego rasy;
-- przejęcie jednostki albo farmy przeciwnika, tej samej rasy co gracz;
+- przeniesienie jednostki albo budynku na wolny teren, albo usunięcie;
+- dodanie jednostki, budynku albo kopalni złota dowolnemu graczowi: tego, czego obrazek gra ma
+  w tej misji dla tego gracza, poza własnymi jednostkami i dwoma stworami, które sprowadza tylko
+  czar (nowa kopalnia ma 10 000 złota i jest niczyja);
+- oddanie jednostki albo budynku innemu właścicielowi;
+- **Zatrzymaj** dla jednostki, która idzie, atakuje, czaruje albo rąbie drewno: potem da się ją
+  zmieniać jak bezczynną;
 - inny kafelek i przejezdność pustego pola naturalnego terenu;
 - inny warunek zwycięstwa (edytor nie sprawdza, czy da się go spełnić).
+
+Edytor odmawia tego, czego nie umie zrobić czysto: drugiego ratusza dla gracza, robotnika
+w kopalni albo w budynku, budynku, który szkoli, bada albo płonie, jednostki, w którą coś jeszcze
+celuje. Gra przy wczytaniu zapisu liczy jednostki, jedzenie i budynki od nowa, więc dodana farma
+żywi, a dodane koszary szkolą. Każdy rodzaj zmiany wczytano w grze przy ustalaniu reguł (81
+zmienionych zapisów w oryginalnym układzie; dwa w układach z łatkami tylko porównano jako pliki),
+a zapis zmieniony przez edytor także: budynki dodane graczowi i przeciwnikowi, przeniesiona farma,
+dodany rycerz; nowe koszary wyszkoliły piechura.
 
 Otwierane są także gry zapisane z łatkami **Do 712 jednostek** i **Większe poziomy**: ich pliki są
 dłuższe, z 712 miejscami na jednostki, i wracają na dysk w tej samej postaci. Nieobsługiwane:
@@ -245,6 +259,43 @@ gdy zaznaczysz inny wiersz, naciśniesz **Zmień** albo zatwierdzisz okno.
 - Sprawdzone w grze przez edytor: zmieniona cena piechura na przycisku koszar, zmienione życie
   budynku, zmieniona cena zamku pokazana i pobrana. Zmienione obrażenia, pancerz, zasięg, czasy,
   cenę badania i premię broni widziano w grze przy rozpoznawaniu tabel.
+
+## Własne jednostki
+
+Gra ma typy jednostek, których nie używa żadna misja. Mają nazwę (wszystkie nazywają się Dragon),
+przyciski i życie, ale nie mają obrazka. **Gra → Własne jednostki…** robi z dwóch z nich, typów 20
+i 30, jednostki Twojego pomysłu:
+
+- każda bierze wygląd, animacje, dźwięki i atak wybranej jednostki: miecz piechura, strzały
+  łucznika, kule ognia czarnoksiężnika, ogra, szkielet, demona i tak dalej;
+- każda ma własną nazwę, do dziesięciu liter bez polskich znaków;
+- jej życie, pancerz, obrażenia i zasięg zaczynają od liczb wzoru, a zmienia się je
+  w **Statystykach jednostek**, gdzie własna jednostka ma swój wiersz;
+- trafia na listę jednostek edytora i stawia się ją jak każdą inną, dowolnemu graczowi.
+
+Tak jak statystyki, definicja siedzi w plikach gry (`WAR.EXE` i jeden wpis `DATA.WAR`), a nie
+w scenariuszu. Obowiązuje w każdej misji, a scenariusz z taką jednostką wymaga gry, w której jest
+ona zdefiniowana: gdzie indziej edytor ostrzega przed instalacją o nieznanej jednostce. Własne
+jednostki włączają łatkę **Wszystkie jednostki widoczne w każdej misji**, która zostaje, dopóki
+któraś istnieje. **Przywróć oryginalną grę…** je usuwa.
+
+- Własna jednostka ma ruch, stop i atak, rysowane ikonami orków, jakkolwiek wygląda, i głos
+  stworów gry.
+- Nie szkoli się jej w budynkach i nie potrzebuje jedzenia. Komputer jej nie produkuje; postawiona
+  na mapie graczowi komputerowemu pilnuje i atakuje jak inne jego stwory.
+- Bierze wygląd i zwykły atak, a nie to, co gra wiąże z numerem oryginału. Jednostka zrobiona
+  z łucznika albo włócznika strzela, ale premię daje jej badanie mieczy, nie strzał. Zrobiona
+  z czarodzieja miota kule ognia bez many i nie ma czarów. Zrobiona z przyzwanego stwora nie
+  zanika. Zrobiona z Lothara nie jest bohaterem dla reguł misji, a zrobiona z żywiołaka ognia nie
+  ma jego wybuchu płomieni.
+- Zapis gry trzyma jednostkę po numerze typu. Wczytana w grze bez definicji jest niewidzialnym
+  Dragonem, a po zmianie wyglądu jednostki stojąca może być rysowana źle, dopóki nie dostanie
+  rozkazu ruchu: wygląd zmieniaj między grami, nie w środku jednej.
+- Sprawdzone w grze: każdy z 21 wyglądów, u gracza i u gracza komputerowego, w misji ludzi
+  i orków: chodzenie, walka z obrażeniami, jakie dają liczby, śmierć, zapis i wczytanie. Nie
+  sprawdzano gry sieciowej.
+- Trzeci nieużywany typ, 29, zostaje w spokoju: łatka **Przyciski rozkazów dla Medivha** pożycza
+  jego przyciski.
 
 ## Co trzeba wiedzieć
 

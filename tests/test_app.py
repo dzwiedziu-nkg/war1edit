@@ -739,7 +739,7 @@ def test_a_medivh_of_the_players_is_warned_about_until_the_game_lets_him_take_or
 
     app = App.__new__(App)
     app.original = {117: fake_level()}
-    app._tileset = Mock(return_value=(Mock(footprints={}), None))
+    app._tileset, app._load_custom = Mock(return_value=(Mock(footprints={}), None)), Mock()  # no window, no game
     s = Scenario.blank(117, 0, 1)
     s.units = [Unit(1, 1, 0, 0), Unit(3, 1, 14, 1)]
     assert not app._install_warnings(s, {"pictures"}, 200)  # the computer's Medivh needs no orders
@@ -760,7 +760,7 @@ def test_a_hero_of_the_computers_is_warned_about_until_the_game_lets_him_die(fak
 
     app = App.__new__(App)
     app.original = {117: fake_level()}
-    app._tileset = Mock(return_value=(Mock(footprints={}), None))
+    app._tileset, app._load_custom = Mock(return_value=(Mock(footprints={}), None)), Mock()  # no window, no game
     s = Scenario.blank(117, 0, 1)
     s.units = [Unit(1, 1, 0, 0), Unit(3, 1, 15, 0), Unit(5, 1, 18, 4)]  # the player's Lothar, a captive Garona
     patches = {"pictures", "medivh"}
@@ -778,7 +778,7 @@ def test_picture_warnings_follow_the_scenario_races(fake_level):
 
     app = App.__new__(App)
     app.original = {117: fake_level()}
-    app._tileset = Mock(return_value=(Mock(footprints={}), None))
+    app._tileset, app._load_custom = Mock(return_value=(Mock(footprints={}), None)), Mock()  # no window, no game
     s = Scenario.blank(117, 0, 1)
     s.units = [Unit(1, 1, 1, 0), Unit(3, 1, 0, 2)]
     grunt = t("warn.invisible", name="Grunt", count=1, player=0, x=1, y=1)
@@ -1496,3 +1496,185 @@ def test_statistics_another_window_changed_meanwhile_are_not_overwritten(app, ga
     run(change)
     assert app.problems == [t("err.exe_changed")] and not app.said
     assert read_stats(exe)["hp"][0] == 75 and read_stats(exe)["gold"][1] == 400
+
+
+def test_a_custom_unit_is_made_from_the_menu_and_joins_the_list_of_units(app, game_dir, tmp_path, monkeypatch):
+    import shutil
+    from war1edit import custom, gfx
+    from war1edit.custom import Custom
+    from war1edit.i18n import t
+    from war1edit.patch import read_stats
+    copy = tmp_path / "game"
+    shutil.copytree(game_dir / "DATA", copy / "DATA")
+    shutil.copy(game_dir / "WAR.EXE", copy / "WAR.EXE")
+    app.deiconify()
+    app.open_game(copy)
+    said, problems = [], []
+    monkeypatch.setattr(app, "_info", said.append)
+    monkeypatch.setattr("war1edit.app.messagebox.showerror", lambda title, message, **kw: problems.append(message))
+    monkeypatch.setattr(app, "report_callback_exception", lambda kind, value, trace: problems.append(value))
+
+    def run(steps):
+        def step():
+            dialog = next(w for w in app.winfo_children() if isinstance(w, tk.Toplevel))
+            found, queue = [], [dialog]
+            while queue:
+                found.append(queue.pop(0))
+                queue += found[-1].winfo_children()
+            try:
+                steps(dialog, lambda text: [b for b in found if isinstance(b, ttk.Button) and b.cget("text") == text][0].invoke())
+            finally:
+                app.after(300, lambda: dialog.winfo_exists() and dialog.destroy())
+        app.after(400, step)
+        app._cmd_custom()
+
+    def make(dialog, press):
+        assert not app.getvar("custom.20.on") and not app.getvar("custom.30.on")
+        app.setvar("custom.20.on", True)
+        app.setvar("custom.20.name", "Zażółć")  # the game's letters only
+        app.setvar("custom.20.donor", "Knight")
+        press(t("button.ok"))
+        assert problems and dialog.winfo_exists()  # said, and nothing typed is lost
+        problems.clear()
+        app.setvar("custom.20.name", "Lancer")
+        press(t("button.ok"))
+
+    try:
+        run(make)
+        exe = copy / "WAR.EXE"
+        assert not problems and said == [t("custom.done")]
+        assert custom.read(exe) == {20: Custom("Lancer", 6)} and read_stats(exe)["hp"][20] == read_stats(exe)["hp"][6]
+        names = app.unit_list.get(0, "end")
+        assert "Lancer" in names and app.unit_types[names.index("Lancer")] == 20
+        app.new_scenario(117, True)
+        app.editor.scenario.units.append(Unit(1, 1, 20, 0))
+        warnings = app._install_warnings(app.editor.scenario, app._game_patches(), 200)
+        assert t("warn.unknown_unit", type=20, x=1, y=1) not in warnings  # a unit the game knows and shows
+
+        def look(dialog, press):
+            assert app.getvar("custom.20.on")
+            assert (app.getvar("custom.20.name"), app.getvar("custom.20.donor")) == ("Lancer", "Knight")
+            app.setvar("custom.20.on", False)
+            press(t("button.ok"))
+        said.clear()
+        run(look)
+        assert not problems and custom.read(exe) == {} and "Lancer" not in app.unit_list.get(0, "end")
+    finally:
+        gfx.set_custom({})
+
+
+def test_a_building_and_a_hero_are_added_given_away_and_a_marching_unit_is_stopped_in_a_save(
+        app, game_dir, tmp_path, monkeypatch, fake_save):
+    from war1edit.i18n import t
+    from war1edit.savegame import Save
+    path = tmp_path / "SAVE1.SAV"
+    path.write_bytes(fake_save)
+    app.open_game(game_dir)
+    monkeypatch.setattr("war1edit.app.messagebox.showerror", lambda title, message, **kw: app.problems.append(message))
+
+    def steps(dialog, buttons, units, picture):
+        assert app.getvar("save.kind") == "Footman" and app.getvar("save.owner") == app._player_name(0)
+        app.setvar("save.x", "50")
+        app.setvar("save.y", "50")
+        app.setvar("save.kind", "Barracks (human)")
+        buttons[t("save.add")].invoke()  # a building of the player's, on its four corners of ground
+        app.setvar("save.x", "45")
+        app.setvar("save.kind", "Farm (orc)")
+        app.setvar("save.owner", app._player_name(1))
+        buttons[t("save.add")].invoke()  # and a farm for the opponent
+        app.setvar("save.x", "12")
+        app.setvar("save.y", "12")
+        app.setvar("save.kind", "Ogre")
+        buttons[t("save.add")].invoke()  # a creature for him too
+        assert not app.problems
+        units.selection_set("3")  # the opponent's first farm goes to the player
+        app.setvar("save.owner", app._player_name(0))
+        buttons[t("save.set_owner")].invoke()
+        units.selection_set("4")  # the footman on the march cannot be moved as he is
+        app.setvar("save.x", "42")
+        app.setvar("save.y", "42")
+        buttons[t("save.move")].invoke()
+        assert app.problems
+        app.problems.clear()
+        buttons[t("save.stop")].invoke()  # stopped, he can
+        buttons[t("save.move")].invoke()
+        assert not app.problems
+        buttons[t("button.ok")].invoke()
+
+    _edit_save_with(app, monkeypatch, path, steps)
+    app._cmd_edit_save()
+    assert not app.problems
+    after = {(u.type, u.owner, u.x, u.y) for u in Save(path.read_bytes()).units()}
+    assert {(34, 0, 50, 50), (33, 1, 45, 50), (19, 1, 12, 12), (32, 0, 30, 30), (0, 0, 42, 42)} <= after
+
+
+def _custom_game(app, game_dir, tmp_path, monkeypatch):
+    """A copy of the game with a Knight-made custom unit, opened in the editor; what the editor says is in
+    app.said."""
+    import shutil
+    from war1edit import custom
+    from war1edit.custom import Custom
+    from war1edit.install import find_data_war
+    copy = tmp_path / "game"
+    shutil.copytree(game_dir / "DATA", copy / "DATA")
+    shutil.copy(game_dir / "WAR.EXE", copy / "WAR.EXE")
+    exe, data_war = copy / "WAR.EXE", find_data_war(copy)
+    custom.write(exe, data_war, {20: Custom("Lancer", 6)})
+    app.said = []
+    monkeypatch.setattr(app, "_info", app.said.append)
+    monkeypatch.setattr(app, "_ask", lambda message: True)
+    app.open_game(copy)
+    return exe, data_war
+
+
+def test_restoring_the_game_takes_a_custom_unit_away_even_without_the_copy_of_war_exe(app, game_dir, tmp_path, monkeypatch):
+    import struct
+    from war1edit import custom, gfx
+    from war1edit.archive import Archive
+    from war1edit.i18n import t
+    from war1edit.patch import backup_path as exe_backup, patch_state
+    try:
+        exe, data_war = _custom_game(app, game_dir, tmp_path, monkeypatch)
+        assert "Lancer" in app.unit_list.get(0, "end")
+        exe_backup(exe).unlink()
+        app._cmd_restore_all()
+        programs = Archive.from_bytes(data_war.read_bytes()).get(212)
+        assert custom.read(exe) == {} and patch_state(exe) == set() and "Lancer" not in app.unit_list.get(0, "end")
+        assert struct.unpack_from("<H", programs, 40) == struct.unpack_from("<H", programs, 58)  # an unused type's
+        assert app.said == [t("restore.all.done")]
+    finally:
+        gfx.set_custom({})
+
+
+def test_a_custom_unit_another_window_took_away_is_unknown_again_before_installing(app, game_dir, tmp_path, monkeypatch):
+    from war1edit import custom, gfx
+    from war1edit.i18n import t
+    try:
+        exe, data_war = _custom_game(app, game_dir, tmp_path, monkeypatch)
+        app.new_scenario(117, True)
+        app.editor.scenario.units.append(Unit(1, 1, 20, 0))
+        unknown = t("warn.unknown_unit", type=20, x=1, y=1)
+        assert unknown not in app._install_warnings(app.editor.scenario, app._game_patches(), 200)
+        custom.write(exe, data_war, {})  # somebody else
+        assert unknown in app._install_warnings(app.editor.scenario, app._game_patches(), 200)
+    finally:
+        gfx.set_custom({})
+
+
+def test_animations_that_cannot_be_put_right_are_said_when_the_game_is_opened(app, game_dir, tmp_path, monkeypatch):
+    from war1edit import gfx
+    from war1edit.install import InstallError, restore_all
+    from war1edit.i18n import t
+    try:
+        exe, data_war = _custom_game(app, game_dir, tmp_path, monkeypatch)
+        restore_all(data_war)  # the archive as sold under a WAR.EXE with the unit
+
+        def fail(*args, **kwargs):
+            raise InstallError("err.io", path=data_war, reason="disk full")
+        monkeypatch.setattr("war1edit.custom.write_archive", fail)
+        app.said.clear()
+        app.open_game(exe.parent)
+        assert len(app.said) == 1 and "disk full" in app.said[0] and app.said[0] == t("custom.out_of_step", reason=str(
+            InstallError("err.io", path=data_war, reason="disk full")))
+    finally:
+        gfx.set_custom({})

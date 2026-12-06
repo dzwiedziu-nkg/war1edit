@@ -171,6 +171,16 @@ PATCHES = {
                (0x2A5AA, bytes.fromhex("b801000000"), bytes.fromhex("e90a07ffff")),  # the button is shown
                # a castle being built is drawn with the town hall's scaffolding instead of a footman
                (0x4726E, bytes(3), bytes.fromhex("400041"))),
+    # Unit types 20 and 30 get a name of their own each instead of the "Dragon" they share with type 29. The
+    # game has the warning "Not enough gold...mine more gold" twice: its one reader of the first copy is sent to
+    # the second, and the freed 33 bytes hold the names (custom.py writes them, with the units' look and
+    # numbers). The relocation records are changed where they are, before the units patch moves them along.
+    "custom": ((0x07B65, bytes.fromhex("5871"), bytes.fromhex("a071")),      # the warning's relocation
+               (0x1151E, bytes.fromhex("e34d"), bytes.fromhex("6e71")),      # type 30's name, its relocation
+               (0x11564, bytes.fromhex("e34d"), bytes.fromhex("5871")),      # type 20's
+               (0x2374C, bytes.fromhex("58710000"), bytes.fromhex("a0710000")),
+               (0x4A8F8, bytes.fromhex("e34d0000"), bytes.fromhex("58710000")),
+               (0x4A948, bytes.fromhex("e34d0000"), bytes.fromhex("6e710000"))),
     "units": _units(),
     "level": _LEVEL,
 }
@@ -182,7 +192,9 @@ OLDER = {"pictures": (((0x1F63E, b"\x74", b"\xEB"), (0x47C15, b"\x40", b"\xE0"),
          "medivh": (((0x119E0, bytes.fromhex("5c0b028c3b"), bytes.fromhex("8a0a021841")),
                      (0x4A488, bytes(6), bytes.fromhex("030018410000")),
                      (0x4A55A, bytes.fromhex("07008c3b0000"), bytes(6))),)}
-NEEDS = {"level": "units"}  # the bigger level lives in the object the units patch adds
+# the bigger level lives in the object the units patch adds; a custom unit's picture is loaded by the pictures patch
+NEEDS = {"level": "units", "custom": "pictures"}
+HIDDEN = {"custom"}  # switched by custom.py together with the units it names, never on its own
 LEVEL_PATCHED = 8192
 # shortcut: patches are put in one after another at stock offsets and taken out in the opposite order, which holds
 # only while a patch that moves bytes (units: the LE header's tables) comes after every patch with bytes among
@@ -252,7 +264,7 @@ def set_patches(exe: Path, wanted: set[str] | None = None, seen: set[str] | None
     stock, on, _ = _read(exe)
     if seen is not None and on != seen:
         raise InstallError("err.exe_changed")
-    wanted = on if wanted is None else wanted
+    wanted = on if wanted is None else wanted - HIDDEN | on & HIDDEN
     _write(exe, stock, stock, wanted | {NEEDS[name] for name in wanted if name in NEEDS})
 
 
@@ -267,12 +279,18 @@ def _write(exe: Path, before: bytearray, plain: bytearray, wanted: set[str]) -> 
     _replace_file(exe, bytes(blob))
 
 
-def restore(exe: Path) -> None:
-    """The game as it was before the editor: no patches, and the numbers of units it had then."""
+def restore(exe: Path) -> bool:
+    """The game as it was before the editor: no patches, no custom units, and the numbers of units it had
+    then. False when those numbers are not known: the copy beside the game is gone and what is left is not the
+    file as sold, so the numbers stay as they are."""
     before, _, _ = _read(exe)
+    known = _kept(exe) is not None
+    numbers = original_stats(exe)
+    stats.uncustom(before, numbers)  # whatever the copy beside the game says: the custom units go with the patches
     plain = bytearray(before)
-    stats.write(plain, original_stats(exe), original_stats(exe))
+    stats.write(plain, numbers, numbers)
     _write(exe, before, plain, set())
+    return known or hashlib.sha256(plain).hexdigest() == STOCK
 
 
 def _kept(exe: Path) -> bytes | None:
@@ -311,6 +329,9 @@ def set_stats(exe: Path, numbers: dict[str, list[int]] | None, seen: dict[str, l
     if seen is not None and stats.read(before) != seen:
         raise InstallError("err.exe_changed")
     own = original_stats(exe)
+    if numbers is None:
+        numbers = {key: list(column) for key, column in own.items()}
+        stats.carry_custom(stats.read(before), numbers)  # the custom units are not numbers to take back
     plain = bytearray(before)
-    stats.write(plain, own if numbers is None else numbers, own)
+    stats.write(plain, numbers, own)
     _write(exe, before, plain, on)

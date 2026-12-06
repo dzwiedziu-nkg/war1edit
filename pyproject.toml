@@ -24,4 +24,6 @@ requires = ["uv_build>=0.13,<0.14"]
 build-backend = "uv_build"
 
 [tool.pytest.ini_options]
+# many tests copy the game folder: keep nothing of a finished run, or three runs fill gigabytes of /tmp
+tmp_path_retention_policy = "none"
 testpaths = ["tests"]

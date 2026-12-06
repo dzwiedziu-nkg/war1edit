@@ -179,7 +179,7 @@ def build_fake_save(level: int = 3000, slots: int = 200, version: bytes = b"\x43
     struct.pack_into("<H", data, flags + 2 * (9 * 64 + 9), 0x80)  # a tree at (9,9)
     struct.pack_into("<H", data, flags + 2 * (9 * 64 + 10), 0x04)  # a road at (10,9)
     records = [unit(0, 0, 10, 10, 60), unit(10, 0, 12, 10, 40), unit(8, 1, 20, 20, 60), farm(1, 30, 30),
-               unit(0, 0, 40, 40, 60, x1F=1), unit(1, 1, 22, 20, 60), unit(14, 0, 14, 10, 150)]
+               unit(0, 0, 40, 40, 60, x1F=3), unit(1, 1, 22, 20, 60), unit(14, 0, 14, 10, 150)]
     for slot, record in enumerate(records):
         data[pool + 92 * slot:pool + 92 * slot + 92] = record
         kind, owner = record[0x1B], record[0x1E]

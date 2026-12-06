@@ -23,7 +23,7 @@ def test_the_game_as_sold_gives_its_own_numbers(exe):
     assert original_stats(exe) == stats and not backup_path(exe).exists()  # looking changes nothing
 
 
-@pytest.mark.parametrize("patches", [set(), set(PATCHES)])
+@pytest.mark.parametrize("patches", [set(), set(PATCHES) - {"custom"}])  # that one comes with a custom unit
 def test_a_changed_number_is_written_kept_and_taken_back(exe, patches):
     stock = exe.read_bytes()
     set_patches(exe, patches)
@@ -93,11 +93,11 @@ def test_a_number_outside_the_dialogs_limits_stays_and_comes_back(exe):
 
 
 def test_the_dialog_offers_no_number_the_game_does_not_read():
-    from war1edit.stats import VIEWS
-    units = VIEWS[0].columns
+    from war1edit.stats import views
+    units = views()[0].columns
     # a catapult's shot does the damage of the human catapult's row whoever fired it, and nothing pierces
     assert 4 in units["damage"] and 5 not in units["damage"] and not {4, 5} & set(units["piercing"])
-    for view in VIEWS:
+    for view in views({20: "Warden", 30: "Bones"}):
         for key, cells in view.columns.items():
             assert set(cells) <= set(view.rows) and all(0 <= i < len(TABLES[key].at) for i in cells.values())
 
@@ -160,3 +160,15 @@ def test_a_copy_that_cannot_be_read_is_an_error_the_editor_can_say(exe, monkeypa
     with pytest.raises(InstallError) as refused:
         set_stats(exe, None)
     assert refused.value.key == "err.io"
+
+
+def test_restoring_without_the_copy_says_that_the_numbers_are_not_known(exe):
+    from war1edit.patch import restore
+    stats = read_stats(exe)
+    stats["hp"][0] = 77
+    set_patches(exe, {"castle"})
+    set_stats(exe, stats)
+    assert restore(exe) is True and read_stats(exe)["hp"][0] == 60  # with the copy: the game's own again
+    set_stats(exe, stats)
+    backup_path(exe).unlink()
+    assert restore(exe) is False and read_stats(exe)["hp"][0] == 77 and patch_state(exe) == set()

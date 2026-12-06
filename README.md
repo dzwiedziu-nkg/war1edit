@@ -44,6 +44,8 @@ it as a WarCraft II map.
 - **Unit statistics.** **Game → Unit statistics…** changes the numbers of the game itself: hit
   points, armour, damage, range, price and time to build of every unit and building, the range of
   spells, the time and price of research, and what each level of weapons and shields adds. See below.
+- **Custom units.** **Game → Custom units…** turns two unit types the game never uses into units of
+  your own: the look and the attack of a unit you choose, a name, and numbers of their own.
 - **Campaign packs.** **File → Export campaign…** bundles all modified missions from your game
   into one shareable `.w1c` file. **Game → Install campaign…** lists the destination
   slots, marks modified missions and shows warnings. Confirm once to install the whole pack.
@@ -189,15 +191,26 @@ Safe changes, each seen to load in the game:
 - the whole map explored;
 - the objectives text, no longer than the text it replaces.
 
-Changes "to be checked in the game". They touch several places of the save at once and were
-tried only on idle ordinary units (footman to necrolyte) and farms, so the editor refuses a unit
-that is moving, working, fighting or under a spell. Load the save afterwards and look:
+Changes "to be checked in the game". They touch several places of the save at once. They work
+on idle units, heroes and creatures included, and on finished buildings and gold mines with no job
+in hand. Load the save afterwards and look:
 
-- move a unit to a free cell, or remove it;
-- add a unit of the player's race for the player;
-- take over an opponent's unit or farm of the player's own race;
+- move a unit or a building to free ground, or remove it;
+- add a unit, a building or a gold mine, for any player: whatever the game has a picture of in
+  that mission for that player, apart from custom units and the two creatures only a spell brings
+  (a new mine holds 10,000 gold and is nobody's);
+- give a unit or a building to another owner;
+- **Stop** a unit that walks, attacks, casts or cuts wood, so that it can be changed like an idle one;
 - another tile and passability for an empty cell of natural ground;
 - another victory condition (the editor does not check that it can be met).
+
+The editor refuses what it cannot do cleanly: a second hall for a player, a worker inside a mine
+or a building, a building that trains, researches or burns, a unit something else still aims at.
+The game counts units, food and buildings anew when it loads a save, so an added farm feeds and an
+added barracks trains. Each kind of change was loaded in the game while the rules were worked out
+(81 changed saves of the stock layout; two of the patched layouts were only compared as files), and
+a save changed through the editor was loaded too: buildings added for the player and the opponent,
+a farm moved, a knight added; the new barracks trained a footman.
 
 Games saved with the patches **Up to 712 units** and **Bigger levels** are opened as well: their
 files are longer, with 712 places for units, and are written back in the same form. Not
@@ -238,6 +251,43 @@ taken when you choose another row, press **Set** or accept the dialog.
   building's changed hit points, a castle's changed price shown and charged. Changed damage,
   armour, range, times, the price of a research and the weapon bonus were seen in the game while
   the tables were mapped.
+
+## Custom units
+
+The game has unit types that no mission uses. They have a name (all are called Dragon), buttons and
+hit points, but no picture. **Game → Custom units…** turns two of them, types 20 and 30, into units
+of your own:
+
+- each takes the look, the animations, the sounds and the attack of a unit you choose: a footman's
+  sword, an archer's arrows, a warlock's fireballs, an ogre, a skeleton, a daemon and so on;
+- each has a name of its own, up to ten plain letters;
+- its hit points, armour, damage and range start as that unit's and are changed in **Unit
+  statistics**, where a custom unit has its row;
+- it joins the editor's list of units and is placed like any other, for any player.
+
+Like the statistics, the definition lives in the game's files (`WAR.EXE` and one entry of
+`DATA.WAR`), not in the scenario. It holds in every mission, and a scenario with such a unit needs a
+game where the unit is defined: elsewhere the editor warns about an unknown unit before installing.
+Custom units switch on the patch **Every unit visible in every mission**, which stays on while one
+exists. **Restore original game…** takes them away.
+
+- A custom unit has Move, Stop and Attack, drawn with the orcs' icons whatever it looks like, and
+  the voice of the game's creatures.
+- It is not trained in buildings and needs no food. The computer does not produce it; one placed
+  on the map for a computer player guards and attacks like that player's other creatures.
+- It takes the look and the plain attack, not what the game ties to the original's number. A unit
+  made from an archer or a spearman shoots arrows, but its bonus comes from sword research, not
+  arrow research. One made from a caster throws fireballs without mana and has no spells. One made
+  from a summoned creature does not fade away. One made from Lothar is no hero to the mission's
+  rules, and one made from the fire elemental lacks its burst of flame.
+- A saved game holds the unit by its type. Loaded in a game without the definition it is an
+  invisible Dragon, and after the unit was given another look a standing one can be drawn wrongly
+  until it is ordered to move: change the look between games, not in the middle of one.
+- Seen in the game: every one of the 21 looks, for the player and for a computer player, in a
+  human and an orc mission: walking, fighting with the damage its numbers give, dying, saving and
+  loading. Not tried: a network game.
+- The third unused type, 29, is left alone: the patch **Command buttons for Medivh** borrows its
+  buttons.
 
 ## Good to know
 

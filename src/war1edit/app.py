@@ -12,26 +12,28 @@ from tkinter.scrolledtext import ScrolledText
 
 from PIL import Image, ImageTk
 
-from . import campaign, config
+from . import campaign, config, custom
 from .archive import Archive, ArchiveError
 from .editor import Editor, MapArea
 from .export import export_pud
-from .gfx import (DECORATIONS, FLAG_COLORS, TILE, UNIT_NAMES, Assets, GfxError, brightness, render_flags, render_map,
-                  special_look)
+from .gfx import (DECORATIONS, FIRST_BUILDING, FLAG_COLORS, TILE, UNIT_NAMES, Assets, GfxError, brightness, render_flags, render_map,
+                  set_custom, special_look)
 from .i18n import LANGUAGES, default_language, set_language, t
 from .import_pud import import_pud, pud_tileset
 from .install import (HEROES, InstallError, SlotInfo, _replace_file, backup_path, check, find_data_war, install,
                       install_many, installed_scenarios, original_levels, restore_all, restore_slot, slot_infos)
 from .level import (BRIEFING_MAX, LEVEL_MAX, OBJECTIVES_MAX, UNITS_MAX, LevelError, ai_preset, build_info,
                     encode_text, header_settings, races, read_level, slot_number, slot_race, tileset_of, victory_rule)
-from .patch import (LEVEL_PATCHED, MEDIVH, NEEDS, PATCHES, UNITS_PATCHED, find_exe, original_stats, outdated,
+from .patch import (HIDDEN, LEVEL_PATCHED, MEDIVH, NEEDS, PATCHES, UNITS_PATCHED, find_exe, original_stats, outdated,
                     patch_state, read_stats, restore, set_patches, set_stats)
 from .patch import backup_path as patch_backup  # install.backup_path is the one of DATA.WAR
 from .play import PlayError, dosbox_command, play
 from .pud import PudError
-from .savegame import MAX_HP, ORDINARY, Save
+from .savegame import MAX_HP, Save
+from .stats import CUSTOM as CUSTOM_TYPES
+from .stats import UNITS as UNIT_STATS
 from .stats import TABLES as STAT_TABLES
-from .stats import VIEWS as STAT_VIEWS
+from .stats import views as stat_views
 from .scenario import (AI_LEVELS, GOLD_MAX, GOLD_MINE, GOLD_STEP, HEROES_MAX, MAP, PLAYERS, UPGRADE_MAX,
                        VICTORIES, Scenario, ScenarioError, Unit)
 from .terrain import Terrain
@@ -100,6 +102,7 @@ class App(tk.Tk):
         self.slots: list[SlotInfo] = []
         self.editor: Editor | None = None
         self.assets: Assets | None = None
+        self._custom: dict | None = None  # the custom units the lists and pictures were last made for
         self.path: Path | None = None
         self.selected: int | None = None       # index of the unit picked with the Select tool
         self.tile, self.unit_type, self.flag = 0, 0, 0x80
@@ -177,6 +180,7 @@ class App(tk.Tk):
                            ("menu.game.restore_all", g(self._cmd_restore_all)), None,
                            ("menu.game.patches", g(self._cmd_patches)),
                            ("menu.game.stats", g(self._cmd_stats)),
+                           ("menu.game.custom", g(self._cmd_custom)),
                            ("menu.game.edit_save", g(self._cmd_edit_save)))),
         )
         for title, items in menus:
@@ -253,10 +257,8 @@ class App(tk.Tk):
         panel = self._panels["units"] = ttk.Frame(left)
         self.unit_preview = ttk.Label(panel, anchor="center")
         self.unit_preview.pack(side="bottom", fill="x", pady=6)
-        self.unit_types = sorted(UNIT_NAMES)
         self.unit_list = tk.Listbox(panel, exportselection=False, activestyle="none")
-        self.unit_list.insert("end", *(UNIT_NAMES[kind] for kind in self.unit_types))
-        self.unit_list.selection_set(0)
+        self._fill_units()
         self.unit_list.bind("<<ListboxSelect>>", self._unit_chosen)
         bar = ttk.Scrollbar(panel, orient="vertical", command=self.unit_list.yview)
         self.unit_list.configure(yscrollcommand=bar.set)
@@ -440,6 +442,10 @@ class App(tk.Tk):
             self.editor.slot_routes = {info.slot: info.routes for info in slots}
         self._tilesets.clear()
         self.cfg["game_dir"] = str(game_dir)
+        self._load_custom()
+        if self.editor:  # the open map is drawn with this game's pictures from now on
+            self.assets = self._tileset(self.editor.scenario.tileset)[0]
+            self._base = None
         with contextlib.suppress(OSError):  # an unwritable settings folder must not stop the editor
             config.save(self.cfg, self._config_path)
         self._changed()
@@ -798,6 +804,37 @@ class App(tk.Tk):
             self.tile = shown[at]
             self._mark_tile()
 
+    def _fill_units(self) -> None:
+        """The list of units to place: the game's, and the custom ones of the game at hand."""
+        self.unit_types = sorted(UNIT_NAMES)
+        if self.unit_type not in self.unit_types:
+            self.unit_type = self.unit_types[0]
+        self.unit_list.delete(0, "end")
+        self.unit_list.insert("end", *(UNIT_NAMES[kind] for kind in self.unit_types))
+        self.unit_list.selection_set(self.unit_types.index(self.unit_type))
+
+    def _load_custom(self) -> None:
+        """Learns the custom units of the game at hand: they join the list, drawn as the units they are made from."""
+        units = {}
+        with contextlib.suppress(InstallError):  # no WAR.EXE the editor knows: no custom units
+            exe = find_exe(Path(self.cfg["game_dir"]))
+            units = custom.read(exe)
+            try:
+                custom.sync(exe, self.data_war)  # after a restored archive or a change that stopped half-way
+            except InstallError as e:
+                self._info(t("custom.out_of_step", reason=e))
+        units = {kind: (unit.name, unit.donor) for kind, unit in units.items()}
+        if units == self._custom:
+            return
+        self._custom = units
+        set_custom(units)
+        self._tilesets.clear()  # their pictures are read with the rest
+        if self.editor:
+            self.assets = self._tileset(self.editor.scenario.tileset)[0]
+            self._base = None
+        self._fill_units()
+        self._unit_chosen()
+
     def _unit_chosen(self, event=None) -> None:
         if event is not None and self.unit_list.curselection():
             self.unit_type = self.unit_types[self.unit_list.curselection()[0]]
@@ -1131,6 +1168,7 @@ class App(tk.Tk):
         if not path:
             return
         scenarios = campaign.unpack(Path(path).read_bytes())
+        self._load_custom()  # before the picture taken next: it may put the game's animations right
         seen = hashlib.sha256(data_war.read_bytes()).digest()  # what the confirmation below describes
         ours = self._our_slots(data_war)
         self.slots = slot_infos(data_war)
@@ -1176,6 +1214,7 @@ class App(tk.Tk):
         return confirmed
 
     def _install_warnings(self, s: Scenario, patches: set[str], limit: int) -> str:
+        self._load_custom()  # another window may have changed the game's custom units since
         template = self.original.get(s.slot)
         unseen = None if "pictures" in patches else tuple(s.races or races(template))
         warnings = check(s, self._tileset(s.tileset)[0].footprints, victory_rule(template), unseen, limit)
@@ -1277,27 +1316,37 @@ class App(tk.Tk):
     def _cmd_restore_all(self) -> None:
         """DATA.WAR and WAR.EXE from their backups, each if it has one; says which one could not be restored."""
         data_war = self._need_game()
-        exe = None
-        with contextlib.suppress(InstallError):
+        exe = problem = None
+        patched = False
+        try:
             exe = find_exe(Path(self.cfg["game_dir"]))
-        patched = exe is not None and patch_backup(exe).exists()
+            # patches and custom units come off without the copy beside the file too
+            patched = patch_backup(exe).exists() or bool(patch_state(exe))
+        except InstallError as e:
+            problem = e  # no WAR.EXE here, or not one the editor knows: said once DATA.WAR is back
         if not patched and not backup_path(data_war).exists():
             raise InstallError("err.no_backup", path=backup_path(data_war))
         if not self._ask(t("restore.all.confirm")):
             return
         if not backup_path(data_war).exists():
-            restore(exe)
-            self._info(t("restore.exe_only", path=backup_path(data_war)))
+            known = restore(exe)
+            self._load_custom()
+            self._info(t("restore.exe_only", path=backup_path(data_war)) + ("" if known else "\n" + t("restore.numbers")))
             return
         restore_all(data_war)
         self.slots = slot_infos(data_war)
+        known = True
         try:
             if patched:
-                restore(exe)
+                known = restore(exe)
+            elif problem:
+                raise problem
         except InstallError as e:
             self._info(t("restore.data_only", reason=e))
             return
-        self._info(t("restore.all.done"))
+        finally:
+            self._load_custom()  # the game's custom units went with its patches
+        self._info(t("restore.all.done") + ("" if known else "\n" + t("restore.numbers")))
 
     def _game_patches(self, renew: bool = False) -> set[str]:
         """The patches on in the game's WAR.EXE; none when it is missing or not a version the editor knows.
@@ -1359,10 +1408,11 @@ class App(tk.Tk):
             if numbers != now:
                 set_stats(exe, numbers, now)  # not over what another window wrote meanwhile
             return numbers != now
-        if self._edit_stats(now, original_stats(exe), write):
+        views = stat_views({kind: unit.name for kind, unit in custom.read(exe).items()})
+        if self._edit_stats(now, original_stats(exe), write, views):
             self._info(t("stats.done"))
 
-    def _edit_stats(self, now: dict[str, list[int]], originals: dict[str, list[int]], write) -> bool:
+    def _edit_stats(self, now: dict[str, list[int]], originals: dict[str, list[int]], write, views) -> bool:
         """Modal tables of the game's numbers. OK hands the numbers as changed to `write` and gives its answer;
         what `write` refuses is said and the dialog stays, so nothing typed is lost. The fields under a table
         hold the numbers of its chosen row, and go into it when another row is chosen, on Set and on OK."""
@@ -1374,9 +1424,13 @@ class App(tk.Tk):
         book = ttk.Notebook(window)
         book.pack(fill="both", expand=True, padx=8)
 
-        def shown(key, i):
-            was = originals[key][i]
-            return str(numbers[key][i]) if was == numbers[key][i] else f"{numbers[key][i]} ({was})"
+        def own(view, row) -> bool:
+            """Whether the row has numbers of the game's own to show and to go back to: a custom unit has not."""
+            return view.name != "units" or row not in CUSTOM_TYPES
+
+        def text(view, row, key, cells):
+            value, was = numbers[key][cells[row]], originals[key][cells[row]]
+            return str(value) if was == value or not own(view, row) else f"{value} ({was})"
 
         def load(tree, view):
             """The chosen row's numbers into the fields; a field is shut where the row has no such number."""
@@ -1403,9 +1457,9 @@ class App(tk.Tk):
             return True
 
         def draw():
-            for tree, view in zip(lists, STAT_VIEWS):
+            for tree, view in zip(lists, views):
                 for row, name in view.rows.items():
-                    tree.item(str(row), values=(name, *(shown(key, cells[row]) if row in cells else ""
+                    tree.item(str(row), values=(name, *(text(view, row, key, cells) if row in cells else ""
                                                         for key, cells in view.columns.items())))
 
         def taken(tree, view) -> bool:
@@ -1422,16 +1476,19 @@ class App(tk.Tk):
 
         def fill():
             draw()
-            for tree, view in zip(lists, STAT_VIEWS):
+            for tree, view in zip(lists, views):
                 load(tree, view)
 
         def back():
-            for key in numbers:
-                numbers[key][:] = originals[key]
+            for view in views:  # the numbers the tabs show, and nothing else that is kept with them
+                for key, cells in view.columns.items():
+                    for row, i in cells.items():
+                        if own(view, row):
+                            numbers[key][i] = originals[key][i]
             fill()
 
         def accept():
-            if not all([taken(tree, view) for tree, view in zip(lists, STAT_VIEWS)]):
+            if not all([taken(tree, view) for tree, view in zip(lists, views)]):
                 return
             try:
                 accepted.append(write(numbers))
@@ -1440,7 +1497,7 @@ class App(tk.Tk):
                 return
             window.destroy()
 
-        for view in STAT_VIEWS:
+        for view in views:
             tab = ttk.Frame(book, padding=4)
             book.add(tab, text=t(f"stats.tab.{view.name}"))
             tree = ttk.Treeview(tab, columns=("name", *view.columns), show="headings", height=14, selectmode="browse")
@@ -1477,6 +1534,56 @@ class App(tk.Tk):
         self._run_modal(window, lists[0])
         return bool(accepted and accepted[0])
 
+    def _cmd_custom(self) -> None:
+        data_war = self._need_game()
+        exe = find_exe(Path(self.cfg["game_dir"]))
+        now = custom.read(exe)
+
+        def write(units) -> bool:
+            if units != now:
+                custom.write(exe, data_war, units, now)  # not over what another window defined meanwhile
+            return units != now
+        if self._edit_custom(now, write):
+            self._load_custom()
+            self._changed()
+            self._info(t("custom.done"))
+
+    def _edit_custom(self, now: dict[int, custom.Custom], write) -> bool:
+        """Modal form of the game's custom units. OK hands them to `write` and gives its answer; what `write`
+        refuses is said and the dialog stays."""
+        window = self._modal(t("dialog.custom.title"))
+        accepted: list[bool] = []
+        ttk.Label(window, text=t("custom.note"), wraplength=620, justify="left", padding=8).pack(fill="x")
+        form = ttk.Frame(window, padding=8)
+        form.pack(fill="x")
+        donors = {UNIT_STATS[kind]: kind for kind in custom.DONORS}
+        fields = {}
+        for n, kind in enumerate(custom.TYPES):
+            unit = now.get(kind)
+            # named, so that each has one place in Tk whatever the dialog looks like
+            on = tk.BooleanVar(window, unit is not None, name=f"custom.{kind}.on")
+            name = tk.StringVar(window, unit.name if unit else "", name=f"custom.{kind}.name")
+            donor = tk.StringVar(window, UNIT_STATS[unit.donor if unit else custom.DONORS[0]], name=f"custom.{kind}.donor")
+            fields[kind] = (on, name, donor)
+            ttk.Checkbutton(form, text=t("custom.unit", n=n + 1, kind=kind), variable=on).grid(
+                row=n, column=0, sticky="w", pady=4)
+            ttk.Label(form, text=t("custom.name")).grid(row=n, column=1, sticky="e", padx=(12, 2))
+            ttk.Entry(form, textvariable=name, width=14).grid(row=n, column=2)
+            ttk.Label(form, text=t("custom.donor")).grid(row=n, column=3, sticky="e", padx=(12, 2))
+            ttk.Combobox(form, textvariable=donor, values=list(donors), state="readonly", width=20).grid(row=n, column=4)
+
+        def accept():
+            try:
+                accepted.append(write({kind: custom.Custom(name.get().strip(), donors[donor.get()])
+                                       for kind, (on, name, donor) in fields.items() if on.get()}))
+            except InstallError as e:
+                messagebox.showerror(t("app.title"), str(e), parent=window)
+                return
+            window.destroy()
+
+        self._run_modal(window, self._buttons(window, accept))
+        return bool(accepted and accepted[0])
+
     def _cmd_edit_save(self) -> None:
         self._need_game()
         path = filedialog.askopenfilename(parent=self, initialdir=self.cfg["game_dir"],
@@ -1488,10 +1595,11 @@ class App(tk.Tk):
             before = path.read_bytes()
         except OSError as e:
             raise InstallError("err.io", path=path, reason=e) from None
-        max_hp = MAX_HP
-        with contextlib.suppress(InstallError):  # the hit points of the game the save lies in, if they were changed
+        max_hp, every_picture = MAX_HP, False
+        with contextlib.suppress(InstallError):  # the hit points and the pictures of the game the save lies in
             max_hp = read_stats(find_exe(path.parent))["hp"]
-        save = Save(before, max_hp)
+            every_picture = "pictures" in patch_state(find_exe(path.parent))
+        save = Save(before, max_hp, every_picture)
         if not self._edit_save(save) or save.to_bytes() == before:
             return
         backup = path.with_name(path.name + SAVE_BEFORE)
@@ -1591,22 +1699,27 @@ class App(tk.Tk):
     def _choose_patches(self, on: set[str]) -> set[str] | None:
         """Modal list of the WAR.EXE patches, ticked as they are now: the ones wanted, or None."""
         window = self._modal(t("dialog.patches.title"))
-        ticks = {name: tk.BooleanVar(window, name in on) for name in PATCHES}
+        hidden = on & HIDDEN  # switched elsewhere (custom units): kept as they are
+        held = {NEEDS[name] for name in hidden if name in NEEDS}  # and what they need stays on with them
+        ticks = {name: tk.BooleanVar(window, name in on) for name in PATCHES if name not in HIDDEN}
         chosen: list[set[str]] = []
 
         def accept(event=None):
-            chosen.append({name for name, ticked in ticks.items() if ticked.get()})
+            chosen.append({name for name, ticked in ticks.items() if ticked.get()} | hidden)
             window.destroy()
 
         self._buttons(window, accept)
         window.bind("<Return>", accept)
         ttk.Label(window, text=t("dialog.patches.hint"), wraplength=900, padding=8, justify="left").pack(anchor="w")
         for name, need in NEEDS.items():  # ticking a patch ticks what it needs; unticking that unticks it
+            if name not in ticks:
+                continue
             ticks[name].trace_add("write", lambda *_, name=name, need=need: ticks[name].get() and ticks[need].set(True))
             ticks[need].trace_add("write", lambda *_, name=name, need=need: ticks[need].get() or ticks[name].set(False))
         boxes = []
         for name, ticked in ticks.items():
-            boxes.append(ttk.Checkbutton(window, text=t(f"patch.{name}"), variable=ticked))
+            boxes.append(ttk.Checkbutton(window, text=t(f"patch.{name}"), variable=ticked,
+                                         state="disabled" if name in held else "normal"))
             boxes[-1].pack(anchor="w", padx=8, pady=(8, 0))
             ttk.Label(window, text=t(f"patch.{name}.about"), wraplength=880, justify="left").pack(anchor="w", padx=28)
         self._run_modal(window, boxes[0])
@@ -1626,7 +1739,10 @@ class App(tk.Tk):
             ("tile", ""), ("heroes", save.victory[1] or 1))}
         reveal = tk.BooleanVar(window, False, name="save.reveal")
         passes = (0x00, 0x80, 0x40, 0x20)
-        kinds = [kind for kind in range(ORDINARY) if kind % 2 == save.race]
+        kinds = {UNIT_NAMES[kind]: kind for kind in sorted(UNIT_NAMES) if kind not in CUSTOM_TYPES}
+        owners = {self._player_name(owner): owner for owner in range(5)}
+        added = tk.StringVar(window, next(iter(kinds)), name="save.kind")
+        owner = tk.StringVar(window, next(iter(owners)), name="save.owner")
 
         def number(name, what, lo, hi):
             return self._number(values[name].get(), what, lo, hi)
@@ -1691,6 +1807,15 @@ class App(tk.Tk):
                 if u.x <= x < u.x + w and u.y <= y < u.y + h:
                     units.selection_set(str(u.slot))
                     units.see(str(u.slot))
+
+        def add():
+            kind, who = kinds[added.get()], owners[owner.get()]
+            if kind == GOLD_MINE:  # nobody's, as on the game's own maps
+                save.add_building(kind, *cell(), gold=MINE_GOLD_DEFAULT)
+            elif kind >= FIRST_BUILDING:
+                save.add_building(kind, *cell(), who)
+            else:
+                save.add_unit(kind, *cell(), who)
 
         def set_vitals():
             slot = chosen()
@@ -1768,14 +1893,18 @@ class App(tk.Tk):
         line = row(careful)
         for key, change in (("save.move", lambda: save.move(chosen(), *cell())),
                             ("save.remove", lambda: save.remove(chosen())),
-                            ("save.take_over", lambda: save.take_over(chosen()))):
+                            ("save.stop", lambda: save.make_idle(chosen()))):
             ttk.Button(line, text=t(key), command=lambda change=change: attempt(change)).pack(side="left", padx=(0, 6))
         line = row(careful)
-        added = ttk.Combobox(line, values=[UNIT_NAMES[kind] for kind in kinds], state="readonly", width=18)
-        added.current(0)
-        added.pack(side="left", padx=(0, 6))
-        ttk.Button(line, text=t("save.add"),
-                   command=lambda: attempt(lambda: save.add_unit(kinds[added.current()], *cell()))).pack(side="left")
+        ttk.Label(line, text=t("save.col.owner") + ":").pack(side="left")
+        ttk.Combobox(line, textvariable=owner, values=list(owners), state="readonly", width=16).pack(
+            side="left", padx=(4, 6))
+        ttk.Button(line, text=t("save.set_owner"),
+                   command=lambda: attempt(lambda: save.set_owner(chosen(), owners[owner.get()]))).pack(side="left")
+        line = row(careful)
+        ttk.Combobox(line, textvariable=added, values=list(kinds), state="readonly", width=22).pack(
+            side="left", padx=(0, 6))
+        ttk.Button(line, text=t("save.add"), command=lambda: attempt(add)).pack(side="left")
         line = row(careful)
         field(line, t("save.tile"), "tile", 4)
         passable = ttk.Combobox(line, values=[t(f"flag.{flag}") for flag in passes], state="readonly", width=24)

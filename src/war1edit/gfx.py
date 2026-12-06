@@ -32,7 +32,9 @@ UNIT_NAMES = {
     44: "Stable", 45: "Kennel", 46: "Blacksmith (human)", 47: "Blacksmith (orc)",
     48: "Stormwind Keep", 49: "Blackrock Spire", GOLD_MINE: "Gold Mine",
 }
-_UNIT_SPRITES = {16: 295, 17: 296, 18: 296, 19: 297, 21: 298, 22: 299, 23: 300, 24: 301, 25: 302, 27: 304, 28: 305}
+_UNIT_SPRITES = {16: 295, 17: 296, 18: 296, 19: 297, 21: 298, 22: 299, 23: 300, 24: 301, 25: 302, 26: 303, 27: 304,
+                 28: 305, 31: 306}  # 26 and 31 are summoned only, never placed: here for a custom unit's look
+_custom: set[int] = set()  # the unit types set_custom has named
 FIRST_BUILDING = 32
 
 # Tile drawn for a road or wall cell, per tileset (forest, swamp, dungeon), indexed by which
@@ -118,6 +120,17 @@ def decode_sprite(data: bytes, palette: list[int], frame: int = 0) -> Image.Imag
     image = canvas.convert("RGBA")
     image.putalpha(canvas.point([0] + [255] * 255, "L"))
     return image
+
+
+def set_custom(units: dict[int, tuple[str, int]]) -> None:
+    """Makes the custom units of the game at hand known to the editor: for each type its name and the unit it is
+    made from, whose picture it is drawn with. Types named before and not now are forgotten."""
+    for kind in [kind for kind in _custom if kind not in units]:
+        _custom.discard(kind)
+        del UNIT_NAMES[kind], _UNIT_SPRITES[kind]
+    for kind, (name, donor) in units.items():
+        _custom.add(kind)
+        UNIT_NAMES[kind], _UNIT_SPRITES[kind] = name, sprite_entry(donor)
 
 
 def sprite_entry(unit_type: int) -> int | None:

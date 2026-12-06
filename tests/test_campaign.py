@@ -68,7 +68,7 @@ def test_campaign_menu_round_trip(game_blob, tmp_path, monkeypatch):
     app = App.__new__(App)
     app.cfg, app._config_path = {}, tmp_path / "config.json"
     app.editor, app._tilesets, app._installed = None, {}, {}
-    app._changed, app._info = Mock(), Mock()
+    app._changed, app._info, app._load_custom = Mock(), Mock(), Mock()  # the last fills a list widget
     app.open_game(data_war.parent)
 
     path = tmp_path / "custom.w1c"

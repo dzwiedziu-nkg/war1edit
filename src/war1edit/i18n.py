@@ -68,6 +68,7 @@ STRINGS: dict[str, tuple[str, str]] = {
     "menu.game.play": ("Zagraj teraz", "Play now"),
     "menu.game.patches": ("Łatki gry…", "Game patches…"),
     "menu.game.stats": ("Statystyki jednostek…", "Unit statistics…"),
+    "menu.game.custom": ("Własne jednostki…", "Custom units…"),
     "menu.game.edit_save": ("Edytuj zapis gry…", "Edit saved game…"),
     "install.replaces": ("W tym slocie jest już inna, zmieniona misja (nie zainstalowana teraz z tego okna). "
                          "Zostanie zastąpiona — jeśli to jedyna kopia czyjejś pracy, najpierw ją zachowaj.",
@@ -391,18 +392,23 @@ STRINGS: dict[str, tuple[str, str]] = {
     "save.col.mana": ("Mana", "Mana"),
     "save.set": ("Ustaw wybranej jednostce", "Set for the chosen unit"),
     "save.careful": ("Do sprawdzenia w grze", "To be checked in the game"),
-    "save.careful.note": ("Te zmiany dotykają kilku miejsc zapisu naraz. Wypróbowano je tylko na bezczynnych "
-                          "zwykłych jednostkach i farmach, więc inne przypadki edytor odrzuca. Po zmianie wczytaj "
-                          "zapis w grze i sprawdź wynik.",
-                          "These changes touch several places of the save at once. They were tried only on idle "
-                          "ordinary units and farms, so the editor refuses other cases. After a change, load the "
-                          "save in the game and check the result."),
+    "save.careful.note": ("Te zmiany dotykają kilku miejsc zapisu naraz. Działają na bezczynnych jednostkach "
+                          "(także bohaterach i stworach) oraz gotowych budynkach bez zajęcia; jednostkę w ruchu "
+                          "albo w walce najpierw zatrzymaj. Dodać można to, czego obrazek gra ma w tej misji dla "
+                          "tego gracza, poza własnymi jednostkami i dwoma stworami, które sprowadza tylko czar. Po "
+                          "zmianie wczytaj zapis w grze i sprawdź wynik.",
+                          "These changes touch several places of the save at once. They work on idle units (heroes "
+                          "and creatures too) and on finished buildings with no job; stop a unit that walks or "
+                          "fights first. What can be added is what the game has a picture of in this mission for "
+                          "that player, apart from custom units and the two creatures only a spell brings. After a "
+                          "change, load the save in the game and check the result."),
     "save.cell": ("Pole", "Cell"),
     "save.cell.hint": ("kliknij pole na mapie", "click a cell on the map"),
     "save.cell_now": ("teraz: kafelek {tile}, {flag}", "now: tile {tile}, {flag}"),
-    "save.move": ("Przenieś tu jednostkę", "Move the unit here"),
-    "save.remove": ("Usuń jednostkę", "Remove the unit"),
-    "save.take_over": ("Przejmij dla gracza", "Take over for the player"),
+    "save.move": ("Przenieś tutaj", "Move here"),
+    "save.remove": ("Usuń", "Remove"),
+    "save.stop": ("Zatrzymaj", "Stop"),
+    "save.set_owner": ("Zmień właściciela", "Give to this owner"),
     "save.add": ("Dodaj na tym polu", "Add on this cell"),
     "save.tile": ("Kafelek:", "Tile:"),
     "save.set_cell": ("Zmień pole", "Change the cell"),
@@ -425,20 +431,26 @@ STRINGS: dict[str, tuple[str, str]] = {
                       "Only casters have mana; it can be from 0 to 255."),
     "err.save_text": ("Cele misji mogą mieć tu najwyżej {limit} znaków: tyle, ile ma obecny tekst.",
                       "The objectives can take at most {limit} characters here: as many as the present text."),
-    "err.save_busy": ("Tę zmianę da się zrobić tylko bezczynnej zwykłej jednostce (od piechura do nekromanty): bez "
-                      "rozkazu, stojącej w miejscu, bez czaru na sobie i takiej, której nie pamięta żadna inna "
-                      "jednostka.",
-                      "This change works only for an idle ordinary unit (footman to necrolyte): one with no orders, "
-                      "standing still, under no spell, and remembered by no other unit."),
+    "err.save_objectives": ("Nie można zapisać celów misji. {reason}", "Cannot save the objectives. {reason}"),
+    "err.save_busy": ("Stan jednostki lub budynku albo powiązanie z innym obiektem uniemożliwia tę zmianę.",
+                      "The state of this unit or building, or a link to another object, prevents this change."),
     "err.save_cell": ("To pole jest zajęte, nieprzejezdne albo poza mapą.",
                       "That cell is taken, impassable or off the map."),
-    "err.save_kind": ("Dodać można tylko zwykłą jednostkę rasy gracza.",
-                      "Only an ordinary unit of the player's race can be added."),
+    "err.save_kind": ("Gra nie obsługuje tego typu przy tej zmianie w tej misji.",
+                      "The game does not support this type for this change in this mission."),
     "err.save_full": ("Ten zapis nie ma już wolnego miejsca na jednostkę.",
                       "This save has no free slot left for a unit."),
-    "err.save_owner": ("Przejąć można tylko bezczynną zwykłą jednostkę albo farmę przeciwnika, tej samej rasy co "
-                       "gracz.",
-                       "Only an opponent's idle ordinary unit or farm, of the player's own race, can be taken over."),
+    "err.save_owner": ("Ta zmiana właściciela jest niedostępna w tej misji.",
+                       "This ownership change is unavailable in this mission."),
+    "err.save_hall": ("Ten gracz ma jeszcze inny ratusz lub zamek albo robotnika, który korzysta z jego położenia.",
+                      "This owner has another hall or castle, or a worker depends on the hall site."),
+    "err.save_gold": ("Tylko kopalni podaje się zapas złota, od 1 do 2147483647.",
+                      "Only a mine takes a gold reserve, from 1 to 2147483647."),
+    "err.save_cargo": ("Robotnik musi najpierw oddać ładunek.", "The worker must deliver its cargo first."),
+    "err.save_job": ("Stan zadania tego budynku nie pozwala na tę zmianę.",
+                     "The state of this building's job prevents this change."),
+    "err.save_worker": ("Wyprowadzić można górnika z kopalni albo jedynego budowniczego z placu budowy gracza.",
+                        "Release a miner from a mine or the sole builder from the player's construction site."),
     "err.save_terrain": ("Zmienić można tylko puste pole naturalnego terenu (bez jednostki, budynku, drogi i muru), "
                          "na kafelek z tego zestawu.",
                          "Only an empty cell of natural ground (no unit, building, road or wall) can be changed, to "
@@ -542,6 +554,9 @@ STRINGS: dict[str, tuple[str, str]] = {
                          "bez zmian.",
                          "The original WAR.EXE is back. DATA.WAR has no backup ({path}), so it was left as it is."),
     "restore.all.done": ("Gra jest znów oryginalna.", "The game is original again."),
+    "restore.numbers": ("Statystyki jednostek zostały takie, jakie były: kopii WAR.EXE sprzed zmian już nie ma.",
+                        "The unit statistics stayed as they were: the copy of WAR.EXE from before the changes is "
+                        "gone."),
     "language.restart": ("Język zmieni się po ponownym uruchomieniu edytora.",
                          "The language will change after the editor is restarted."),
     "slot.changed": ("Scenariusz jest teraz przeznaczony dla slotu „{slot}” — obowiązuje cel tego slotu.",
@@ -667,6 +682,32 @@ STRINGS: dict[str, tuple[str, str]] = {
     "stats.set": ("Zmień", "Set"),
     "stats.originals": ("Oryginalne wartości", "Original values"),
     "stats.done": ("Statystyki zapisane w grze.", "The statistics are written into the game."),
+    "dialog.custom.title": ("Własne jednostki", "Custom units"),
+    "custom.note": ("Gra ma typy jednostek, których nie używa żadna misja. Dwa z nich mogą tu dostać wygląd, animacje "
+                    "i atak wybranej jednostki oraz własną nazwę. Życie, pancerz, obrażenia i zasięg zaczynają od "
+                    "liczb wzoru; zmienisz je w Statystykach jednostek. Taką jednostkę stawia się na mapie jak "
+                    "każdą inną, dowolnemu graczowi. Definicja siedzi w plikach gry (WAR.EXE i DATA.WAR), a nie "
+                    "w scenariuszu, więc obowiązuje w każdej misji, i włącza łatkę „Wszystkie jednostki widoczne "
+                    "w każdej misji”. Jednostki nie szkoli się w budynkach i komputer jej nie produkuje.",
+                    "The game has unit types no mission uses. Two of them can get here the look, the animations "
+                    "and the attack of a unit you choose, and a name of their own. Hit points, armour, damage and "
+                    "range start as that unit's; Unit statistics change them. Such a unit is placed on the map "
+                    "like any other, for any player. The definition lives in the game's files (WAR.EXE and "
+                    "DATA.WAR), not in the scenario, so it holds in every mission, and it switches on the patch "
+                    "“Every unit visible in every mission”. The unit is not trained in buildings, and the "
+                    "computer does not produce it."),
+    "custom.unit": ("Jednostka {n} (typ {kind})", "Unit {n} (type {kind})"),
+    "custom.name": ("Nazwa:", "Name:"),
+    "custom.donor": ("Wygląda i walczy jak:", "Looks and fights like:"),
+    "custom.out_of_step": ("Animacje własnych jednostek w DATA.WAR nie zgadzają się z WAR.EXE i nie udało się ich "
+                           "poprawić: {reason}",
+                           "The animations of the custom units in DATA.WAR do not match WAR.EXE and could not be "
+                           "put right: {reason}"),
+    "custom.done": ("Własne jednostki zapisane w grze.", "The custom units are written into the game."),
+    "err.custom_name": ("Nazwa „{name}” nie pasuje: od 1 do {most} znaków, bez polskich liter i bez znaku @.",
+                        "The name “{name}” does not fit: 1 to {most} characters, plain letters only, no @."),
+    "err.custom_donor": ("Własną jednostkę można zrobić tylko z jednostki z listy.",
+                         "A custom unit can be made only from a unit of the list."),
     "err.stat_value": ("Wartość {value} nie pasuje: dozwolone są liczby od {lo} do {hi}, co {step}.",
                        "The value {value} does not fit: numbers from {lo} to {hi} in steps of {step} do."),
     "err.exe_changed": ("Program gry (WAR.EXE) zmienił się, gdy to okno było otwarte (inne okno edytora?). Nic nie "
