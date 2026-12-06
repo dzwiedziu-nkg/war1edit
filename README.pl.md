@@ -232,8 +232,9 @@ przywraca wszystkie, tak samo jak **Przywróć oryginalną grę…**. Plik z tam
 jako `WAR.EXE.war1edit-orig`. Pola pod tabelą mają liczby zaznaczonego wiersza; edytor bierze je,
 gdy zaznaczysz inny wiersz, naciśniesz **Zmień** albo zatwierdzisz okno.
 
-- Trafienie zabiera obrażenia (plus premia broni) pomniejszone o pancerz celu (plus premia tarczy),
-  a do tego obrażenia przebijające; najwięcej 255. Część ciosów chybia. Strzał katapulty rani
+- Trafienie zabiera obrażenia (plus premia mieczy albo toporów) pomniejszone o pancerz celu (plus
+  premia tarczy), a do tego obrażenia przebijające (plus premia strzał albo włóczni u łucznika
+  i włócznika); najwięcej 255. Część ciosów chybia. Strzał katapulty rani
   liczbą z wiersza katapulty ludzi, którakolwiek rasa strzela, więc tylko ten wiersz ma tę liczbę.
 - Czas jest w krokach gry, od 1 do 254: szkolenie albo badanie ustawione na 255 nigdy się nie kończy.
 - Zapisana gra zachowuje życie, które miały jej jednostki i budynki. Gdy maksimum jest teraz

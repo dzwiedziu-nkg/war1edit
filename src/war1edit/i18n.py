@@ -669,10 +669,10 @@ STRINGS: dict[str, tuple[str, str]] = {
     "stats.done": ("Statystyki zapisane w grze.", "The statistics are written into the game."),
     "err.stat_value": ("Wartość {value} nie pasuje: dozwolone są liczby od {lo} do {hi}, co {step}.",
                        "The value {value} does not fit: numbers from {lo} to {hi} in steps of {step} do."),
-    "err.stats_changed": ("Statystyki w grze zmieniły się, gdy to okno było otwarte (inne okno edytora?). Nic nie "
-                          "zapisano; otwórz statystyki jeszcze raz.",
-                          "The game's statistics changed while this dialog was open (another window of the editor?). "
-                          "Nothing was written; open the statistics again."),
+    "err.exe_changed": ("Program gry (WAR.EXE) zmienił się, gdy to okno było otwarte (inne okno edytora?). Nic nie "
+                        "zapisano; otwórz to okno jeszcze raz.",
+                        "The game's program (WAR.EXE) changed while this dialog was open (another window of the "
+                        "editor?). Nothing was written; open the dialog again."),
     "err.unknown_exe": ("{path} to inna wersja gry niż ta z GOG (1.22h) albo plik już zmieniony innym narzędziem. "
                         "Łatki pasują tylko do tamtej wersji, więc plik został bez zmian.",
                         "{path} is another version of the game than the GOG one (1.22h), or a file already changed "

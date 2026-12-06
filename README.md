@@ -225,8 +225,9 @@ all back, and so does **Restore original game…**. The file as it was then stay
 as `WAR.EXE.war1edit-orig`. The fields under a table hold the numbers of the chosen row; they are
 taken when you choose another row, press **Set** or accept the dialog.
 
-- A hit takes the damage (plus the weapon bonus) less the target's armour (plus the shield bonus),
-  and on top of it the piercing damage; 255 at most. Some hits miss. A catapult's shot does the
+- A hit takes the damage (plus the bonus of swords or axes) less the target's armour (plus the
+  shield bonus), and on top of it the piercing damage (plus the bonus of arrows or spears for the
+  archer and the spearman); 255 at most. Some hits miss. A catapult's shot does the
   damage of the human catapult's row, whichever race fired it, so that row alone has the number.
 - A time is in the game's own steps, 1 to 254: a training or a research set to 255 never ends.
 - A saved game keeps the hit points its units and buildings had. Where the maximum is now lower,

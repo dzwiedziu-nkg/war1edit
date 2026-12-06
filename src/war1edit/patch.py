@@ -246,9 +246,12 @@ def outdated(exe: Path) -> bool:
     return _read(exe)[2]
 
 
-def set_patches(exe: Path, wanted: set[str] | None = None) -> None:
-    """Puts on exactly the wanted patches, in their present form; None renews the ones that are on."""
+def set_patches(exe: Path, wanted: set[str] | None = None, seen: set[str] | None = None) -> None:
+    """Puts on exactly the wanted patches, in their present form; None renews the ones that are on. `seen` is
+    what was on when the choice was made: the file must still have just those."""
     stock, on, _ = _read(exe)
+    if seen is not None and on != seen:
+        raise InstallError("err.exe_changed")
     wanted = on if wanted is None else wanted
     _write(exe, stock, stock, wanted | {NEEDS[name] for name in wanted if name in NEEDS})
 
@@ -279,7 +282,10 @@ def _kept(exe: Path) -> bytes | None:
     backup = backup_path(exe)
     if not backup.exists():
         return None
-    blob = backup.read_bytes()
+    try:
+        blob = backup.read_bytes()
+    except OSError as e:
+        raise InstallError("err.io", path=backup, reason=e) from None
     if stats.program(blob) != stats.PROGRAM:
         raise InstallError("err.unknown_exe", path=backup)
     return blob
@@ -303,7 +309,7 @@ def set_stats(exe: Path, numbers: dict[str, list[int]] | None, seen: dict[str, l
     # shortcut: compared with the very bytes the new file is made from, not under a lock; two editors writing
     # within the same instant can still cross
     if seen is not None and stats.read(before) != seen:
-        raise InstallError("err.stats_changed")
+        raise InstallError("err.exe_changed")
     own = original_stats(exe)
     plain = bytearray(before)
     stats.write(plain, own if numbers is None else numbers, own)

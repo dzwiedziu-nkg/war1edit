@@ -146,6 +146,17 @@ def test_numbers_are_written_only_over_the_ones_the_dialog_was_opened_with(exe):
     mine["gold"][1] = 500
     with pytest.raises(InstallError) as refused:
         set_stats(exe, mine, seen)
-    assert refused.value.key == "err.stats_changed" and read_stats(exe) == other
+    assert refused.value.key == "err.exe_changed" and read_stats(exe) == other
     set_stats(exe, {**other, "gold": mine["gold"]}, other)
     assert read_stats(exe)["hp"][0] == 75 and read_stats(exe)["gold"][1] == 500
+
+
+def test_a_copy_that_cannot_be_read_is_an_error_the_editor_can_say(exe, monkeypatch):
+    from pathlib import Path
+    set_patches(exe, {"castle"})
+    real = Path.read_bytes
+    monkeypatch.setattr(Path, "read_bytes",
+                        lambda self: (_ for _ in ()).throw(PermissionError("no")) if self == backup_path(exe) else real(self))
+    with pytest.raises(InstallError) as refused:
+        set_stats(exe, None)
+    assert refused.value.key == "err.io"

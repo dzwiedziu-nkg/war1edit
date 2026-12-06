@@ -1347,7 +1347,7 @@ class App(tk.Tk):
             big = [self._slot_name(info) for info in installed if len(current.get(info.slot)) > LEVEL_MAX]
             if big and not self._ask(t("patches.level_off", slots=", ".join(big), limit=LEVEL_MAX)):
                 return
-        set_patches(exe, wanted)
+        set_patches(exe, wanted, on)  # not over what another window switched meanwhile
         self._info(t("patches.done"))
 
     def _cmd_stats(self) -> None:

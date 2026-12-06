@@ -594,6 +594,24 @@ def test_game_patches_from_the_menu(app, game_dir, tmp_path, monkeypatch):
     assert (copy / "WAR.EXE").read_bytes() == stock and not any(info.modified for info in app.slots)
 
 
+def test_patches_another_window_changed_meanwhile_are_not_undone(app, game_dir, tmp_path, monkeypatch):
+    import shutil
+    from war1edit.install import InstallError
+    from war1edit.patch import patch_state, set_patches
+    copy = tmp_path / "game"
+    shutil.copytree(game_dir / "DATA", copy / "DATA")
+    shutil.copy(game_dir / "WAR.EXE", copy / "WAR.EXE")
+    app.open_game(copy)
+
+    def choose(on):
+        set_patches(copy / "WAR.EXE", {"units", "level"})  # somebody else, while this dialog is open
+        return on | {"castle"}
+    monkeypatch.setattr(app, "_choose_patches", choose)
+    with pytest.raises(InstallError) as refused:
+        app._cmd_patches()
+    assert refused.value.key == "err.exe_changed" and patch_state(copy / "WAR.EXE") == {"units", "level"}
+
+
 def test_the_patch_dialog_shows_what_is_on(app, game_dir, tmp_path):
     import shutil
     copy = tmp_path / "game"
@@ -1472,9 +1490,9 @@ def test_statistics_another_window_changed_meanwhile_are_not_overwritten(app, ga
         app.setvar("stats.units.gold", "500")
         press(t("button.ok"))
         # refused, and the dialog stays with what was typed, to be read off before it is opened anew
-        assert app.problems == [t("err.stats_changed")] and dialog.winfo_exists()
+        assert app.problems == [t("err.exe_changed")] and dialog.winfo_exists()
         assert lists[0].set("1", "gold") == "500 (400)"
 
     run(change)
-    assert app.problems == [t("err.stats_changed")] and not app.said
+    assert app.problems == [t("err.exe_changed")] and not app.said
     assert read_stats(exe)["hp"][0] == 75 and read_stats(exe)["gold"][1] == 400
